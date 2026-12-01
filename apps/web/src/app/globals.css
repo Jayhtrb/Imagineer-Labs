@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Video Player components live in a workspace package. */
+@source "../../../../packages/video-react/src";
 
 /*
  * ═══════════════════════════════════════════════════════════════════════

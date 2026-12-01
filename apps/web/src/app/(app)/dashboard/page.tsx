@@ -62,17 +62,18 @@ export default async function DashboardPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Clapperboard className="h-5 w-5 text-purple-300" aria-hidden="true" />
-            <CardTitle>Video generation</CardTitle>
-            <Badge tone="purple">Coming soon</Badge>
+            <CardTitle>Programmatic video engine</CardTitle>
+            <Badge tone="purple">New</Badge>
           </div>
           <CardDescription>
-            AI-assisted rendering will plug into this workspace through dedicated worker services.
+            Build scene-based compositions as code, preview them live and render MP4s on workers.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-subtle">
-            The platform foundation — workspaces, roles and secure data access — is in place.
-          </p>
+        <CardContent className="flex flex-wrap items-center gap-3">
+          <Link href="/projects" className={buttonClassName({ variant: "secondary", size: "sm" })}>
+            Open projects
+          </Link>
+          <p className="text-sm text-subtle">The AI Director arrives in the next phase.</p>
         </CardContent>
       </Card>
     </>

@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   PlugZap,
   Settings,
+  Sparkles,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -29,7 +30,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Projects", href: "/projects", icon: FolderKanban },
       { label: "Assets", href: "/assets", icon: Images },
-      { label: "Renders", href: "/renders", icon: Clapperboard, comingSoon: true },
+      { label: "Renders", href: "/renders", icon: Clapperboard },
+      { label: "AI Director", href: "/director", icon: Sparkles, comingSoon: true },
     ],
   },
   {

@@ -13,8 +13,9 @@ describe("SidebarNav", () => {
 
   it("renders coming-soon items as disabled, not links", () => {
     render(<SidebarNav />);
-    expect(screen.queryByRole("link", { name: /Renders/ })).toBeNull();
-    expect(screen.getByText("Renders").closest("[aria-disabled]")).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Renders" })).toHaveAttribute("href", "/renders");
+    expect(screen.queryByRole("link", { name: /AI Director/ })).toBeNull();
+    expect(screen.getByText("AI Director").closest("[aria-disabled]")).toHaveAttribute(
       "aria-disabled",
       "true",
     );

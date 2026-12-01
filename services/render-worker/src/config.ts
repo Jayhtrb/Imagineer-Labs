@@ -1,0 +1,52 @@
+import { hostname } from "node:os";
+import { z } from "zod";
+
+const schema = z.object({
+  SUPABASE_URL: z.url(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
+  RENDER_WORKER_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]{1,100}$/)
+    .optional(),
+  RENDER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(3000),
+  RENDER_STALE_SECONDS: z.coerce.number().int().min(30).max(86_400).default(900),
+  RENDER_ASSET_HOSTS: z.string().optional(),
+  FFMPEG_PATH: z.string().optional(),
+});
+
+export interface WorkerConfig {
+  supabaseUrl: string;
+  serviceRoleKey: string;
+  workerId: string;
+  pollIntervalMs: number;
+  staleSeconds: number;
+  assetHosts: string[];
+  ffmpegPath?: string;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const fields = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(
+      `Invalid render worker configuration (${fields}). See services/render-worker/.env.example.`,
+    );
+  }
+  const e = parsed.data;
+  return {
+    supabaseUrl: e.SUPABASE_URL,
+    serviceRoleKey: e.SUPABASE_SERVICE_ROLE_KEY,
+    workerId:
+      e.RENDER_WORKER_ID ??
+      `${hostname()
+        .replace(/[^A-Za-z0-9._-]/g, "-")
+        .slice(0, 80)}-${process.pid}`,
+    pollIntervalMs: e.RENDER_POLL_INTERVAL_MS,
+    staleSeconds: e.RENDER_STALE_SECONDS,
+    assetHosts: (e.RENDER_ASSET_HOSTS ?? "")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean),
+    ffmpegPath: e.FFMPEG_PATH,
+  };
+}

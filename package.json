@@ -18,10 +18,11 @@
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "db:test": "bash scripts/test-migrations.sh",
-    "db:types": "pnpm dlx supabase@2 gen types typescript --local > apps/web/src/lib/supabase/database.types.ts && prettier --write apps/web/src/lib/supabase/database.types.ts",
+    "db:types": "bash scripts/gen-db-types.sh",
     "db:start": "pnpm dlx supabase@2 start",
     "db:reset": "pnpm dlx supabase@2 db reset",
-    "generate:encryption-key": "node scripts/generate-encryption-key.mjs"
+    "generate:encryption-key": "node scripts/generate-encryption-key.mjs",
+    "render:demo": "pnpm --filter @imagineer/video-renderer render:demo"
   },
   "devDependencies": {
     "prettier": "3.10.1",

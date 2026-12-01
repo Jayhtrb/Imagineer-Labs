@@ -25,14 +25,17 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
           └──────────────────────┘           └──────────────────────────┘
 ```
 
-| Module                   | Responsibility                                                                |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `apps/web`               | UI, session handling, server-side data access under user JWT                  |
-| `packages/shared`        | Roles, validation schemas, domain constants (no framework)                    |
-| `packages/providers`     | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md)) |
-| `supabase/migrations`    | Schema, RLS policies, DB functions — the source of truth                      |
-| `services/api`           | (future) Long-running / heavy business logic, webhooks                        |
-| `services/render-worker` | (future) Video rendering jobs pulled from a queue                             |
+| Module                    | Responsibility                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `apps/web`                | UI, session handling, server-side data access under user JWT                    |
+| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                      |
+| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))   |
+| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md)) |
+| `packages/video-react`    | React SVG frame components + preview Player                                     |
+| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                  |
+| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                        |
+| `services/api`            | (future) Long-running / heavy business logic, webhooks                          |
+| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                               |
 
 ### Web app internals (`apps/web/src`)
 
@@ -58,6 +61,7 @@ workspaces ─1:N─ projects (example tenant-scoped table)
 workspaces ─1:N─ api_credentials ─1:1─ api_credential_secrets (encrypted, no API access)
                                  ─1:N─ api_credential_models
 workspaces ─1:N─ api_usage_events · api_hub_settings
+projects   ─1:N─ video_compositions ─1:N─ render_jobs (spec snapshot) → storage renders/<ws>/…
 ```
 
 - **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal
@@ -94,7 +98,7 @@ public.workspaces(id) on delete cascade` column and an index on it.
 
 - **`services/api` (FastAPI):** will verify Supabase JWTs (JWKS) on each request and use the
   user's token for RLS-scoped queries; the service-role key only for trusted system jobs.
-- **`services/render-worker`:** will consume render jobs from a queue table / message broker,
-  write outputs to Supabase Storage under `workspace_id/`-prefixed paths, and report status back.
+- **`services/render-worker`** (implemented, Node): consumes `render_jobs` via service-role RPCs,
+  writes outputs to Supabase Storage under `workspace_id/`-prefixed paths, and reports progress.
 - Both read the same `supabase/migrations` schema; Python domain models should mirror
   `packages/shared` (roles, slug rules).

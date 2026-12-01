@@ -4,19 +4,20 @@ Multi-tenant SaaS platform for creative teams. This repository is a **modular mo
 Next.js web app ships today; a Python FastAPI backend and video-rendering workers will slot in
 alongside it later.
 
-> **Status:** platform foundation + Universal API Hub. Authentication, workspaces (tenants), roles,
-> row-level security, the application shell and encrypted multi-provider API key management are in
-> place. Video generation is **not** implemented yet.
+> **Status:** platform foundation, Universal API Hub and the Programmatic Video Engine. Compositions
+> are authored as declarative data, previewed live and rendered to MP4 by workers. AI-driven
+> generation (the AI Director) is **not** implemented yet.
 
 ## Stack
 
-| Layer     | Technology                                                    |
-| --------- | ------------------------------------------------------------- |
-| Web app   | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
-| Auth & DB | Supabase Auth + PostgreSQL with Row Level Security            |
-| Shared    | `@imagineer/shared` — framework-agnostic domain rules (zod)   |
-| Tooling   | pnpm workspaces, ESLint 9, Prettier, Vitest, GitHub Actions   |
-| Future    | `services/api` (FastAPI), `services/render-worker` (Python)   |
+| Layer     | Technology                                                         |
+| --------- | ------------------------------------------------------------------ |
+| Web app   | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4      |
+| Auth & DB | Supabase Auth + PostgreSQL with Row Level Security                 |
+| Shared    | `@imagineer/shared` — framework-agnostic domain rules (zod)        |
+| Tooling   | pnpm workspaces, ESLint 9, Prettier, Vitest, GitHub Actions        |
+| Video     | React → SVG → resvg → FFmpeg; Node render worker; Supabase Storage |
+| Future    | `services/api` (FastAPI)                                           |
 
 ## Repository layout
 
@@ -26,9 +27,12 @@ apps/
 packages/
   shared/                 Shared TypeScript domain types & validation (roles, workspaces)
   providers/              AI provider catalog + adapters (connection tests, model discovery, pricing)
+  video-core/             Composition schema, timeline, animation, transitions, subtitles, synth audio
+  video-react/            React SVG frame components + browser preview Player
+  video-renderer/         Server MP4/PNG renderer (resvg + ffmpeg), bundled Inter font
 services/
   api/                    Placeholder — future FastAPI backend
-  render-worker/          Placeholder — future video-rendering workers
+  render-worker/          Node worker: claims render jobs, renders MP4, uploads to Storage
 supabase/
   config.toml             Supabase CLI local-dev config
   migrations/             SQL migrations (source of truth for the schema)
@@ -67,6 +71,8 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Setup](docs/SETUP.md) — local development, environment variables, deployment notes
 - [Design system](docs/DESIGN_SYSTEM.md) — brand tokens, components and usage rules
 - [API Hub](docs/API_HUB.md) — providers, encryption, isolation, usage & cost tracking
+- [Video engine](docs/VIDEO_ENGINE.md) — schema, rendering pipeline, render queue, worker
+- [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security
 

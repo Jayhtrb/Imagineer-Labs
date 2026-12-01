@@ -1,0 +1,109 @@
+import { hasRoleAtLeast } from "@imagineer/shared";
+import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatRelativeTime } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import { getViewerContext } from "@/lib/tenant";
+import { getComposition, getProject, listRenderJobs } from "@/lib/video/service";
+import { CompositionWorkspace } from "../../../_components/composition-workspace";
+import { DeleteCompositionButton } from "../../../_components/delete-composition";
+import { RenderButton, RenderList } from "../../../_components/render-panel";
+
+export const metadata: Metadata = { title: "Composition" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function CompositionPage({
+  params,
+}: {
+  params: Promise<{ projectId: string; compositionId: string }>;
+}) {
+  const { projectId, compositionId } = await params;
+  if (!UUID.test(projectId) || !UUID.test(compositionId)) notFound();
+  const viewer = await getViewerContext();
+  const workspace = viewer.activeWorkspace;
+  if (!workspace) notFound();
+
+  const db = await createClient();
+  const [project, record] = await Promise.all([
+    getProject(db, projectId),
+    getComposition(db, compositionId),
+  ]);
+  if (!project || !record || record.projectId !== project.id) notFound();
+  const jobs = await listRenderJobs(db, { workspaceId: workspace.id, compositionId }, 10);
+
+  const canEdit = hasRoleAtLeast(workspace.role, "member");
+  const c = record.composition;
+  const createdLabels = Object.fromEntries(
+    jobs.map((j) => [j.id, `Requested ${formatRelativeTime(j.createdAt).toLowerCase()}`]),
+  );
+
+  return (
+    <>
+      <Link
+        href={`/projects/${project.id}`}
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" /> {project.name}
+      </Link>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
+            {record.name}
+          </h1>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Badge tone="neutral">
+              {record.width}×{record.height}
+            </Badge>
+            <Badge tone="neutral">{record.fps} fps</Badge>
+            <Badge tone="neutral">
+              {(record.durationInFrames / record.fps).toFixed(1)}s · {record.durationInFrames}{" "}
+              frames
+            </Badge>
+            {c && <Badge tone="purple">{c.scenes.length} scenes</Badge>}
+            {c && c.audio.length > 0 && <Badge tone="orange">Audio</Badge>}
+            {c && c.subtitles.length > 0 && <Badge tone="orange">Subtitles</Badge>}
+            {!c && <Badge tone="warning">Has errors</Badge>}
+          </div>
+        </div>
+        {canEdit && (
+          <DeleteCompositionButton
+            compositionId={record.id}
+            projectId={project.id}
+            name={record.name}
+          />
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <CompositionWorkspace
+            compositionId={record.id}
+            composition={c}
+            specText={JSON.stringify(c ?? record.rawSpec, null, 2)}
+            canEdit={canEdit}
+          />
+        </div>
+        <div className="min-w-0">
+          <Card>
+            <CardHeader>
+              <CardTitle>Render</CardTitle>
+              <CardDescription>
+                Export an H.264 MP4 with AAC audio and a subtitle track. Renders use the last saved
+                version.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {canEdit && <RenderButton compositionId={record.id} disabled={!c} />}
+              <RenderList jobs={jobs} canManage={canEdit} createdLabels={createdLabels} />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

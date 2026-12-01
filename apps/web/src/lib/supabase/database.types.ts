@@ -380,6 +380,164 @@ export type Database = {
           },
         ];
       };
+      render_jobs: {
+        Row: {
+          attempts: number;
+          composition_id: string | null;
+          composition_name: string;
+          created_at: string;
+          duration_in_frames: number;
+          error: string | null;
+          finished_at: string | null;
+          fps: number;
+          height: number;
+          id: string;
+          locked_at: string | null;
+          output_bytes: number | null;
+          output_path: string | null;
+          progress: number;
+          render_ms: number | null;
+          requested_by: string | null;
+          spec: NonNullable<Json>;
+          started_at: string | null;
+          status: Database["public"]["Enums"]["render_job_status"];
+          width: number;
+          worker_id: string | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          composition_id?: string | null;
+          composition_name: string;
+          created_at?: string;
+          duration_in_frames: number;
+          error?: string | null;
+          finished_at?: string | null;
+          fps: number;
+          height: number;
+          id?: string;
+          locked_at?: string | null;
+          output_bytes?: number | null;
+          output_path?: string | null;
+          progress?: number;
+          render_ms?: number | null;
+          requested_by?: string | null;
+          spec: NonNullable<Json>;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["render_job_status"];
+          width: number;
+          worker_id?: string | null;
+          workspace_id: string;
+        };
+        Update: {
+          attempts?: number;
+          composition_id?: string | null;
+          composition_name?: string;
+          created_at?: string;
+          duration_in_frames?: number;
+          error?: string | null;
+          finished_at?: string | null;
+          fps?: number;
+          height?: number;
+          id?: string;
+          locked_at?: string | null;
+          output_bytes?: number | null;
+          output_path?: string | null;
+          progress?: number;
+          render_ms?: number | null;
+          requested_by?: string | null;
+          spec?: NonNullable<Json>;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["render_job_status"];
+          width?: number;
+          worker_id?: string | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "render_jobs_composition_id_fkey";
+            columns: ["composition_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "render_jobs_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      video_compositions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          duration_in_frames: number;
+          fps: number;
+          height: number;
+          id: string;
+          name: string;
+          project_id: string;
+          schema_version: number;
+          spec: NonNullable<Json>;
+          updated_at: string;
+          updated_by: string | null;
+          width: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          duration_in_frames: number;
+          fps: number;
+          height: number;
+          id?: string;
+          name: string;
+          project_id: string;
+          schema_version?: number;
+          spec: NonNullable<Json>;
+          updated_at?: string;
+          updated_by?: string | null;
+          width: number;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          duration_in_frames?: number;
+          fps?: number;
+          height?: number;
+          id?: string;
+          name?: string;
+          project_id?: string;
+          schema_version?: number;
+          spec?: NonNullable<Json>;
+          updated_at?: string;
+          updated_by?: string | null;
+          width?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "video_compositions_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "video_compositions_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       workspace_members: {
         Row: {
           created_at: string;
@@ -459,6 +617,50 @@ export type Database = {
           unpriced_requests: number;
         }[];
       };
+      cancel_render_job: { Args: { p_job_id: string }; Returns: boolean };
+      claim_render_job: {
+        Args: { p_stale_seconds?: number; p_worker_id: string };
+        Returns: {
+          attempts: number;
+          composition_id: string | null;
+          composition_name: string;
+          created_at: string;
+          duration_in_frames: number;
+          error: string | null;
+          finished_at: string | null;
+          fps: number;
+          height: number;
+          id: string;
+          locked_at: string | null;
+          output_bytes: number | null;
+          output_path: string | null;
+          progress: number;
+          render_ms: number | null;
+          requested_by: string | null;
+          spec: NonNullable<Json>;
+          started_at: string | null;
+          status: Database["public"]["Enums"]["render_job_status"];
+          width: number;
+          worker_id: string | null;
+          workspace_id: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "render_jobs";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      complete_render_job: {
+        Args: {
+          p_job_id: string;
+          p_output_bytes: number;
+          p_output_path: string;
+          p_render_ms: number;
+          p_worker_id: string;
+        };
+        Returns: boolean;
+      };
       create_api_credential: {
         Args: {
           p_auth_tag: string;
@@ -490,6 +692,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      fail_render_job: {
+        Args: { p_error: string; p_job_id: string; p_retry?: boolean; p_worker_id: string };
+        Returns: boolean;
       };
       get_api_credential_secret: {
         Args: { p_credential_id: string };
@@ -525,6 +731,11 @@ export type Database = {
         };
         Returns: undefined;
       };
+      request_render_job: { Args: { p_composition_id: string }; Returns: string };
+      update_render_job_progress: {
+        Args: { p_job_id: string; p_progress: number; p_worker_id: string };
+        Returns: boolean;
+      };
     };
     Enums: {
       ai_provider:
@@ -538,6 +749,7 @@ export type Database = {
       api_connection_status:
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
       project_status: "draft" | "active" | "archived";
+      render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";
       workspace_role: "viewer" | "member" | "admin" | "owner";
     };
     CompositeTypes: {
@@ -671,6 +883,7 @@ export const Constants = {
         "error",
       ],
       project_status: ["draft", "active", "archived"],
+      render_job_status: ["queued", "rendering", "succeeded", "failed", "canceled"],
       workspace_role: ["viewer", "member", "admin", "owner"],
     },
   },

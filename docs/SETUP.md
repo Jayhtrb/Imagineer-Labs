@@ -5,6 +5,7 @@
 - Node.js **≥ 20.9** (22 LTS recommended — see `.nvmrc`)
 - pnpm **10** (`corepack enable` picks up the pinned version)
 - For local Supabase: Docker + the Supabase CLI (`pnpm dlx supabase …` works without a global install)
+- For video rendering: `ffmpeg` with libx264 (`sudo apt-get install ffmpeg`, `brew install ffmpeg`)
 
 ## 1. Install
 
@@ -67,6 +68,17 @@ Email confirmation is disabled locally (`supabase/config.toml`), so sign-up logs
 ```bash
 pnpm dev          # http://localhost:3000
 ```
+
+## Video rendering (optional)
+
+```bash
+pnpm render:demo                                   # renders out/demo.mp4 without Supabase
+cp services/render-worker/.env.example services/render-worker/.env
+# set SUPABASE_SERVICE_ROLE_KEY (local: `pnpm dlx supabase status`)
+pnpm --filter @imagineer/render-worker start       # processes "Render MP4" requests from the app
+```
+
+See [VIDEO_ENGINE.md](VIDEO_ENGINE.md).
 
 ## Quality checks
 
