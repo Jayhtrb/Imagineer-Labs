@@ -4,8 +4,9 @@ Multi-tenant SaaS platform for creative teams. This repository is a **modular mo
 Next.js web app ships today; a Python FastAPI backend and video-rendering workers will slot in
 alongside it later.
 
-> **Status:** platform foundation. Authentication, workspaces (tenants), roles, row-level security
-> and the application shell are in place. Video generation is **not** implemented yet.
+> **Status:** platform foundation + Universal API Hub. Authentication, workspaces (tenants), roles,
+> row-level security, the application shell and encrypted multi-provider API key management are in
+> place. Video generation is **not** implemented yet.
 
 ## Stack
 
@@ -24,6 +25,7 @@ apps/
   web/                    Next.js application (UI, auth, server actions)
 packages/
   shared/                 Shared TypeScript domain types & validation (roles, workspaces)
+  providers/              AI provider catalog + adapters (connection tests, model discovery, pricing)
 services/
   api/                    Placeholder — future FastAPI backend
   render-worker/          Placeholder — future video-rendering workers
@@ -64,11 +66,14 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Architecture](docs/ARCHITECTURE.md) — modules, tenancy model, request flow, future services
 - [Setup](docs/SETUP.md) — local development, environment variables, deployment notes
 - [Design system](docs/DESIGN_SYSTEM.md) — brand tokens, components and usage rules
+- [API Hub](docs/API_HUB.md) — providers, encryption, isolation, usage & cost tracking
 
 ## Security
 
 - No credentials are committed. All secrets come from environment variables; templates live in
   `.env.example` files.
+- Provider API keys are encrypted server-side (AES-256-GCM) and never returned to the browser —
+  see [docs/API_HUB.md](docs/API_HUB.md).
 - Only the Supabase **anon/publishable** key is used by the web app. The **service-role** key is
   reserved for trusted backend services and must never be exposed to the browser.
 - Tenant isolation is enforced in PostgreSQL via RLS, not only in application code.

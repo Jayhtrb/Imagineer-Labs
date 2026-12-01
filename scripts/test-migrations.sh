@@ -35,14 +35,19 @@ fi
 "${RUN[@]}" initdb -D "${WORKDIR}/data" -U postgres --auth=trust >/dev/null
 "${RUN[@]}" pg_ctl -D "${WORKDIR}/data" -o "-p ${PORT} -k ${WORKDIR} -c listen_addresses=''" -l "${WORKDIR}/pg.log" -w start >/dev/null
 
-PSQL=(psql -h "${WORKDIR}" -p "${PORT}" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -P pager=off -o /dev/null)
+PSQL=(psql -h "${WORKDIR}" -p "${PORT}" -U postgres -v ON_ERROR_STOP=1 -q -P pager=off -o /dev/null)
 
-"${PSQL[@]}" -f "${ROOT}/supabase/rls-tests/stubs/supabase_auth_stub.sql"
-for migration in "${ROOT}"/supabase/migrations/*.sql; do
-  echo "→ applying $(basename "${migration}")"
-  "${PSQL[@]}" -f "${migration}"
-done
+"${PSQL[@]}" -d postgres -f "${ROOT}/supabase/rls-tests/stubs/supabase_roles_stub.sql"
+
+# Each test file gets a fresh database so fixtures never interfere.
 for test in "${ROOT}"/supabase/rls-tests/*.sql; do
-  echo "→ running $(basename "${test}")"
-  "${PSQL[@]}" -f "${test}"
+  name="$(basename "${test}" .sql)"
+  db="t_${name}"
+  "${PSQL[@]}" -d postgres -c "create database ${db}"
+  "${PSQL[@]}" -d "${db}" -f "${ROOT}/supabase/rls-tests/stubs/supabase_auth_stub.sql"
+  for migration in "${ROOT}"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "${db}" -f "${migration}"
+  done
+  echo "→ ${name} (migrations: $(ls "${ROOT}"/supabase/migrations/*.sql | wc -l))"
+  "${PSQL[@]}" -d "${db}" -f "${test}"
 done

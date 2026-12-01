@@ -2,7 +2,7 @@
   "name": "imagineer-labs",
   "version": "0.1.0",
   "private": true,
-  "description": "Imagineer Labs — multi-tenant SaaS platform (monorepo)",
+  "description": "Imagineer Labs \u2014 multi-tenant SaaS platform (monorepo)",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=20.9.0"
@@ -17,7 +17,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
-    "db:test": "bash scripts/test-migrations.sh"
+    "db:test": "bash scripts/test-migrations.sh",
+    "db:types": "pnpm dlx supabase@2 gen types typescript --local > apps/web/src/lib/supabase/database.types.ts && prettier --write apps/web/src/lib/supabase/database.types.ts",
+    "db:start": "pnpm dlx supabase@2 start",
+    "db:reset": "pnpm dlx supabase@2 db reset",
+    "generate:encryption-key": "node scripts/generate-encryption-key.mjs"
   },
   "devDependencies": {
     "prettier": "3.10.1",

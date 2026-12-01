@@ -1,10 +1,6 @@
 -- Minimal stand-in for the Supabase platform objects the migrations depend on.
 -- Used ONLY by scripts/test-migrations.sh against a throwaway vanilla Postgres.
 -- Never apply this to a real Supabase project.
-create role anon nologin;
-create role authenticated nologin;
-create role service_role nologin bypassrls;
-
 create schema auth;
 create schema extensions;
 

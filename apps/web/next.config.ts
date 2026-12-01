@@ -10,7 +10,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ["@imagineer/shared"],
+  transpilePackages: ["@imagineer/shared", "@imagineer/providers"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

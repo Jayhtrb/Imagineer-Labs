@@ -3,6 +3,7 @@ import {
   FolderKanban,
   Images,
   LayoutDashboard,
+  PlugZap,
   Settings,
   Users,
   type LucideIcon,
@@ -34,6 +35,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Workspace",
     items: [
+      { label: "API Hub", href: "/api-hub", icon: PlugZap },
       { label: "Team", href: "/team", icon: Users },
       { label: "Settings", href: "/settings", icon: Settings },
     ],

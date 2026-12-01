@@ -5,6 +5,7 @@ export const PROTECTED_PREFIXES = [
   "/assets",
   "/renders",
   "/team",
+  "/api-hub",
   "/settings",
 ] as const;
 

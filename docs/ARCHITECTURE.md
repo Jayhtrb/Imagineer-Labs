@@ -25,13 +25,14 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
           └──────────────────────┘           └──────────────────────────┘
 ```
 
-| Module                   | Responsibility                                               |
-| ------------------------ | ------------------------------------------------------------ |
-| `apps/web`               | UI, session handling, server-side data access under user JWT |
-| `packages/shared`        | Roles, validation schemas, domain constants (no framework)   |
-| `supabase/migrations`    | Schema, RLS policies, DB functions — the source of truth     |
-| `services/api`           | (future) Long-running / heavy business logic, webhooks       |
-| `services/render-worker` | (future) Video rendering jobs pulled from a queue            |
+| Module                   | Responsibility                                                                |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `apps/web`               | UI, session handling, server-side data access under user JWT                  |
+| `packages/shared`        | Roles, validation schemas, domain constants (no framework)                    |
+| `packages/providers`     | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md)) |
+| `supabase/migrations`    | Schema, RLS policies, DB functions — the source of truth                      |
+| `services/api`           | (future) Long-running / heavy business logic, webhooks                        |
+| `services/render-worker` | (future) Video rendering jobs pulled from a queue                             |
 
 ### Web app internals (`apps/web/src`)
 
@@ -54,6 +55,9 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
 auth.users ─1:1─ profiles
 workspaces ─1:N─ workspace_members ─N:1─ auth.users      role: viewer < member < admin < owner
 workspaces ─1:N─ projects (example tenant-scoped table)
+workspaces ─1:N─ api_credentials ─1:1─ api_credential_secrets (encrypted, no API access)
+                                 ─1:N─ api_credential_models
+workspaces ─1:N─ api_usage_events · api_hub_settings
 ```
 
 - **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal
