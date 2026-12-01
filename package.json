@@ -1,0 +1,27 @@
+{
+  "name": "imagineer-labs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Imagineer Labs — multi-tenant SaaS platform (monorepo)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @imagineer/web dev",
+    "build": "pnpm -r --if-present build",
+    "start": "pnpm --filter @imagineer/web start",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "db:test": "bash scripts/test-migrations.sh"
+  },
+  "devDependencies": {
+    "prettier": "3.10.1",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# env — never commit real credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# supabase local state
+supabase/.branches/
+supabase/.temp/
+
+# python (future services)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# misc
+.DS_Store
+*.log
+.vercel
+.turbo

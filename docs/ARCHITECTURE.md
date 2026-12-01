@@ -1,0 +1,96 @@
+# Architecture
+
+## Goals
+
+1. **Multi-tenant from day one.** Every piece of customer data belongs to a workspace.
+2. **Database-enforced isolation.** Row Level Security is the security boundary; the UI and API
+   are conveniences on top of it.
+3. **Modular growth.** The web app, a future Python API and future rendering workers share one
+   database and one set of domain rules without being coupled at the code level.
+
+## Modules
+
+```
+          ┌──────────────────────┐        ┌──────────────────────────┐
+Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase                 │
+          │  proxy.ts (session)  │  anon  │  Auth (JWT)              │
+          │  RSC + Server Actions│  key + │  PostgreSQL + RLS        │
+          └──────────────────────┘  JWT   │  Storage (future)        │
+                     │                    └──────────────────────────┘
+                     │ (future) HTTPS + user JWT        ▲
+                     ▼                                  │ service role (server-only)
+          ┌──────────────────────┐   queue   ┌──────────┴───────────────┐
+          │ services/api         │──────────▶│ services/render-worker   │
+          │ FastAPI (future)     │           │ Python workers (future)  │
+          └──────────────────────┘           └──────────────────────────┘
+```
+
+| Module                   | Responsibility                                               |
+| ------------------------ | ------------------------------------------------------------ |
+| `apps/web`               | UI, session handling, server-side data access under user JWT |
+| `packages/shared`        | Roles, validation schemas, domain constants (no framework)   |
+| `supabase/migrations`    | Schema, RLS policies, DB functions — the source of truth     |
+| `services/api`           | (future) Long-running / heavy business logic, webhooks       |
+| `services/render-worker` | (future) Video rendering jobs pulled from a queue            |
+
+### Web app internals (`apps/web/src`)
+
+| Path               | Purpose                                                                      |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `proxy.ts`         | Next.js 16 proxy (formerly middleware): refreshes the session, guards routes |
+| `app/(auth)`       | Login / signup pages + Server Actions                                        |
+| `app/(app)`        | Authenticated app, wrapped in `AppShell`                                     |
+| `app/auth/*`       | Auth callback (code exchange) and sign-out route handlers                    |
+| `components/ui`    | Design-system primitives (Button, Card, Badge, Input, Logo)                  |
+| `components/shell` | Sidebar, mobile drawer, top bar, page header, empty state                    |
+| `config/`          | Navigation and route-guard configuration                                     |
+| `lib/supabase/`    | Browser, server and proxy Supabase clients + DB types                        |
+| `lib/tenant.ts`    | Resolves the viewer, their workspaces and the active tenant                  |
+| `lib/env.ts`       | Validated environment access                                                 |
+
+## Tenancy model
+
+```
+auth.users ─1:1─ profiles
+workspaces ─1:N─ workspace_members ─N:1─ auth.users      role: viewer < member < admin < owner
+workspaces ─1:N─ projects (example tenant-scoped table)
+```
+
+- **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal
+  workspace owned by the new user.
+- **Additional workspaces** are created through the `public.create_workspace(name, slug)` RPC,
+  which atomically inserts the workspace and the owner membership.
+- **Authorization helpers** live in the non-exposed `private` schema as `SECURITY DEFINER`
+  functions (`is_workspace_member`, `has_workspace_role`, `shares_workspace_with`) so policies
+  avoid recursive RLS evaluation.
+- **Invariant:** a workspace always keeps at least one owner (enforced by trigger).
+- **Active workspace** is chosen per request in `lib/tenant.ts` (cookie
+  `il_active_workspace`, falling back to the first membership). Selecting a workspace never grants
+  access — RLS still checks membership on every query.
+
+### Adding a new tenant-scoped table
+
+1. Add a migration under `supabase/migrations/` with a `workspace_id uuid not null references
+public.workspaces(id) on delete cascade` column and an index on it.
+2. `enable row level security` and add policies using `private.is_workspace_member(workspace_id)`
+   / `private.has_workspace_role(workspace_id, '<role>')`.
+3. Grant the needed privileges to `authenticated` only.
+4. Add assertions to `supabase/rls-tests/` and run `pnpm db:test`.
+5. Regenerate `apps/web/src/lib/supabase/database.types.ts`.
+
+## Request flow
+
+1. `proxy.ts` refreshes the Supabase session cookie and redirects anonymous users away from
+   protected routes (`config/routes.ts`).
+2. The `(app)` layout calls `getViewerContext()` (request-cached), which loads the user, their
+   memberships and the active workspace — all under the user's JWT.
+3. Pages query Supabase with the server client; RLS filters rows to the user's tenants.
+
+## Future services
+
+- **`services/api` (FastAPI):** will verify Supabase JWTs (JWKS) on each request and use the
+  user's token for RLS-scoped queries; the service-role key only for trusted system jobs.
+- **`services/render-worker`:** will consume render jobs from a queue table / message broker,
+  write outputs to Supabase Storage under `workspace_id/`-prefixed paths, and report status back.
+- Both read the same `supabase/migrations` schema; Python domain models should mirror
+  `packages/shared` (roles, slug rules).

@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Clapperboard, FolderKanban, Images, Users } from "lucide-react";
+import { PageHeader } from "@/components/shell/page-header";
+import { Badge } from "@/components/ui/badge";
+import { buttonClassName } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getViewerContext } from "@/lib/tenant";
+
+export const metadata: Metadata = { title: "Dashboard" };
+
+const quickLinks = [
+  {
+    href: "/projects",
+    label: "Projects",
+    description: "Plan and organise work.",
+    icon: FolderKanban,
+  },
+  { href: "/assets", label: "Assets", description: "Your shared media library.", icon: Images },
+  { href: "/team", label: "Team", description: "Invite collaborators.", icon: Users },
+];
+
+export default async function DashboardPage() {
+  const viewer = await getViewerContext();
+  const firstName = viewer.user?.name.split(" ")[0];
+
+  return (
+    <>
+      <PageHeader
+        title={firstName ? `Welcome back, ${firstName}` : "Dashboard"}
+        description={
+          viewer.activeWorkspace
+            ? `You're working in ${viewer.activeWorkspace.name}.`
+            : "Your studio overview."
+        }
+        actions={
+          <Link href="/projects" className={buttonClassName()}>
+            View projects
+          </Link>
+        }
+      />
+
+      <section aria-labelledby="quick-links" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <h2 id="quick-links" className="sr-only">
+          Quick links
+        </h2>
+        {quickLinks.map(({ href, label, description, icon: Icon }) => (
+          <Link key={href} href={href} className="group rounded-lg focus-visible:outline-offset-4">
+            <Card className="h-full transition-colors group-hover:border-border-strong">
+              <CardHeader>
+                <Icon className="mb-2 h-5 w-5 text-orange-400" aria-hidden="true" />
+                <CardTitle>{label}</CardTitle>
+                <CardDescription>{description}</CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+        ))}
+      </section>
+
+      <Card className="mt-6 overflow-hidden">
+        <div className="h-1 bg-brand-gradient" aria-hidden="true" />
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Clapperboard className="h-5 w-5 text-purple-300" aria-hidden="true" />
+            <CardTitle>Video generation</CardTitle>
+            <Badge tone="purple">Coming soon</Badge>
+          </div>
+          <CardDescription>
+            AI-assisted rendering will plug into this workspace through dedicated worker services.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-subtle">
+            The platform foundation — workspaces, roles and secure data access — is in place.
+          </p>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
