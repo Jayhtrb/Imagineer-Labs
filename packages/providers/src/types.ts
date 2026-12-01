@@ -29,6 +29,32 @@ export interface ConnectionTestResult {
   httpStatus?: number;
 }
 
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** Provider-neutral chat completion request. */
+export interface ChatRequest {
+  model: string;
+  system?: string;
+  messages: ChatMessage[];
+  /** Omitted when undefined so each model uses its own default. */
+  temperature?: number;
+  maxTokens?: number;
+  /** Ask the provider for a JSON object response where supported. */
+  json?: boolean;
+}
+
+export interface ChatResult {
+  text: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Provider-reported stop reason, normalised to lower case when present. */
+  finishReason?: string;
+}
+
 /**
  * Contract every provider integration implements. New capabilities
  * (chat, embeddings, image/video generation) are added as optional methods
@@ -40,4 +66,6 @@ export interface ProviderAdapter {
   listModels(ctx: ProviderRequestContext): Promise<DiscoveredModel[]>;
   /** Verifies the key; by default implemented via `listModels`. */
   testConnection(ctx: ProviderRequestContext): Promise<ConnectionTestResult>;
+  /** Text generation, for providers that offer it. */
+  chat?(ctx: ProviderRequestContext, request: ChatRequest): Promise<ChatResult>;
 }

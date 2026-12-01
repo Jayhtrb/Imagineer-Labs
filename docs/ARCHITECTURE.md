@@ -25,18 +25,19 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
           └──────────────────────┘           └──────────────────────────┘
 ```
 
-| Module                    | Responsibility                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `apps/web`                | UI, session handling, server-side data access under user JWT                    |
-| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                      |
-| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))   |
-| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md)) |
-| `packages/video-react`    | React SVG frame components + preview Player                                     |
-| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                  |
-| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))    |
-| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                        |
-| `services/api`            | (future) Long-running / heavy business logic, webhooks                          |
-| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                               |
+| Module                    | Responsibility                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/web`                | UI, session handling, server-side data access under user JWT                              |
+| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                                |
+| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))             |
+| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md))           |
+| `packages/video-react`    | React SVG frame components + preview Player                                               |
+| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                            |
+| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))              |
+| `packages/director`       | AI Director schemas, prompts, operations, compiler (see [AI_DIRECTOR.md](AI_DIRECTOR.md)) |
+| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                                  |
+| `services/api`            | (future) Long-running / heavy business logic, webhooks                                    |
+| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                                         |
 
 ### Web app internals (`apps/web/src`)
 
@@ -64,6 +65,7 @@ workspaces ─1:N─ api_credentials ─1:1─ api_credential_secrets (encrypted
 workspaces ─1:N─ api_usage_events · api_hub_settings
 projects   ─1:N─ video_compositions ─1:N─ render_jobs (spec snapshot) → storage renders/<ws>/…
 projects   ─1:N─ voice_characters · narration_segments ─1:N─ voice_generations → storage voice/<ws>/…
+projects   ─1:N─ director_sessions ─1:N─ director_versions (immutable) ; approved → video_compositions
 ```
 
 - **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal

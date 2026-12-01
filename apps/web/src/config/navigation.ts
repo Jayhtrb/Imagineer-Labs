@@ -31,7 +31,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Projects", href: "/projects", icon: FolderKanban },
       { label: "Assets", href: "/assets", icon: Images },
       { label: "Renders", href: "/renders", icon: Clapperboard },
-      { label: "AI Director", href: "/director", icon: Sparkles, comingSoon: true },
+      { label: "AI Director", href: "/director", icon: Sparkles },
     ],
   },
   {

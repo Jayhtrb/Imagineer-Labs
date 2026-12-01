@@ -11,13 +11,9 @@ describe("SidebarNav", () => {
     expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
   });
 
-  it("renders coming-soon items as disabled, not links", () => {
+  it("links to every studio area, including the AI Director", () => {
     render(<SidebarNav />);
     expect(screen.getByRole("link", { name: "Renders" })).toHaveAttribute("href", "/renders");
-    expect(screen.queryByRole("link", { name: /AI Director/ })).toBeNull();
-    expect(screen.getByText("AI Director").closest("[aria-disabled]")).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.getByRole("link", { name: "AI Director" })).toHaveAttribute("href", "/director");
   });
 });

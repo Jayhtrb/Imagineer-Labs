@@ -2,7 +2,7 @@
   "name": "@imagineer/video-renderer",
   "version": "0.1.0",
   "private": true,
-  "description": "Server-side MP4/PNG renderer for Imagineer Labs compositions: React → SVG → resvg → FFmpeg.",
+  "description": "Server-side MP4/PNG renderer for Imagineer Labs compositions: React \u2192 SVG \u2192 resvg \u2192 FFmpeg.",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "render:demo": "tsx src/cli.ts demo"
+    "render:demo": "tsx src/cli.ts demo",
+    "director:demo": "tsx src/director-demo.ts"
   },
   "dependencies": {
     "@imagineer/video-core": "workspace:*",
@@ -24,6 +25,8 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@imagineer/director": "workspace:*",
+    "@imagineer/voice": "workspace:*",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

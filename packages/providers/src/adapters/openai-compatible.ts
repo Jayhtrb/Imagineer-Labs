@@ -1,7 +1,7 @@
 import type { ProviderId } from "../catalog";
 import { ProviderError } from "../errors";
-import { getJson, joinUrl } from "../http";
-import type { DiscoveredModel, ProviderRequestContext } from "../types";
+import { getJson, joinUrl, requestJson } from "../http";
+import type { ChatRequest, ChatResult, DiscoveredModel, ProviderRequestContext } from "../types";
 import { BaseAdapter, sortModels } from "./base";
 
 interface OpenAIModelList {
@@ -17,9 +17,59 @@ interface OpenAIModelList {
  * Adapter for the OpenAI `/models` API shape. Used by OpenAI, DeepSeek, Groq,
  * the Hugging Face router and custom OpenAI-compatible endpoints.
  */
+interface OpenAIChatResponse {
+  model?: unknown;
+  choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }>;
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+}
+
+/** Providers whose chat API accepts `response_format: { type: "json_object" }`. */
+const JSON_MODE: ReadonlySet<ProviderId> = new Set([
+  "openai",
+  "deepseek",
+  "groq",
+  "openai_compatible",
+]);
+
 export class OpenAICompatibleAdapter extends BaseAdapter {
   constructor(readonly id: ProviderId) {
     super();
+  }
+
+  /** `POST {baseUrl}/chat/completions` — OpenAI's chat API and its many compatible servers. */
+  async chat(ctx: ProviderRequestContext, request: ChatRequest): Promise<ChatResult> {
+    const messages = [
+      ...(request.system ? [{ role: "system", content: request.system }] : []),
+      ...request.messages,
+    ];
+    const body: Record<string, unknown> = { model: request.model, messages };
+    if (request.temperature !== undefined) body.temperature = request.temperature;
+    if (request.maxTokens !== undefined) {
+      // OpenAI's newer models only accept max_completion_tokens; compatible servers expect max_tokens.
+      body[this.id === "openai" ? "max_completion_tokens" : "max_tokens"] = request.maxTokens;
+    }
+    if (request.json && JSON_MODE.has(this.id)) body.response_format = { type: "json_object" };
+
+    const response = await requestJson<OpenAIChatResponse>(
+      { ...ctx, timeoutMs: ctx.timeoutMs ?? 120_000 },
+      joinUrl(ctx.baseUrl, "chat/completions"),
+      {
+        method: "POST",
+        headers: ctx.apiKey ? { authorization: `Bearer ${ctx.apiKey}` } : {},
+        body,
+      },
+    );
+    const choice = response.choices?.[0];
+    const text = typeof choice?.message?.content === "string" ? choice.message.content : "";
+    if (!text) throw new ProviderError("error", "The model returned an empty response.");
+    return {
+      text,
+      model: typeof response.model === "string" ? response.model : request.model,
+      inputTokens: Number(response.usage?.prompt_tokens) || 0,
+      outputTokens: Number(response.usage?.completion_tokens) || 0,
+      finishReason:
+        typeof choice?.finish_reason === "string" ? choice.finish_reason.toLowerCase() : undefined,
+    };
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<DiscoveredModel[]> {

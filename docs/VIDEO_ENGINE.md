@@ -1,7 +1,8 @@
 # Programmatic Video Engine
 
 Phase 3 foundation: compositions described as data, previewed live in the browser, rendered to
-MP4 by workers. **No AI video-generation APIs are used**, and the AI Director is not built yet.
+MP4 by workers. **No AI video-generation APIs are used.** The [AI Director](AI_DIRECTOR.md) writes
+composition specs for this engine; it never generates video pixels.
 Why we built it ourselves instead of using Remotion: [ADR 0001](decisions/0001-video-rendering-engine.md).
 
 ## Architecture
@@ -110,9 +111,10 @@ demo**) or render it locally with `pnpm render:demo`.
 
 ## Relationship to the API Hub
 
-The engine itself calls no AI provider. Phase 4's AI Director will generate _composition specs_
-using API Hub connections (server-side, with usage recorded in `api_usage_events`), and those
-specs will flow through the same validation, preview and render pipeline.
+The engine itself calls no AI provider. The [AI Director](AI_DIRECTOR.md) generates storyboards
+using API Hub connections (server-side, with usage recorded in `api_usage_events`) and compiles
+them deterministically into _composition specs_, which flow through the same validation, preview
+and render pipeline as hand-authored ones.
 
 ## Extending
 

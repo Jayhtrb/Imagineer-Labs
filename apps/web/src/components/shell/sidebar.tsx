@@ -28,7 +28,7 @@ export function SidebarContent({
       <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-3">
         <p className="text-xs font-medium text-orange-200">Video engine</p>
         <p className="mt-1 text-xs text-muted">
-          Code-driven compositions and MP4 rendering. AI Director is next.
+          Idea → storyboard → composition with the AI Director. Rendering stays code-driven.
         </p>
       </div>
     </div>

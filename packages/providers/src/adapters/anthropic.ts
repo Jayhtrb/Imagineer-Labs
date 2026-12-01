@@ -1,6 +1,6 @@
 import { ProviderError } from "../errors";
-import { getJson, joinUrl } from "../http";
-import type { DiscoveredModel, ProviderRequestContext } from "../types";
+import { getJson, joinUrl, requestJson } from "../http";
+import type { ChatRequest, ChatResult, DiscoveredModel, ProviderRequestContext } from "../types";
 import { BaseAdapter, sortModels } from "./base";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -13,8 +13,49 @@ interface AnthropicModelPage {
 
 const MAX_PAGES = 10;
 
+interface AnthropicMessageResponse {
+  model?: unknown;
+  content?: Array<{ type?: unknown; text?: unknown }>;
+  stop_reason?: unknown;
+  usage?: { input_tokens?: unknown; output_tokens?: unknown };
+}
+
 export class AnthropicAdapter extends BaseAdapter {
   readonly id = "anthropic" as const;
+
+  /** `POST /v1/messages`. JSON output is requested through the prompt. */
+  async chat(ctx: ProviderRequestContext, request: ChatRequest): Promise<ChatResult> {
+    const body: Record<string, unknown> = {
+      model: request.model,
+      max_tokens: request.maxTokens ?? 4096,
+      messages: request.messages,
+    };
+    if (request.system) body.system = request.system;
+    if (request.temperature !== undefined) body.temperature = request.temperature;
+
+    const response = await requestJson<AnthropicMessageResponse>(
+      { ...ctx, timeoutMs: ctx.timeoutMs ?? 120_000 },
+      joinUrl(ctx.baseUrl, "messages"),
+      {
+        method: "POST",
+        headers: { "x-api-key": ctx.apiKey, "anthropic-version": ANTHROPIC_VERSION },
+        body,
+      },
+    );
+    const text = (response.content ?? [])
+      .filter((block) => block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text as string)
+      .join("");
+    if (!text) throw new ProviderError("error", "The model returned an empty response.");
+    return {
+      text,
+      model: typeof response.model === "string" ? response.model : request.model,
+      inputTokens: Number(response.usage?.input_tokens) || 0,
+      outputTokens: Number(response.usage?.output_tokens) || 0,
+      finishReason:
+        typeof response.stop_reason === "string" ? response.stop_reason.toLowerCase() : undefined,
+    };
+  }
 
   async listModels(ctx: ProviderRequestContext): Promise<DiscoveredModel[]> {
     const models: DiscoveredModel[] = [];

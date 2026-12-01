@@ -319,6 +319,182 @@ export type Database = {
           },
         ];
       };
+      director_sessions: {
+        Row: {
+          approved_at: string | null;
+          approved_by: string | null;
+          approved_version_id: string | null;
+          composition_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          current_version_id: string | null;
+          id: string;
+          project_id: string;
+          status: Database["public"]["Enums"]["director_session_status"];
+          title: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          approved_at?: string | null;
+          approved_by?: string | null;
+          approved_version_id?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          current_version_id?: string | null;
+          id?: string;
+          project_id: string;
+          status?: Database["public"]["Enums"]["director_session_status"];
+          title: string;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          approved_at?: string | null;
+          approved_by?: string | null;
+          approved_version_id?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          current_version_id?: string | null;
+          id?: string;
+          project_id?: string;
+          status?: Database["public"]["Enums"]["director_session_status"];
+          title?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "director_sessions_approved_fk";
+            columns: ["approved_version_id", "id"];
+            isOneToOne: false;
+            referencedRelation: "director_versions";
+            referencedColumns: ["id", "session_id"];
+          },
+          {
+            foreignKeyName: "director_sessions_composition_fk";
+            columns: ["composition_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "director_sessions_current_fk";
+            columns: ["current_version_id", "id"];
+            isOneToOne: false;
+            referencedRelation: "director_versions";
+            referencedColumns: ["id", "session_id"];
+          },
+          {
+            foreignKeyName: "director_sessions_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "director_sessions_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      director_settings: {
+        Row: {
+          model_chain: NonNullable<Json>;
+          temperature: number | null;
+          updated_at: string;
+          updated_by: string | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          model_chain?: NonNullable<Json>;
+          temperature?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          workspace_id: string;
+        };
+        Update: {
+          model_chain?: NonNullable<Json>;
+          temperature?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "director_settings_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: true;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      director_versions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          document: NonNullable<Json>;
+          generated_by: string | null;
+          id: string;
+          kind: string;
+          parent_version_id: string | null;
+          session_id: string;
+          summary: string;
+          version_number: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          document: NonNullable<Json>;
+          generated_by?: string | null;
+          id?: string;
+          kind: string;
+          parent_version_id?: string | null;
+          session_id: string;
+          summary: string;
+          version_number: number;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          document?: NonNullable<Json>;
+          generated_by?: string | null;
+          id?: string;
+          kind?: string;
+          parent_version_id?: string | null;
+          session_id?: string;
+          summary?: string;
+          version_number?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "director_versions_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "director_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "director_versions_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       narration_segments: {
         Row: {
           character_id: string | null;
@@ -921,6 +1097,28 @@ export type Database = {
           unpriced_requests: number;
         }[];
       };
+      append_director_version: {
+        Args: {
+          p_document: Json;
+          p_generated_by?: string;
+          p_kind: string;
+          p_parent_version_id: string;
+          p_session_id: string;
+          p_summary: string;
+        };
+        Returns: {
+          id: string;
+          version_number: number;
+        }[];
+      };
+      approve_director_version: {
+        Args: { p_composition_id: string; p_session_id: string; p_version_id: string };
+        Returns: undefined;
+      };
+      archive_director_session: {
+        Args: { p_archived?: boolean; p_session_id: string };
+        Returns: undefined;
+      };
       cancel_render_job: { Args: { p_job_id: string }; Returns: boolean };
       claim_render_job: {
         Args: { p_stale_seconds?: number; p_worker_id: string };
@@ -1091,6 +1289,7 @@ export type Database = {
         | "elevenlabs";
       api_connection_status:
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
+      director_session_status: "draft" | "approved" | "archived";
       project_status: "draft" | "active" | "archived";
       render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";
       voice_generation_status: "generating" | "succeeded" | "failed";
@@ -1227,6 +1426,7 @@ export const Constants = {
         "unreachable",
         "error",
       ],
+      director_session_status: ["draft", "approved", "archived"],
       project_status: ["draft", "active", "archived"],
       render_job_status: ["queued", "rendering", "succeeded", "failed", "canceled"],
       voice_generation_status: ["generating", "succeeded", "failed"],

@@ -262,6 +262,25 @@ export async function createComposition(
   return data.id;
 }
 
+/** Creates a composition from an already-built spec (validated here), e.g. from the AI Director. */
+export async function createCompositionFromSpec(
+  db: DB,
+  input: { workspaceId: string; projectId: string; spec: unknown },
+): Promise<string> {
+  const composition = validated(input.spec);
+  const { data, error } = await db
+    .from("video_compositions")
+    .insert({
+      workspace_id: input.workspaceId,
+      project_id: input.projectId,
+      ...compositionColumns(composition),
+    })
+    .select("id")
+    .single();
+  if (error) throw fromDbError(error);
+  return data.id;
+}
+
 async function saveComposition(
   db: DB,
   compositionId: string,

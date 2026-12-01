@@ -21,10 +21,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function CompositionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ projectId: string; compositionId: string }>;
+  searchParams: Promise<{ from?: string; narrated?: string; skipped?: string; failed?: string }>;
 }) {
   const { projectId, compositionId } = await params;
+  const query = await searchParams;
+  const fromDirector = query.from === "director";
+  const count = (v?: string) => Math.max(0, Number.parseInt(v ?? "0", 10) || 0);
   if (!UUID.test(projectId) || !UUID.test(compositionId)) notFound();
   const viewer = await getViewerContext();
   const workspace = viewer.activeWorkspace;
@@ -86,6 +91,18 @@ export default async function CompositionPage({
         )}
       </div>
 
+      {fromDirector && (
+        <div
+          role="status"
+          className="mb-6 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success"
+        >
+          Built by the AI Director. {count(query.narrated)} narration line
+          {count(query.narrated) === 1 ? "" : "s"} generated
+          {count(query.skipped) ? `, ${count(query.skipped)} waiting for a voice` : ""}
+          {count(query.failed) ? `, ${count(query.failed)} failed` : ""}. Review it here, then
+          choose “Render MP4” when you&apos;re ready — nothing has been rendered yet.
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <CompositionWorkspace

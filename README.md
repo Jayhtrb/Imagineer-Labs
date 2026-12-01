@@ -4,9 +4,10 @@ Multi-tenant SaaS platform for creative teams. This repository is a **modular mo
 Next.js web app ships today; a Python FastAPI backend and video-rendering workers will slot in
 alongside it later.
 
-> **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine and the Voice
-> Engine foundation. Compositions are authored as declarative data, narrated with pluggable TTS
-> providers, previewed live and rendered to MP4 by workers. The AI Director is **not** built yet.
+> **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine, the Voice
+> Engine and the AI Director. An idea becomes concepts, hooks, a storyboard and narration (any LLM
+> connected through the API Hub, or the offline director), is reviewed and approved, and compiles to
+> a validated composition that is rendered to MP4 by workers — only when a person asks for it.
 
 ## Stack
 
@@ -31,6 +32,7 @@ packages/
   video-react/            React SVG frame components + browser preview Player
   video-renderer/         Server MP4/PNG renderer (resvg + ffmpeg), bundled Inter font
   voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, mock
+  director/               AI Director: briefs, concepts, storyboards, review, compiler → composition JSON
 services/
   api/                    Placeholder — future FastAPI backend
   render-worker/          Node worker: claims render jobs, renders MP4, uploads to Storage
@@ -55,16 +57,17 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 
 ## Scripts
 
-| Command          | What it does                                          |
-| ---------------- | ----------------------------------------------------- |
-| `pnpm dev`       | Start the web app in development mode                 |
-| `pnpm build`     | Production build of all packages                      |
-| `pnpm lint`      | ESLint across the workspace                           |
-| `pnpm typecheck` | TypeScript `--noEmit` across the workspace            |
-| `pnpm test`      | Vitest unit/component tests                           |
-| `pnpm format`    | Prettier write (`format:check` to verify)             |
-| `pnpm check`     | Format check + lint + typecheck + tests               |
-| `pnpm db:test`   | Apply migrations to a temp Postgres and run RLS tests |
+| Command              | What it does                                                |
+| -------------------- | ----------------------------------------------------------- |
+| `pnpm dev`           | Start the web app in development mode                       |
+| `pnpm build`         | Production build of all packages                            |
+| `pnpm lint`          | ESLint across the workspace                                 |
+| `pnpm typecheck`     | TypeScript `--noEmit` across the workspace                  |
+| `pnpm test`          | Vitest unit/component tests                                 |
+| `pnpm format`        | Prettier write (`format:check` to verify)                   |
+| `pnpm check`         | Format check + lint + typecheck + tests                     |
+| `pnpm db:test`       | Apply migrations to a temp Postgres and run RLS tests       |
+| `pnpm director:demo` | Offline idea → storyboard → narrated MP4 (writes to `out/`) |
 
 ## Documentation
 
@@ -74,6 +77,7 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [API Hub](docs/API_HUB.md) — providers, encryption, isolation, usage & cost tracking
 - [Video engine](docs/VIDEO_ENGINE.md) — schema, rendering pipeline, render queue, worker
 - [Voice engine](docs/VOICE_ENGINE.md) — providers, takes, timeline audio, ducking
+- [AI Director](docs/AI_DIRECTOR.md) — workflow, model fallback, versions, approval, compiler
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security

@@ -22,7 +22,8 @@
     "db:start": "pnpm dlx supabase@2 start",
     "db:reset": "pnpm dlx supabase@2 db reset",
     "generate:encryption-key": "node scripts/generate-encryption-key.mjs",
-    "render:demo": "pnpm --filter @imagineer/video-renderer render:demo"
+    "render:demo": "pnpm --filter @imagineer/video-renderer render:demo",
+    "director:demo": "pnpm --filter @imagineer/video-renderer director:demo"
   },
   "devDependencies": {
     "prettier": "3.10.1",

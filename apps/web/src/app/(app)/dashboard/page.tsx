@@ -73,7 +73,9 @@ export default async function DashboardPage() {
           <Link href="/projects" className={buttonClassName({ variant: "secondary", size: "sm" })}>
             Open projects
           </Link>
-          <p className="text-sm text-subtle">The AI Director arrives in the next phase.</p>
+          <Link href="/director" className={buttonClassName({ variant: "ghost", size: "sm" })}>
+            Start with the AI Director
+          </Link>
         </CardContent>
       </Card>
     </>

@@ -45,7 +45,8 @@ export async function request(
         : undefined,
       signal,
       redirect: "error",
-      cache: "no-store",
+      // Opt out of Next.js fetch caching; not part of Node's RequestInit type.
+      ...({ cache: "no-store" } as object),
     });
   } catch (cause) {
     if (ctx.signal?.aborted) throw new ProviderError("error", "The request was canceled.");
