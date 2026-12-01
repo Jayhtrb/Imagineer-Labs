@@ -219,7 +219,7 @@ export default async function ApiHubPage() {
                         Requests
                       </th>
                       <th scope="col" className="px-3 py-3 text-right font-medium">
-                        Tokens in / out
+                        Volume
                       </th>
                       <th scope="col" className="px-5 py-3 text-right font-medium">
                         Est. cost
@@ -228,7 +228,7 @@ export default async function ApiHubPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {usage.map((row) => (
-                      <tr key={`${row.provider}:${row.model ?? ""}`}>
+                      <tr key={`${row.provider}:${row.model ?? ""}:${row.unit}`}>
                         <td className="px-5 py-3">
                           <span className="font-medium text-foreground">
                             {PROVIDER_LIST.find((p) => p.id === row.provider)?.name}
@@ -244,7 +244,9 @@ export default async function ApiHubPage() {
                           )}
                         </td>
                         <td className="px-3 py-3 text-right text-muted tabular-nums">
-                          {formatCompact(row.inputTokens)} / {formatCompact(row.outputTokens)}
+                          {row.unit === "characters"
+                            ? `${formatCompact(row.inputTokens)} chars`
+                            : `${formatCompact(row.inputTokens)} / ${formatCompact(row.outputTokens)} tokens`}
                         </td>
                         <td className="px-5 py-3 text-right tabular-nums">
                           {formatUsd(row.costUsd)}

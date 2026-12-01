@@ -227,6 +227,7 @@ export type Database = {
           output_per_million_usd: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           source_url: string | null;
+          unit: string;
         };
         ComputedFields: never;
         Insert: {
@@ -237,6 +238,7 @@ export type Database = {
           output_per_million_usd: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           source_url?: string | null;
+          unit?: string;
         };
         Update: {
           effective_from?: string;
@@ -246,6 +248,7 @@ export type Database = {
           output_per_million_usd?: number;
           provider?: Database["public"]["Enums"]["ai_provider"];
           source_url?: string | null;
+          unit?: string;
         };
         Relationships: [];
       };
@@ -263,6 +266,7 @@ export type Database = {
           output_tokens: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           succeeded: boolean;
+          unit: string;
           workspace_id: string;
         };
         ComputedFields: never;
@@ -279,6 +283,7 @@ export type Database = {
           output_tokens?: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           succeeded: boolean;
+          unit?: string;
           workspace_id: string;
         };
         Update: {
@@ -294,6 +299,7 @@ export type Database = {
           output_tokens?: number;
           provider?: Database["public"]["Enums"]["ai_provider"];
           succeeded?: boolean;
+          unit?: string;
           workspace_id?: string;
         };
         Relationships: [
@@ -306,6 +312,119 @@ export type Database = {
           },
           {
             foreignKeyName: "api_usage_events_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      narration_segments: {
+        Row: {
+          character_id: string | null;
+          composition_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          credential_id: string | null;
+          current_generation_id: string | null;
+          id: string;
+          language: string | null;
+          model_id: string | null;
+          position: number;
+          project_id: string;
+          role: string;
+          scene_id: string | null;
+          script: string;
+          settings: NonNullable<Json>;
+          updated_at: string;
+          voice_id: string | null;
+          voice_name: string | null;
+          voice_provider: string | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          character_id?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          current_generation_id?: string | null;
+          id?: string;
+          language?: string | null;
+          model_id?: string | null;
+          position?: number;
+          project_id: string;
+          role?: string;
+          scene_id?: string | null;
+          script: string;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+          voice_id?: string | null;
+          voice_name?: string | null;
+          voice_provider?: string | null;
+          workspace_id: string;
+        };
+        Update: {
+          character_id?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          current_generation_id?: string | null;
+          id?: string;
+          language?: string | null;
+          model_id?: string | null;
+          position?: number;
+          project_id?: string;
+          role?: string;
+          scene_id?: string | null;
+          script?: string;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+          voice_id?: string | null;
+          voice_name?: string | null;
+          voice_provider?: string | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "narration_segments_character_fk";
+            columns: ["character_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "voice_characters";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "narration_segments_composition_fk";
+            columns: ["composition_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "narration_segments_credential_fk";
+            columns: ["credential_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "api_credentials";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "narration_segments_current_generation_fk";
+            columns: ["current_generation_id", "id"];
+            isOneToOne: false;
+            referencedRelation: "voice_generations";
+            referencedColumns: ["id", "segment_id"];
+          },
+          {
+            foreignKeyName: "narration_segments_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "narration_segments_workspace_id_fkey";
             columns: ["workspace_id"];
             isOneToOne: false;
             referencedRelation: "workspaces";
@@ -538,6 +657,190 @@ export type Database = {
           },
         ];
       };
+      voice_characters: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          credential_id: string | null;
+          id: string;
+          language: string | null;
+          model_id: string | null;
+          name: string;
+          project_id: string;
+          settings: NonNullable<Json>;
+          updated_at: string;
+          voice_id: string;
+          voice_name: string | null;
+          voice_provider: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          id?: string;
+          language?: string | null;
+          model_id?: string | null;
+          name: string;
+          project_id: string;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+          voice_id: string;
+          voice_name?: string | null;
+          voice_provider: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          id?: string;
+          language?: string | null;
+          model_id?: string | null;
+          name?: string;
+          project_id?: string;
+          settings?: NonNullable<Json>;
+          updated_at?: string;
+          voice_id?: string;
+          voice_name?: string | null;
+          voice_provider?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_characters_credential_fk";
+            columns: ["credential_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "api_credentials";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "voice_characters_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "voice_characters_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      voice_generations: {
+        Row: {
+          characters: number | null;
+          completed_at: string | null;
+          connection_provider: Database["public"]["Enums"]["ai_provider"] | null;
+          created_at: string;
+          credential_id: string | null;
+          duration_ms: number | null;
+          error: string | null;
+          error_code: string | null;
+          id: string;
+          language: string | null;
+          mime_type: string | null;
+          model_id: string | null;
+          requested_by: string | null;
+          sample_rate: number | null;
+          script: string;
+          segment_id: string;
+          settings: NonNullable<Json>;
+          status: Database["public"]["Enums"]["voice_generation_status"];
+          storage_path: string | null;
+          timing_source: string | null;
+          voice_id: string;
+          voice_name: string | null;
+          voice_provider: string;
+          warnings: NonNullable<Json>;
+          words: Json | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          characters?: number | null;
+          completed_at?: string | null;
+          connection_provider?: Database["public"]["Enums"]["ai_provider"] | null;
+          created_at?: string;
+          credential_id?: string | null;
+          duration_ms?: number | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          language?: string | null;
+          mime_type?: string | null;
+          model_id?: string | null;
+          requested_by?: string | null;
+          sample_rate?: number | null;
+          script: string;
+          segment_id: string;
+          settings?: NonNullable<Json>;
+          status?: Database["public"]["Enums"]["voice_generation_status"];
+          storage_path?: string | null;
+          timing_source?: string | null;
+          voice_id: string;
+          voice_name?: string | null;
+          voice_provider: string;
+          warnings?: NonNullable<Json>;
+          words?: Json | null;
+          workspace_id: string;
+        };
+        Update: {
+          characters?: number | null;
+          completed_at?: string | null;
+          connection_provider?: Database["public"]["Enums"]["ai_provider"] | null;
+          created_at?: string;
+          credential_id?: string | null;
+          duration_ms?: number | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          language?: string | null;
+          mime_type?: string | null;
+          model_id?: string | null;
+          requested_by?: string | null;
+          sample_rate?: number | null;
+          script?: string;
+          segment_id?: string;
+          settings?: NonNullable<Json>;
+          status?: Database["public"]["Enums"]["voice_generation_status"];
+          storage_path?: string | null;
+          timing_source?: string | null;
+          voice_id?: string;
+          voice_name?: string | null;
+          voice_provider?: string;
+          warnings?: NonNullable<Json>;
+          words?: Json | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_generations_credential_id_fkey";
+            columns: ["credential_id"];
+            isOneToOne: false;
+            referencedRelation: "api_credentials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "voice_generations_segment_id_fkey";
+            columns: ["segment_id"];
+            isOneToOne: false;
+            referencedRelation: "narration_segments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "voice_generations_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       workspace_members: {
         Row: {
           created_at: string;
@@ -614,6 +917,7 @@ export type Database = {
           output_tokens: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           requests: number;
+          unit: string;
           unpriced_requests: number;
         }[];
       };
@@ -661,6 +965,21 @@ export type Database = {
         };
         Returns: boolean;
       };
+      complete_voice_generation: {
+        Args: {
+          p_characters: number;
+          p_duration_ms: number;
+          p_generation_id: string;
+          p_mime_type: string;
+          p_sample_rate: number;
+          p_select?: boolean;
+          p_storage_path: string;
+          p_timing_source: string;
+          p_warnings?: Json;
+          p_words: Json;
+        };
+        Returns: boolean;
+      };
       create_api_credential: {
         Args: {
           p_auth_tag: string;
@@ -695,6 +1014,10 @@ export type Database = {
       };
       fail_render_job: {
         Args: { p_error: string; p_job_id: string; p_retry?: boolean; p_worker_id: string };
+        Returns: boolean;
+      };
+      fail_voice_generation: {
+        Args: { p_error: string; p_error_code?: string; p_generation_id: string };
         Returns: boolean;
       };
       get_api_credential_secret: {
@@ -732,6 +1055,25 @@ export type Database = {
         Returns: undefined;
       };
       request_render_job: { Args: { p_composition_id: string }; Returns: string };
+      select_voice_generation: {
+        Args: { p_generation_id: string; p_segment_id: string };
+        Returns: undefined;
+      };
+      start_voice_generation: {
+        Args: {
+          p_connection_provider?: Database["public"]["Enums"]["ai_provider"];
+          p_credential_id?: string;
+          p_language?: string;
+          p_model_id?: string;
+          p_script: string;
+          p_segment_id: string;
+          p_settings?: Json;
+          p_voice_id: string;
+          p_voice_name?: string;
+          p_voice_provider: string;
+        };
+        Returns: string;
+      };
       update_render_job_progress: {
         Args: { p_job_id: string; p_progress: number; p_worker_id: string };
         Returns: boolean;
@@ -745,11 +1087,13 @@ export type Database = {
         | "deepseek"
         | "groq"
         | "huggingface"
-        | "openai_compatible";
+        | "openai_compatible"
+        | "elevenlabs";
       api_connection_status:
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
       project_status: "draft" | "active" | "archived";
       render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";
+      voice_generation_status: "generating" | "succeeded" | "failed";
       workspace_role: "viewer" | "member" | "admin" | "owner";
     };
     CompositeTypes: {
@@ -873,6 +1217,7 @@ export const Constants = {
         "groq",
         "huggingface",
         "openai_compatible",
+        "elevenlabs",
       ],
       api_connection_status: [
         "untested",
@@ -884,6 +1229,7 @@ export const Constants = {
       ],
       project_status: ["draft", "active", "archived"],
       render_job_status: ["queued", "rendering", "succeeded", "failed", "canceled"],
+      voice_generation_status: ["generating", "succeeded", "failed"],
       workspace_role: ["viewer", "member", "admin", "owner"],
     },
   },

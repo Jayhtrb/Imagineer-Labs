@@ -17,6 +17,7 @@
     "@imagineer/shared": "workspace:*",
     "@imagineer/video-core": "workspace:*",
     "@imagineer/video-react": "workspace:*",
+    "@imagineer/voice": "workspace:*",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "clsx": "2.1.1",

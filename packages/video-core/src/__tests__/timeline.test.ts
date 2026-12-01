@@ -4,7 +4,6 @@ import { assertComposition } from "../schema";
 import {
   evaluateLayer,
   getActiveSubtitle,
-  getAudioVolume,
   getCompositionDuration,
   getDrawProgress,
   getSceneSpans,
@@ -158,21 +157,5 @@ describe("subtitles and audio timing", () => {
     expect(getActiveSubtitle(cues, 9)?.text).toBe("a");
     expect(getActiveSubtitle(cues, 10)?.text).toBe("b");
     expect(getActiveSubtitle(cues, 20)).toBeNull();
-  });
-
-  it("applies track fades", () => {
-    const track = {
-      id: "m",
-      assetId: "x",
-      startFrame: 10,
-      trimStartSeconds: 0,
-      volume: 0.8,
-      fadeInFrames: 10,
-      fadeOutFrames: 10,
-    };
-    expect(getAudioVolume(track, 5, 100)).toBe(0);
-    expect(getAudioVolume(track, 15, 100)).toBeCloseTo(0.4);
-    expect(getAudioVolume(track, 50, 100)).toBeCloseTo(0.8);
-    expect(getAudioVolume(track, 95, 100)).toBeCloseTo(0.4);
   });
 });

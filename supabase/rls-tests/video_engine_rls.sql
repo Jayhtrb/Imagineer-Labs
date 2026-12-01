@@ -162,7 +162,7 @@ declare
   j public.render_jobs;
   oldest uuid;
 begin
-  select id into oldest from public.render_jobs where status = 'queued' order by created_at limit 1;
+  select id into oldest from public.render_jobs where status = 'queued' order by created_at, id limit 1;
   select * into j from public.claim_render_job('worker-1');
   assert j.id = oldest and j.status = 'rendering' and j.attempts = 1, 'claims oldest queued job';
 

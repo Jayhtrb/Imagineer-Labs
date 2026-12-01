@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { isProviderId, keyFormatWarning, maskApiKey, PROVIDER_LIST } from "../catalog";
+import {
+  isProviderId,
+  keyFormatWarning,
+  maskApiKey,
+  PROVIDER_LIST,
+  providersWithCapability,
+} from "../catalog";
 import { redactSecrets } from "../errors";
 
 describe("catalog", () => {
-  it("lists all seven providers", () => {
+  it("lists all providers with their capabilities", () => {
     expect(PROVIDER_LIST.map((p) => p.id)).toEqual([
       "openai",
       "anthropic",
@@ -12,6 +18,12 @@ describe("catalog", () => {
       "groq",
       "huggingface",
       "openai_compatible",
+      "elevenlabs",
+    ]);
+    expect(providersWithCapability("voice").map((p) => p.id)).toEqual([
+      "openai",
+      "openai_compatible",
+      "elevenlabs",
     ]);
     expect(isProviderId("anthropic")).toBe(true);
     expect(isProviderId("mistral")).toBe(false);

@@ -4,9 +4,9 @@ Multi-tenant SaaS platform for creative teams. This repository is a **modular mo
 Next.js web app ships today; a Python FastAPI backend and video-rendering workers will slot in
 alongside it later.
 
-> **Status:** platform foundation, Universal API Hub and the Programmatic Video Engine. Compositions
-> are authored as declarative data, previewed live and rendered to MP4 by workers. AI-driven
-> generation (the AI Director) is **not** implemented yet.
+> **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine and the Voice
+> Engine foundation. Compositions are authored as declarative data, narrated with pluggable TTS
+> providers, previewed live and rendered to MP4 by workers. The AI Director is **not** built yet.
 
 ## Stack
 
@@ -30,6 +30,7 @@ packages/
   video-core/             Composition schema, timeline, animation, transitions, subtitles, synth audio
   video-react/            React SVG frame components + browser preview Player
   video-renderer/         Server MP4/PNG renderer (resvg + ffmpeg), bundled Inter font
+  voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, mock
 services/
   api/                    Placeholder — future FastAPI backend
   render-worker/          Node worker: claims render jobs, renders MP4, uploads to Storage
@@ -72,6 +73,7 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Design system](docs/DESIGN_SYSTEM.md) — brand tokens, components and usage rules
 - [API Hub](docs/API_HUB.md) — providers, encryption, isolation, usage & cost tracking
 - [Video engine](docs/VIDEO_ENGINE.md) — schema, rendering pipeline, render queue, worker
+- [Voice engine](docs/VOICE_ENGINE.md) — providers, takes, timeline audio, ducking
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security

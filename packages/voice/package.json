@@ -1,0 +1,29 @@
+{
+  "name": "@imagineer/voice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provider-agnostic voice engine: text-to-speech, voice discovery and previews for ElevenLabs, OpenAI-compatible speech servers (incl. self-hosted) and a local mock.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@imagineer/providers": "workspace:*",
+    "@imagineer/video-core": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AnthropicAdapter, ANTHROPIC_VERSION } from "../adapters/anthropic";
+import { ElevenLabsAdapter } from "../adapters/elevenlabs";
 import { GeminiAdapter } from "../adapters/gemini";
 import { HuggingFaceAdapter, HUGGINGFACE_WHOAMI_URL } from "../adapters/huggingface";
 import { OpenAICompatibleAdapter } from "../adapters/openai-compatible";
@@ -159,6 +160,36 @@ describe("Hugging Face adapter", () => {
     });
     expect(result.status).toBe("healthy");
     expect(result.models).toHaveLength(1);
+  });
+});
+
+describe("ElevenLabs adapter", () => {
+  it("authenticates with xi-api-key and lists only TTS models", async () => {
+    const { fetch, requests } = fakeFetch(() => ({
+      status: 200,
+      body: [
+        {
+          model_id: "eleven_multilingual_v2",
+          name: "Multilingual v2",
+          can_do_text_to_speech: true,
+        },
+        { model_id: "eleven_english_sts_v2", name: "STS", can_do_text_to_speech: false },
+      ],
+    }));
+    const result = await new ElevenLabsAdapter().testConnection({
+      apiKey: KEY,
+      baseUrl: "https://api.elevenlabs.io/v1",
+      fetch,
+    });
+    expect(result.status).toBe("healthy");
+    expect(result.models).toEqual([
+      { id: "eleven_multilingual_v2", displayName: "Multilingual v2", ownedBy: "elevenlabs" },
+    ]);
+    expect(requests[0]).toMatchObject({
+      url: "https://api.elevenlabs.io/v1/models",
+      headers: { "xi-api-key": KEY },
+    });
+    expect(requests[0]?.headers.authorization).toBeUndefined();
   });
 });
 

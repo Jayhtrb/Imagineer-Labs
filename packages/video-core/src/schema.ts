@@ -228,6 +228,18 @@ export const assetSchema = z.discriminatedUnion("kind", [
     gain: z.number().min(0).max(1).default(0.25),
   }),
   z.object({
+    /**
+     * Generated speech stored by the voice engine (`voice_generations`). The
+     * spec stores only a reference; renderers resolve it to WAV bytes inside
+     * the composition's workspace, so audio survives provider changes.
+     */
+    kind: z.literal("voice"),
+    generationId: z.uuid(),
+    durationMs: z.number().int().min(1).max(3_600_000),
+    /** Display-only snapshot. */
+    label: z.string().max(200).optional(),
+  }),
+  z.object({
     kind: z.literal("audio"),
     src: z
       .string()
@@ -239,11 +251,21 @@ export const assetSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const AUDIO_ROLES = ["music", "voiceover", "dialogue", "sfx"] as const;
+
 export const audioTrackSchema = z.object({
   id,
   assetId: id,
-  /** Global frame where playback starts. */
+  /** Mixer bus. Voiceover and dialogue duck the music bus. */
+  role: z.enum(AUDIO_ROLES).default("music"),
+  /** Anchor to a scene: `startFrame` is then relative to that scene, so narration follows scene edits. */
+  sceneId: id.optional(),
+  /** Global frame where playback starts (or scene-relative when `sceneId` is set). */
   startFrame: frames.default(0),
+  /** Character / speaker name for dialogue. */
+  speaker: z.string().trim().max(80).optional(),
+  /** Narration segment this track was created from (for regeneration). */
+  segmentId: z.uuid().optional(),
   /** Seconds to skip at the start of the asset. */
   trimStartSeconds: z.number().min(0).max(3600).default(0),
   durationInFrames: positiveFrames.optional(),
@@ -268,6 +290,31 @@ export const subtitleStyleSchema = z.object({
   marginBottom: z.number().min(0).max(2000).default(48),
 });
 
+export const audioMixSchema = z.object({
+  music: z.number().min(0).max(2).default(1),
+  voiceover: z.number().min(0).max(2).default(1),
+  dialogue: z.number().min(0).max(2).default(1),
+  sfx: z.number().min(0).max(2).default(1),
+  /** Lower music while voiceover/dialogue plays. */
+  ducking: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** Music gain while speech plays (0–1). */
+      musicLevel: z.number().min(0).max(1).default(0.3),
+      /** Ramp length in frames. */
+      fadeFrames: z.number().int().min(0).max(600).default(6),
+    })
+    .default({ enabled: true, musicLevel: 0.3, fadeFrames: 6 }),
+});
+
+export const DEFAULT_AUDIO_MIX = {
+  music: 1,
+  voiceover: 1,
+  dialogue: 1,
+  sfx: 1,
+  ducking: { enabled: true, musicLevel: 0.3, fadeFrames: 6 },
+} as const;
+
 export const compositionSchema = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -279,6 +326,7 @@ export const compositionSchema = z
     scenes: z.array(sceneSchema).min(1).max(LIMITS.maxScenes),
     assets: z.record(id, assetSchema).default({}),
     audio: z.array(audioTrackSchema).max(LIMITS.maxAudioTracks).default([]),
+    audioMix: audioMixSchema.default(DEFAULT_AUDIO_MIX),
     subtitles: z.array(subtitleCueSchema).max(LIMITS.maxSubtitleCues).default([]),
     subtitleStyle: subtitleStyleSchema.default({
       burnIn: true,
@@ -343,6 +391,7 @@ export const compositionSchema = z
         }
       });
     });
+    const trackIds = new Set<string>();
     c.audio.forEach((track, i) => {
       const asset = c.assets[track.assetId];
       if (!asset || asset.kind === "image") {
@@ -350,6 +399,21 @@ export const compositionSchema = z
           code: "custom",
           path: ["audio", i, "assetId"],
           message: `Unknown audio asset "${track.assetId}".`,
+        });
+      }
+      if (trackIds.has(track.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["audio", i, "id"],
+          message: `Duplicate audio track id "${track.id}".`,
+        });
+      }
+      trackIds.add(track.id);
+      if (track.sceneId && !seen.has(track.sceneId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["audio", i, "sceneId"],
+          message: `Unknown scene "${track.sceneId}".`,
         });
       }
     });
@@ -376,6 +440,9 @@ export type Easing = z.output<typeof easingSchema>;
 export type Transition = z.output<typeof transitionSchema>;
 export type Asset = z.output<typeof assetSchema>;
 export type SynthAsset = Extract<Asset, { kind: "synth" }>;
+export type VoiceAsset = Extract<Asset, { kind: "voice" }>;
+export type AudioRole = (typeof AUDIO_ROLES)[number];
+export type AudioMix = z.output<typeof audioMixSchema>;
 export type AudioTrack = Composition["audio"][number];
 export type SubtitleCue = Composition["subtitles"][number];
 export type AnimatableProperty = z.output<typeof animatablePropertySchema>;

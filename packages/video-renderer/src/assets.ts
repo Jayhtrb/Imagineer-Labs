@@ -1,6 +1,13 @@
 import { synthesizeWav, type Asset, type Composition } from "@imagineer/video-core";
 
+/** Loads a stored voice generation's WAV bytes. Implementations must enforce tenant isolation. */
+export type VoiceAssetResolver = (
+  asset: Extract<Asset, { kind: "voice" }>,
+) => Promise<Buffer | Uint8Array>;
+
 export interface AssetPolicy {
+  /** Required to render compositions that contain `voice` assets. */
+  resolveVoiceAsset?: VoiceAssetResolver;
   /** Hostnames allowed for https:// assets. Empty = remote assets disabled. */
   allowedHosts?: string[];
   maxBytes?: number;
@@ -88,5 +95,16 @@ export async function inlineImageAssets(
 export async function loadAudioAsset(asset: Asset, policy: AssetPolicy = {}): Promise<Buffer> {
   if (asset.kind === "synth") return Buffer.from(synthesizeWav(asset));
   if (asset.kind === "audio") return (await loadBytes(asset.src, policy)).bytes;
+  if (asset.kind === "voice") {
+    if (!policy.resolveVoiceAsset) {
+      throw new AssetError(
+        "This composition uses generated voice audio, but no voice resolver is configured.",
+      );
+    }
+    const bytes = Buffer.from(await policy.resolveVoiceAsset(asset));
+    if (bytes.length > (policy.maxBytes ?? DEFAULT_MAX_BYTES))
+      throw new AssetError("Asset is too large.");
+    return bytes;
+  }
   throw new AssetError("Image assets cannot be used as audio.");
 }

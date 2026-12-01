@@ -105,3 +105,45 @@ describe("demo composition", () => {
     expect(down.y2).toBeCloseTo(1);
   });
 });
+
+describe("WAV utilities", () => {
+  it("wraps PCM and reads it back with an exact duration", async () => {
+    const { parseWav, wavFromPcm16 } = await import("../audio");
+    const pcm = new Uint8Array(24_000 * 2 * 1.5); // 1.5 s of 24 kHz mono 16-bit silence
+    const wav = wavFromPcm16(pcm, 24_000);
+    expect(parseWav(wav)).toEqual({
+      sampleRate: 24_000,
+      channels: 1,
+      bitsPerSample: 16,
+      dataBytes: pcm.length,
+      durationMs: 1500,
+    });
+  });
+
+  it("handles extra chunks, streaming sizes and junk", async () => {
+    const { parseWav, wavFromPcm16, synthesizeWav } = await import("../audio");
+    const wav = wavFromPcm16(new Uint8Array(8000), 8000);
+    // Insert a LIST chunk before "data" and mark the data size as unknown.
+    const list = new Uint8Array([...new TextEncoder().encode("LIST"), 4, 0, 0, 0, 1, 2, 3, 4]);
+    const withList = new Uint8Array([...wav.subarray(0, 36), ...list, ...wav.subarray(36)]);
+    new DataView(withList.buffer).setUint32(36 + list.length + 4, 0xffffffff, true);
+    expect(parseWav(withList)?.durationMs).toBe(500);
+    expect(parseWav(new TextEncoder().encode("ID3 not a wav file"))).toBeNull();
+    expect(
+      parseWav(
+        synthesizeWav(
+          {
+            kind: "synth",
+            durationSeconds: 0.25,
+            waveform: "sine",
+            attack: 0.01,
+            release: 0.01,
+            gain: 0.5,
+            notes: [],
+          },
+          8000,
+        ),
+      )?.durationMs,
+    ).toBe(250);
+  });
+});

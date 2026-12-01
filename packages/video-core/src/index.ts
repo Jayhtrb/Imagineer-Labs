@@ -7,3 +7,4 @@ export * from "./audio";
 export * from "./fill";
 export * from "./demo";
 export * from "./transform";
+export * from "./audio-timeline";

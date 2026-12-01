@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     "@imagineer/providers",
     "@imagineer/video-core",
     "@imagineer/video-react",
+    "@imagineer/voice",
   ],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

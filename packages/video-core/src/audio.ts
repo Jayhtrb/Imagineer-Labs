@@ -93,3 +93,81 @@ export function encodeWav(samples: Float32Array, sampleRate = DEFAULT_SAMPLE_RAT
 export function synthesizeWav(asset: SynthAsset, sampleRate = DEFAULT_SAMPLE_RATE): Uint8Array {
   return encodeWav(synthesize(asset, sampleRate), sampleRate);
 }
+
+/** Wraps raw little-endian PCM samples in a WAV container. */
+export function wavFromPcm16(pcm: Uint8Array, sampleRate: number, channels = 1): Uint8Array {
+  const out = new Uint8Array(44 + pcm.length);
+  const view = new DataView(out.buffer);
+  const ascii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, pcm.length, true);
+  out.set(pcm, 44);
+  return out;
+}
+
+export interface WavInfo {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  dataBytes: number;
+  durationMs: number;
+}
+
+/** Reads a WAV header (walking chunks). Returns null for anything that isn't PCM WAV. */
+export function parseWav(bytes: Uint8Array): WavInfo | null {
+  if (bytes.length < 12) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
+  if (tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
+
+  let offset = 12;
+  let fmt: { channels: number; sampleRate: number; bitsPerSample: number; format: number } | null =
+    null;
+  while (offset + 8 <= bytes.length) {
+    const id = tag(offset);
+    let size = view.getUint32(offset + 4, true);
+    const body = offset + 8;
+    if (id === "fmt " && body + 16 <= bytes.length) {
+      fmt = {
+        format: view.getUint16(body, true),
+        channels: view.getUint16(body + 2, true),
+        sampleRate: view.getUint32(body + 4, true),
+        bitsPerSample: view.getUint16(body + 14, true),
+      };
+    } else if (id === "data" && fmt) {
+      // Streaming encoders sometimes write 0 or 0xFFFFFFFF: use the real remainder.
+      if (size === 0 || size === 0xffffffff || body + size > bytes.length)
+        size = bytes.length - body;
+      if (
+        (fmt.format !== 1 && fmt.format !== 0xfffe) ||
+        !fmt.channels ||
+        !fmt.sampleRate ||
+        !fmt.bitsPerSample
+      )
+        return null;
+      const bytesPerSecond = fmt.sampleRate * fmt.channels * (fmt.bitsPerSample / 8);
+      return {
+        sampleRate: fmt.sampleRate,
+        channels: fmt.channels,
+        bitsPerSample: fmt.bitsPerSample,
+        dataBytes: size,
+        durationMs: Math.round((size / bytesPerSecond) * 1000),
+      };
+    }
+    offset = body + size + (size % 2);
+  }
+  return null;
+}

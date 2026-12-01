@@ -169,3 +169,17 @@ describe("Player", () => {
     vi.useRealTimers();
   });
 });
+
+describe("Player hydration", () => {
+  it("renders identical markup on the server for compositions with audio", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const withAudio = comp({
+      assets: { tone: { kind: "synth", durationSeconds: 1, notes: [] } },
+      audio: [{ id: "tone", assetId: "tone" }],
+    });
+    const html = renderToString(<Player composition={withAudio} />);
+    // Controls are decided from the composition, not from client-only sources.
+    expect(html).toContain('aria-label="Mute"');
+    expect(html).not.toContain("<audio");
+  });
+});

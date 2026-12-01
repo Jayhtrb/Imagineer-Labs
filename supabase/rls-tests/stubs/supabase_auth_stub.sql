@@ -52,5 +52,5 @@ create function storage.foldername(name text) returns text[]
 language sql immutable
 as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role;
-grant select on storage.objects to authenticated;
+grant select, insert on storage.objects to authenticated;
 grant all on storage.objects, storage.buckets to service_role;

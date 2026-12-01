@@ -35,6 +35,9 @@ importers:
       '@imagineer/video-react':
         specifier: workspace:*
         version: link:../../packages/video-react
+      '@imagineer/voice':
+        specifier: workspace:*
+        version: link:../../packages/voice
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0)
@@ -256,6 +259,34 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      typescript-eslint:
+        specifier: 8.74.0
+        version: 8.74.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@27.4.0)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/voice:
+    dependencies:
+      '@imagineer/providers':
+        specifier: workspace:*
+        version: link:../providers
+      '@imagineer/video-core':
+        specifier: workspace:*
+        version: link:../video-core
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@eslint/js':
+        specifier: 9.39.5
+        version: 9.39.5
+      eslint:
+        specifier: 9.39.5
+        version: 9.39.5(jiti@2.7.0)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

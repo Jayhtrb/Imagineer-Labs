@@ -12,6 +12,9 @@ provider, test them, discover models, and track usage and estimated cost.
 | Groq                     | `OpenAICompatibleAdapter` | `GET /openai/v1/models`                            |
 | Hugging Face             | `HuggingFaceAdapter`      | `whoami-v2` token check, then router `/v1/models`  |
 | Custom OpenAI-compatible | `OpenAICompatibleAdapter` | `GET {baseUrl}/models`                             |
+| ElevenLabs (voice)       | `ElevenLabsAdapter`       | `GET /v1/models` (`xi-api-key`, TTS models only)   |
+
+Each catalog entry declares `capabilities` (`llm`, `voice`). The [voice engine](VOICE_ENGINE.md) offers only voice-capable connections (ElevenLabs, OpenAI, custom endpoints).
 
 Video generation is **not** part of the hub yet.
 
@@ -85,7 +88,8 @@ RPCs: `create_api_credential`, `replace_api_credential_secret`, `get_api_credent
 
 ## Usage & cost
 
-- Connection tests are recorded as `connection_test` events.
+- Connection tests are recorded as `connection_test` events; text-to-speech as `voice.tts` with
+  `unit = "characters"` (usage rows and pricing carry a `unit`: tokens, characters or seconds).
 - Future inference/generation code calls `recordUsage(db, {...})` from
   `apps/web/src/lib/api-hub/service.ts` after each provider call. Cost is estimated from
   `api_model_pricing` (exact match first, then the longest `prefix*` match, latest

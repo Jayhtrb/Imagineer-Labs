@@ -30,18 +30,19 @@ bundles it).
 
 Defined with zod in `packages/video-core/src/schema.ts`. Highlights:
 
-| Concept      | Fields                                                                                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Composition  | `schemaVersion: 1`, `name`, `width`/`height` (even, ≤ 3840×2160), `fps` (1–60), `background`, `scenes[]`, `assets{}`, `audio[]`, `subtitles[]`, `subtitleStyle` |
-| Scene        | `id`, `durationInFrames`, `background`, `transitionIn` (`fade` · `slide` · `wipe` · `zoom`, overlaps the previous scene), `layers[]`                            |
-| Layer (all)  | `from`, `durationInFrames`, `x`, `y`, `anchorX/Y`, `rotation`, `scale`, `opacity`, `blur`, `enter`/`exit` presets, `animations[]` (keyframes with easing)       |
-| `text`       | `text` (`\n` for lines), `fontSize`, `fontWeight` 400–800, `fill`, `align`, `lineHeight`, `letterSpacing`, `typewriterFrames`, `shadow`                         |
-| `shape`      | `rect` · `ellipse` · `polygon` · `line`, `width`, `height`, `fill`, `stroke`, `cornerRadius`, `points`, `drawFrames`                                            |
-| `image`      | `assetId`, `width`, `height`, `fit` (`cover`/`contain`/`fill`), `cornerRadius`                                                                                  |
-| Fills        | hex/rgb(a) colour, or `linear`/`radial` gradient                                                                                                                |
-| Assets       | `image` (data URI or https), `audio` (data URI or https), `synth` (notes → generated WAV)                                                                       |
-| Audio tracks | `startFrame`, `trimStartSeconds`, `durationInFrames`, `volume`, fades                                                                                           |
-| Subtitles    | `startFrame`/`endFrame`/`text`; burned in (optional) **and** exported as a soft track + WebVTT                                                                  |
+| Concept      | Fields                                                                                                                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Composition  | `schemaVersion: 1`, `name`, `width`/`height` (even, ≤ 3840×2160), `fps` (1–60), `background`, `scenes[]`, `assets{}`, `audio[]`, `subtitles[]`, `subtitleStyle`                                 |
+| Scene        | `id`, `durationInFrames`, `background`, `transitionIn` (`fade` · `slide` · `wipe` · `zoom`, overlaps the previous scene), `layers[]`                                                            |
+| Layer (all)  | `from`, `durationInFrames`, `x`, `y`, `anchorX/Y`, `rotation`, `scale`, `opacity`, `blur`, `enter`/`exit` presets, `animations[]` (keyframes with easing)                                       |
+| `text`       | `text` (`\n` for lines), `fontSize`, `fontWeight` 400–800, `fill`, `align`, `lineHeight`, `letterSpacing`, `typewriterFrames`, `shadow`                                                         |
+| `shape`      | `rect` · `ellipse` · `polygon` · `line`, `width`, `height`, `fill`, `stroke`, `cornerRadius`, `points`, `drawFrames`                                                                            |
+| `image`      | `assetId`, `width`, `height`, `fit` (`cover`/`contain`/`fill`), `cornerRadius`                                                                                                                  |
+| Fills        | hex/rgb(a) colour, or `linear`/`radial` gradient                                                                                                                                                |
+| Assets       | `image` (data URI or https), `audio` (data URI or https), `synth` (notes → generated WAV), `voice` (stored TTS take by id)                                                                      |
+| Audio tracks | `role` (music/voiceover/dialogue/sfx), `sceneId` (scene-anchored), `startFrame`, `trimStartSeconds`, `durationInFrames` (defaults to the asset length), `volume`, fades, `speaker`, `segmentId` |
+| Audio mix    | `audioMix`: per-role levels + music ducking under speech (see [VOICE_ENGINE.md](VOICE_ENGINE.md))                                                                                               |
+| Subtitles    | `startFrame`/`endFrame`/`text`; burned in (optional) **and** exported as a soft track + WebVTT                                                                                                  |
 
 Limits live in `LIMITS` (10 min, 200 scenes, 100 layers per scene, 2 MB spec) and are mirrored
 by database checks.

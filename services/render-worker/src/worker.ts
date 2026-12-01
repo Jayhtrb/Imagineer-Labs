@@ -7,6 +7,37 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
 
 export const RENDERS_BUCKET = "renders";
+export const VOICE_BUCKET = "voice";
+
+/**
+ * Loads a voice take for a render job. The worker uses the service role, so
+ * tenant isolation is enforced here: the take must belong to the job's own
+ * workspace and be finished — otherwise the render fails permanently.
+ */
+export function voiceResolverFor(db: SupabaseClient, workspaceId: string) {
+  return async (asset: { generationId: string }): Promise<Buffer> => {
+    const { data, error } = await db
+      .from("voice_generations")
+      .select("workspace_id, status, storage_path")
+      .eq("id", asset.generationId)
+      .maybeSingle();
+    if (error) throw new Error(`Could not look up voice take: ${error.message}`);
+    if (
+      !data ||
+      data.workspace_id !== workspaceId ||
+      data.status !== "succeeded" ||
+      !data.storage_path
+    ) {
+      throw new AssetError(`Voice take ${asset.generationId} is not available to this workspace.`);
+    }
+    const { data: blob, error: downloadError } = await db.storage
+      .from(VOICE_BUCKET)
+      .download(data.storage_path);
+    if (downloadError || !blob)
+      throw new Error(`Could not download voice take: ${downloadError?.message ?? "empty"}`);
+    return Buffer.from(await blob.arrayBuffer());
+  };
+}
 
 export interface ClaimedJob {
   id: string;
@@ -86,7 +117,10 @@ export async function processNextJob(
       composition,
       output: file,
       ffmpegPath: config.ffmpegPath,
-      assets: { allowedHosts: config.assetHosts },
+      assets: {
+        allowedHosts: config.assetHosts,
+        resolveVoiceAsset: voiceResolverFor(db, job.workspace_id),
+      },
       signal: controller.signal,
       onProgress: ({ progress }) => {
         const now = Date.now();

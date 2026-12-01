@@ -1,4 +1,5 @@
 import { AnthropicAdapter } from "./adapters/anthropic";
+import { ElevenLabsAdapter } from "./adapters/elevenlabs";
 import { GeminiAdapter } from "./adapters/gemini";
 import { HuggingFaceAdapter } from "./adapters/huggingface";
 import { OpenAICompatibleAdapter } from "./adapters/openai-compatible";
@@ -17,6 +18,7 @@ const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
   groq: new OpenAICompatibleAdapter("groq"),
   huggingface: new HuggingFaceAdapter(),
   openai_compatible: new OpenAICompatibleAdapter("openai_compatible"),
+  elevenlabs: new ElevenLabsAdapter(),
 };
 
 export function getAdapter(provider: ProviderId): ProviderAdapter {

@@ -142,6 +142,8 @@ export async function listModels(db: DB, workspaceId: string): Promise<ModelSumm
   }));
 }
 
+export type UsageUnit = "tokens" | "characters" | "seconds";
+
 export interface UsageRow {
   provider: ProviderId;
   model: string | null;
@@ -151,6 +153,8 @@ export interface UsageRow {
   outputTokens: number;
   costUsd: number;
   unpricedRequests: number;
+  /** What input/output counts measure: LLM tokens, or characters for text-to-speech. */
+  unit: UsageUnit;
 }
 
 export async function getUsageSummary(
@@ -172,6 +176,7 @@ export async function getUsageSummary(
     outputTokens: Number(row.output_tokens),
     costUsd: Number(row.cost_usd),
     unpricedRequests: Number(row.unpriced_requests),
+    unit: row.unit as UsageUnit,
   }));
 }
 
@@ -304,7 +309,7 @@ export async function updateSettings(
 
 // ─── Using a connection ────────────────────────────────────────────────────
 
-interface UnlockedConnection {
+export interface UnlockedConnection {
   credentialId: string;
   workspaceId: string;
   provider: ProviderId;
@@ -313,10 +318,11 @@ interface UnlockedConnection {
 }
 
 /**
- * Fetches and decrypts a connection for an outbound provider call.
+ * Fetches and decrypts a connection for an outbound provider call. Shared by
+ * the API Hub and the voice engine. RLS + the RPC's role check decide access.
  * Server-internal: the result must never be returned to the client.
  */
-async function unlockConnection(
+export async function unlockConnection(
   db: DB,
   credentialId: string,
   deps: Deps,
@@ -433,6 +439,7 @@ export async function recordUsage(db: DB, event: UsageEventInput): Promise<void>
       .from("api_model_pricing")
       .select("model_pattern, input_per_million_usd, output_per_million_usd, effective_from")
       .eq("provider", parsed.provider)
+      .eq("unit", parsed.unit)
       .lte("effective_from", new Date().toISOString().slice(0, 10))
       .order("effective_from", { ascending: false });
     const price = findPrice(
@@ -456,6 +463,7 @@ export async function recordUsage(db: DB, event: UsageEventInput): Promise<void>
     succeeded: parsed.succeeded,
     input_tokens: parsed.inputTokens,
     output_tokens: parsed.outputTokens,
+    unit: parsed.unit,
     cost_usd: costUsd,
     latency_ms: parsed.latencyMs,
     created_by: auth.user?.id,

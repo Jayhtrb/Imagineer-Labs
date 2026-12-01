@@ -7,6 +7,12 @@ export {
   type RenderResult,
   type RenderVideoOptions,
 } from "./render";
-export { buildFfmpegArgs, type EncodeOptions } from "./ffmpeg";
-export { inlineImageAssets, loadAudioAsset, AssetError, type AssetPolicy } from "./assets";
+export { buildFfmpegArgs, duckingExpression, type EncodeOptions } from "./ffmpeg";
+export {
+  inlineImageAssets,
+  loadAudioAsset,
+  AssetError,
+  type AssetPolicy,
+  type VoiceAssetResolver,
+} from "./assets";
 export { BUNDLED_FONTS, resolveFontFiles } from "./fonts";

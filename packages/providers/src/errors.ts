@@ -3,16 +3,20 @@ import type { ConnectionStatus } from "./types";
 export class ProviderError extends Error {
   readonly status: Exclude<ConnectionStatus, "healthy" | "untested">;
   readonly httpStatus?: number;
+  /** Redacted, truncated provider response body — for mapping, never for display. */
+  readonly detail?: string;
 
   constructor(
     status: Exclude<ConnectionStatus, "healthy" | "untested">,
     message: string,
     httpStatus?: number,
+    detail?: string,
   ) {
     super(message);
     this.name = "ProviderError";
     this.status = status;
     this.httpStatus = httpStatus;
+    this.detail = detail;
   }
 }
 

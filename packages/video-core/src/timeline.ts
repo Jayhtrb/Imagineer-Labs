@@ -1,7 +1,6 @@
 import { clamp01, ease, interpolate } from "./easing";
 import type {
   AnimatableProperty,
-  AudioTrack,
   Composition,
   Layer,
   Scene,
@@ -306,32 +305,4 @@ export function getDrawProgress(localFrame: number, drawFrames?: number): number
 
 export function getActiveSubtitle(cues: readonly SubtitleCue[], frame: number): SubtitleCue | null {
   return cues.find((cue) => frame >= cue.startFrame && frame < cue.endFrame) ?? null;
-}
-
-export interface AudioWindow {
-  start: number;
-  /** Exclusive. */
-  end: number;
-}
-
-export function getAudioWindow(track: AudioTrack, compositionDuration: number): AudioWindow {
-  const end = Math.min(
-    compositionDuration,
-    track.startFrame + (track.durationInFrames ?? compositionDuration),
-  );
-  return { start: track.startFrame, end: Math.max(track.startFrame, end) };
-}
-
-/** Track gain at a global frame, including fades. */
-export function getAudioVolume(
-  track: AudioTrack,
-  frame: number,
-  compositionDuration: number,
-): number {
-  const { start, end } = getAudioWindow(track, compositionDuration);
-  if (frame < start || frame >= end) return 0;
-  let gain = track.volume;
-  if (track.fadeInFrames > 0) gain *= clamp01((frame - start) / track.fadeInFrames);
-  if (track.fadeOutFrames > 0) gain *= clamp01((end - frame) / track.fadeOutFrames);
-  return gain;
 }

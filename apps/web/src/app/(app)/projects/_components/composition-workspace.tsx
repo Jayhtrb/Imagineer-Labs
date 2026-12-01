@@ -31,6 +31,8 @@ interface WorkspaceProps {
   /** Pretty-printed stored spec. */
   specText: string;
   canEdit: boolean;
+  /** Signed URLs for stored voice takes (asset id → URL). */
+  assetUrls?: Record<string, string>;
 }
 
 function parseDraft(text: string): ParseResult | { success: false; json: string } {
@@ -48,6 +50,7 @@ export function CompositionWorkspace({
   composition,
   specText,
   canEdit,
+  assetUrls,
 }: WorkspaceProps) {
   const [tab, setTab] = useState<"settings" | "code">(composition ? "settings" : "code");
   const [draft, setDraft] = useState(specText);
@@ -66,7 +69,11 @@ export function CompositionWorkspace({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {preview ? (
-        <Player composition={preview} key={`${preview.width}x${preview.height}@${preview.fps}`} />
+        <Player
+          composition={preview}
+          assetUrls={assetUrls}
+          key={`${preview.width}x${preview.height}@${preview.fps}`}
+        />
       ) : (
         <div className="flex aspect-video items-center justify-center rounded-lg border border-danger/30 bg-danger/5 p-6 text-center text-sm text-danger">
           This composition has errors. Fix them in the code editor to see a preview.

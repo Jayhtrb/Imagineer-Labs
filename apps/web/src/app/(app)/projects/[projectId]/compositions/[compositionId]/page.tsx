@@ -9,8 +9,10 @@ import { formatRelativeTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 import { getComposition, getProject, listRenderJobs } from "@/lib/video/service";
+import { listSegments, listVoiceConnections, resolveVoiceAssetUrls } from "@/lib/voice/service";
 import { CompositionWorkspace } from "../../../_components/composition-workspace";
 import { DeleteCompositionButton } from "../../../_components/delete-composition";
+import { NarrationPanel } from "../../../_components/narration-panel";
 import { RenderButton, RenderList } from "../../../_components/render-panel";
 
 export const metadata: Metadata = { title: "Composition" };
@@ -34,7 +36,12 @@ export default async function CompositionPage({
     getComposition(db, compositionId),
   ]);
   if (!project || !record || record.projectId !== project.id) notFound();
-  const jobs = await listRenderJobs(db, { workspaceId: workspace.id, compositionId }, 10);
+  const [jobs, segments, voiceConnections, assetUrls] = await Promise.all([
+    listRenderJobs(db, { workspaceId: workspace.id, compositionId }, 10),
+    listSegments(db, compositionId, record.composition),
+    listVoiceConnections(db, workspace.id),
+    resolveVoiceAssetUrls(db, workspace.id, record.composition),
+  ]);
 
   const canEdit = hasRoleAtLeast(workspace.role, "member");
   const c = record.composition;
@@ -86,6 +93,7 @@ export default async function CompositionPage({
             composition={c}
             specText={JSON.stringify(c ?? record.rawSpec, null, 2)}
             canEdit={canEdit}
+            assetUrls={assetUrls}
           />
         </div>
         <div className="min-w-0">
@@ -100,6 +108,25 @@ export default async function CompositionPage({
             <CardContent className="flex flex-col gap-4">
               {canEdit && <RenderButton compositionId={record.id} disabled={!c} />}
               <RenderList jobs={jobs} canManage={canEdit} createdLabels={createdLabels} />
+            </CardContent>
+          </Card>
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle>Narration</CardTitle>
+              <CardDescription>
+                Voiceover and dialogue per scene. Takes are kept, so you can regenerate a single
+                line and switch back.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <NarrationPanel
+                projectId={project.id}
+                compositionId={record.id}
+                scenes={(c?.scenes ?? []).map((s) => ({ id: s.id, name: s.name ?? s.id }))}
+                segments={segments}
+                connections={voiceConnections}
+                canEdit={canEdit}
+              />
             </CardContent>
           </Card>
         </div>

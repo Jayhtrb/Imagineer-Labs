@@ -13,6 +13,7 @@ export const PROVIDER_IDS = [
   "groq",
   "huggingface",
   "openai_compatible",
+  "elevenlabs",
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -29,8 +30,12 @@ export const CONNECTION_STATUSES = [
 
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
 
+/** What a connection can be used for. Voice features only offer `voice` connections. */
+export type ProviderCapability = "llm" | "voice";
+
 export interface ProviderInfo {
   id: ProviderId;
+  capabilities: readonly ProviderCapability[];
   name: string;
   /** Short tagline shown on provider cards. */
   description: string;
@@ -52,6 +57,7 @@ export interface ProviderInfo {
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   openai: {
     id: "openai",
+    capabilities: ["llm", "voice"],
     name: "OpenAI",
     description: "GPT and reasoning models, embeddings, images and speech.",
     defaultBaseUrl: "https://api.openai.com/v1",
@@ -64,6 +70,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   anthropic: {
     id: "anthropic",
+    capabilities: ["llm"],
     name: "Anthropic",
     description: "Claude models for writing, analysis and agents.",
     defaultBaseUrl: "https://api.anthropic.com/v1",
@@ -76,6 +83,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   gemini: {
     id: "gemini",
+    capabilities: ["llm"],
     name: "Google Gemini",
     description: "Gemini multimodal models via the Generative Language API.",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
@@ -88,6 +96,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   deepseek: {
     id: "deepseek",
+    capabilities: ["llm"],
     name: "DeepSeek",
     description: "DeepSeek chat and reasoning models.",
     defaultBaseUrl: "https://api.deepseek.com/v1",
@@ -100,6 +109,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   groq: {
     id: "groq",
+    capabilities: ["llm"],
     name: "Groq",
     description: "Low-latency inference for open models.",
     defaultBaseUrl: "https://api.groq.com/openai/v1",
@@ -112,6 +122,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   huggingface: {
     id: "huggingface",
+    capabilities: ["llm"],
     name: "Hugging Face",
     description: "Inference Providers router for thousands of open models.",
     defaultBaseUrl: "https://router.huggingface.co/v1",
@@ -124,8 +135,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   openai_compatible: {
     id: "openai_compatible",
+    capabilities: ["llm", "voice"],
     name: "Custom endpoint",
-    description: "Any OpenAI-compatible API — self-hosted, gateway or proxy.",
+    description: "Any OpenAI-compatible API — self-hosted, gateway, proxy or local voice server.",
     defaultBaseUrl: null,
     requiresBaseUrl: true,
     keysUrl: null,
@@ -134,7 +146,25 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     monogram: "API",
     accent: "graphite",
   },
+  elevenlabs: {
+    id: "elevenlabs",
+    capabilities: ["voice"],
+    name: "ElevenLabs",
+    description: "Lifelike multilingual text-to-speech and a large voice library.",
+    defaultBaseUrl: "https://api.elevenlabs.io/v1",
+    requiresBaseUrl: false,
+    keysUrl: "https://elevenlabs.io/app/settings/api-keys",
+    keyPlaceholder: "sk_…",
+    // Older keys have no prefix, so don't warn on format.
+    keyPrefixes: [],
+    monogram: "XI",
+    accent: "purple",
+  },
 };
+
+export function providersWithCapability(capability: ProviderCapability): ProviderInfo[] {
+  return PROVIDER_LIST.filter((p) => p.capabilities.includes(capability));
+}
 
 export const PROVIDER_LIST: readonly ProviderInfo[] = PROVIDER_IDS.map((id) => PROVIDERS[id]);
 

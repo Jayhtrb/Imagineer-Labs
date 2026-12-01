@@ -3,14 +3,23 @@
 "use client";
 
 import {
-  getAudioVolume,
-  getAudioWindow,
   getCompositionDuration,
+  getSpeechWindows,
+  getTrackGain,
+  resolveAudioTracks,
   synthesizeWav,
   type Composition,
 } from "@imagineer/video-core";
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import { CompositionFrame } from "./composition";
 
 export interface PlayerProps {
@@ -22,6 +31,11 @@ export interface PlayerProps {
   className?: string;
   /** Called whenever the displayed frame changes. */
   onFrameChange?: (frame: number) => void;
+  /**
+   * Playable URLs for assets the browser can't resolve itself — e.g. stored
+   * voice generations (asset id → short-lived signed URL).
+   */
+  assetUrls?: Record<string, string>;
 }
 
 export function formatTimecode(frame: number, fps: number): string {
@@ -31,11 +45,29 @@ export function formatTimecode(frame: number, fps: number): string {
   return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
 }
 
-/** Object URLs for each audio track; synth assets are rendered to WAV in the browser. */
-function useAudioSources(composition: Composition): Map<string, string> {
+const noopSubscribe = () => () => {};
+
+/** False during SSR and hydration, true afterwards — avoids hydration mismatches. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Object URLs for each audio track; synth assets are rendered to WAV in the
+ * browser. Only created after hydration so server and client markup match.
+ */
+function useAudioSources(
+  composition: Composition,
+  assetUrls?: Record<string, string>,
+): Map<string, string> {
+  const hydrated = useHydrated();
   const sources = useMemo(() => {
     const map = new Map<string, { url: string; revoke: boolean }>();
-    if (typeof window === "undefined" || typeof URL.createObjectURL !== "function") return map;
+    if (!hydrated || typeof URL.createObjectURL !== "function") return map;
     for (const track of composition.audio) {
       const asset = composition.assets[track.assetId];
       if (!asset) continue;
@@ -47,10 +79,12 @@ function useAudioSources(composition: Composition): Map<string, string> {
         });
       } else if (asset.kind === "audio") {
         map.set(track.id, { url: asset.src, revoke: false });
+      } else if (asset.kind === "voice" && assetUrls?.[track.assetId]) {
+        map.set(track.id, { url: assetUrls[track.assetId]!, revoke: false });
       }
     }
     return map;
-  }, [composition]);
+  }, [composition, assetUrls, hydrated]);
 
   useEffect(
     () => () => {
@@ -73,12 +107,15 @@ export function Player({
   initialFrame = 0,
   className,
   onFrameChange,
+  assetUrls,
 }: PlayerProps) {
   const duration = Math.max(1, getCompositionDuration(composition));
   const [frame, setFrame] = useState(() => Math.min(initialFrame, duration - 1));
   const [playing, setPlaying] = useState(autoPlay);
   const [muted, setMuted] = useState(false);
-  const audioSources = useAudioSources(composition);
+  const audioSources = useAudioSources(composition, assetUrls);
+  const resolvedAudio = useMemo(() => resolveAudioTracks(composition), [composition]);
+  const speechWindows = useMemo(() => getSpeechWindows(resolvedAudio), [resolvedAudio]);
   const audioRefs = useRef(new Map<string, HTMLAudioElement>());
   const clock = useRef<{ startFrame: number; startTime: number } | null>(null);
   const currentFrame = Math.min(frame, duration - 1);
@@ -119,16 +156,16 @@ export function Player({
     onFrameChange?.(currentFrame);
   }, [currentFrame, onFrameChange]);
 
-  // Keep audio elements in sync with the visual clock.
+  // Keep audio elements in sync with the visual clock (same mix as the renderer).
   useEffect(() => {
-    for (const track of composition.audio) {
+    for (const resolved of resolvedAudio) {
+      const { track, start, end } = resolved;
       const audio = audioRefs.current.get(track.id);
       if (!audio) continue;
-      const { start, end } = getAudioWindow(track, duration);
       const inWindow = currentFrame >= start && currentFrame < end;
       const expected = track.trimStartSeconds + (currentFrame - start) / composition.fps;
       audio.muted = muted;
-      audio.volume = Math.min(1, getAudioVolume(track, currentFrame, duration));
+      audio.volume = Math.min(1, getTrackGain(composition, resolved, currentFrame, speechWindows));
       if (playing && inWindow) {
         if (Math.abs(audio.currentTime - expected) > 0.25) audio.currentTime = expected;
         if (audio.paused) void audio.play().catch(() => {});
@@ -136,7 +173,7 @@ export function Player({
         audio.pause();
       }
     }
-  }, [currentFrame, playing, muted, composition, duration]);
+  }, [currentFrame, playing, muted, composition, resolvedAudio, speechWindows]);
 
   const toggle = useCallback(() => setPlaying((p) => !p), []);
   const seek = useCallback(
@@ -237,7 +274,7 @@ export function Player({
           {formatTimecode(currentFrame, composition.fps)} /{" "}
           {formatTimecode(duration, composition.fps)}
         </span>
-        {audioSources.size > 0 && (
+        {composition.audio.length > 0 && (
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}

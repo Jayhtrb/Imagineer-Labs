@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "./config";
-import { outputPaths, processNextJob } from "./worker";
+import { wavFromPcm16 } from "@imagineer/video-core";
+import { outputPaths, processNextJob, voiceResolverFor } from "./worker";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const JOB = "22222222-2222-4222-8222-222222222222";
@@ -29,6 +30,10 @@ function fakeDb({
   job = { id: JOB, workspace_id: WS, spec, attempts: 1 } as Record<string, unknown> | null,
   heartbeat = true,
   uploadError = null as { message: string } | null,
+  takes = {} as Record<
+    string,
+    { workspace_id: string; status: string; storage_path: string | null }
+  >,
 } = {}) {
   const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
     void args;
@@ -45,10 +50,26 @@ function fakeDb({
     }
   });
   const uploads: { path: string; contentType: string; bytes: number }[] = [];
+  const downloads: string[] = [];
   const db = {
     rpc,
+    from: (table: string) => {
+      expect(table).toBe("voice_generations");
+      let id = "";
+      const b = {
+        select: () => b,
+        eq: (_col: string, value: string) => ((id = value), b),
+        maybeSingle: async () => ({ data: takes[id] ?? null, error: null }),
+      };
+      return b;
+    },
     storage: {
       from: (bucket: string) => ({
+        download: async (path: string) => {
+          expect(bucket).toBe("voice");
+          downloads.push(path);
+          return { data: new Blob([wavFromPcm16(new Uint8Array(4800), 24_000)]), error: null };
+        },
         upload: async (path: string, body: Buffer | string, options: { contentType: string }) => {
           expect(bucket).toBe("renders");
           uploads.push({ path, contentType: options.contentType, bytes: Buffer.byteLength(body) });
@@ -57,7 +78,7 @@ function fakeDb({
       }),
     },
   };
-  return { db: db as unknown as SupabaseClient, rpc, uploads };
+  return { db: db as unknown as SupabaseClient, rpc, uploads, downloads };
 }
 
 const config = { workerId: "test-worker", staleSeconds: 900, assetHosts: [] };
@@ -125,6 +146,64 @@ describe("render worker", () => {
       p_retry: true,
       p_error: expect.stringMatching(/storage unavailable/),
     });
+  });
+
+  it.skipIf(!hasFfmpeg)(
+    "renders compositions with voice takes from the job's workspace",
+    async () => {
+      const GEN = "33333333-3333-4333-8333-333333333333";
+      const voiced = {
+        ...spec,
+        assets: { line: { kind: "voice", generationId: GEN, durationMs: 100 } },
+        audio: [{ id: "vo", assetId: "line", role: "voiceover", sceneId: "a", startFrame: 2 }],
+      };
+      const { db, downloads } = fakeDb({
+        job: { id: JOB, workspace_id: WS, spec: voiced, attempts: 1 },
+        takes: {
+          [GEN]: { workspace_id: WS, status: "succeeded", storage_path: `${WS}/seg/${GEN}.wav` },
+        },
+      });
+      expect(await processNextJob(db, config)).toMatchObject({ status: "succeeded" });
+      expect(downloads).toEqual([`${WS}/seg/${GEN}.wav`]);
+    },
+  );
+
+  it("refuses voice takes from another workspace without retrying", async () => {
+    const GEN = "44444444-4444-4444-8444-444444444444";
+    const resolver = voiceResolverFor(
+      fakeDb({
+        takes: {
+          [GEN]: {
+            workspace_id: "99999999-9999-4999-8999-999999999999",
+            status: "succeeded",
+            storage_path: "x",
+          },
+        },
+      }).db,
+      WS,
+    );
+    await expect(resolver({ generationId: GEN })).rejects.toThrow(
+      /not available to this workspace/,
+    );
+
+    const voiced = {
+      ...spec,
+      assets: { line: { kind: "voice", generationId: GEN, durationMs: 100 } },
+      audio: [{ id: "vo", assetId: "line", role: "voiceover" }],
+    };
+    const { db, rpc, downloads } = fakeDb({
+      job: { id: JOB, workspace_id: WS, spec: voiced, attempts: 1 },
+      takes: {
+        [GEN]: {
+          workspace_id: "99999999-9999-4999-8999-999999999999",
+          status: "succeeded",
+          storage_path: "other/x.wav",
+        },
+      },
+    });
+    expect(await processNextJob(db, config)).toMatchObject({ status: "failed", retried: false });
+    expect(call(rpc, "fail_render_job")).toMatchObject({ p_retry: false });
+    expect(downloads).toEqual([]);
   });
 
   it("names outputs by workspace and job", () => {
