@@ -319,6 +319,82 @@ export type Database = {
           },
         ];
       };
+      assets: {
+        Row: {
+          archived_at: string | null;
+          byte_size: number;
+          created_at: string;
+          created_by: string | null;
+          height: number;
+          id: string;
+          kind: string;
+          mime_type: string;
+          name: string;
+          origin: Database["public"]["Enums"]["asset_origin"];
+          project_id: string | null;
+          sha256: string;
+          status: Database["public"]["Enums"]["asset_status"];
+          storage_path: string;
+          updated_at: string;
+          width: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          byte_size: number;
+          created_at?: string;
+          created_by?: string | null;
+          height: number;
+          id?: string;
+          kind?: string;
+          mime_type: string;
+          name: string;
+          origin: Database["public"]["Enums"]["asset_origin"];
+          project_id?: string | null;
+          sha256: string;
+          status?: Database["public"]["Enums"]["asset_status"];
+          storage_path: string;
+          updated_at?: string;
+          width: number;
+          workspace_id: string;
+        };
+        Update: {
+          archived_at?: string | null;
+          byte_size?: number;
+          created_at?: string;
+          created_by?: string | null;
+          height?: number;
+          id?: string;
+          kind?: string;
+          mime_type?: string;
+          name?: string;
+          origin?: Database["public"]["Enums"]["asset_origin"];
+          project_id?: string | null;
+          sha256?: string;
+          status?: Database["public"]["Enums"]["asset_status"];
+          storage_path?: string;
+          updated_at?: string;
+          width?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assets_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "assets_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       composition_checkpoints: {
         Row: {
           authored_at: string;
@@ -918,6 +994,323 @@ export type Database = {
           },
         ];
       };
+      visual_asset_events: {
+        Row: {
+          actor: string | null;
+          attempt_id: string | null;
+          created_at: string;
+          from_status: Database["public"]["Enums"]["visual_asset_status"] | null;
+          id: number;
+          note: string | null;
+          to_status: Database["public"]["Enums"]["visual_asset_status"];
+          visual_asset_id: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor?: string | null;
+          attempt_id?: string | null;
+          created_at?: string;
+          from_status?: Database["public"]["Enums"]["visual_asset_status"] | null;
+          id?: never;
+          note?: string | null;
+          to_status: Database["public"]["Enums"]["visual_asset_status"];
+          visual_asset_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          actor?: string | null;
+          attempt_id?: string | null;
+          created_at?: string;
+          from_status?: Database["public"]["Enums"]["visual_asset_status"] | null;
+          id?: never;
+          note?: string | null;
+          to_status?: Database["public"]["Enums"]["visual_asset_status"];
+          visual_asset_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "visual_asset_events_visual_asset_id_fkey";
+            columns: ["visual_asset_id"];
+            isOneToOne: false;
+            referencedRelation: "visual_assets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "visual_asset_events_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      visual_assets: {
+        Row: {
+          aspect_ratio: string;
+          asset_id: string | null;
+          attached_asset_key: string | null;
+          attached_composition_id: string | null;
+          attached_revision: number | null;
+          batch_id: string;
+          candidate_index: number;
+          created_at: string;
+          created_by: string | null;
+          credential_id: string | null;
+          current_attempt_id: string | null;
+          error: string | null;
+          error_code: string | null;
+          id: string;
+          licence: Json | null;
+          model: string | null;
+          negative_prompt: string | null;
+          output_format: string;
+          params: NonNullable<Json>;
+          project_id: string;
+          prompt: string;
+          provenance: NonNullable<Json>;
+          provider: string | null;
+          quality: string;
+          review_note: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          source_scene_id: string | null;
+          source_session_id: string | null;
+          source_version_id: string | null;
+          status: Database["public"]["Enums"]["visual_asset_status"];
+          status_changed_at: string;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aspect_ratio: string;
+          asset_id?: string | null;
+          attached_asset_key?: string | null;
+          attached_composition_id?: string | null;
+          attached_revision?: number | null;
+          batch_id: string;
+          candidate_index: number;
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          current_attempt_id?: string | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          licence?: Json | null;
+          model?: string | null;
+          negative_prompt?: string | null;
+          output_format?: string;
+          params?: NonNullable<Json>;
+          project_id: string;
+          prompt: string;
+          provenance?: NonNullable<Json>;
+          provider?: string | null;
+          quality?: string;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          source_scene_id?: string | null;
+          source_session_id?: string | null;
+          source_version_id?: string | null;
+          status?: Database["public"]["Enums"]["visual_asset_status"];
+          status_changed_at?: string;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          aspect_ratio?: string;
+          asset_id?: string | null;
+          attached_asset_key?: string | null;
+          attached_composition_id?: string | null;
+          attached_revision?: number | null;
+          batch_id?: string;
+          candidate_index?: number;
+          created_at?: string;
+          created_by?: string | null;
+          credential_id?: string | null;
+          current_attempt_id?: string | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          licence?: Json | null;
+          model?: string | null;
+          negative_prompt?: string | null;
+          output_format?: string;
+          params?: NonNullable<Json>;
+          project_id?: string;
+          prompt?: string;
+          provenance?: NonNullable<Json>;
+          provider?: string | null;
+          quality?: string;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          source_scene_id?: string | null;
+          source_session_id?: string | null;
+          source_version_id?: string | null;
+          status?: Database["public"]["Enums"]["visual_asset_status"];
+          status_changed_at?: string;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "visual_assets_asset_fk";
+            columns: ["asset_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "assets";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_attempt_fk";
+            columns: ["current_attempt_id"];
+            isOneToOne: false;
+            referencedRelation: "visual_generation_attempts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "visual_assets_composition_fk";
+            columns: ["attached_composition_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_credential_fk";
+            columns: ["credential_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "api_credentials";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_session_fk";
+            columns: ["source_session_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "director_sessions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_version_fk";
+            columns: ["source_version_id", "source_session_id"];
+            isOneToOne: false;
+            referencedRelation: "director_versions";
+            referencedColumns: ["id", "session_id"];
+          },
+          {
+            foreignKeyName: "visual_assets_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      visual_generation_attempts: {
+        Row: {
+          batch_id: string;
+          candidates_requested: number;
+          candidates_returned: number;
+          completed_at: string | null;
+          connection_provider: Database["public"]["Enums"]["ai_provider"] | null;
+          credential_id: string | null;
+          error: string | null;
+          error_code: string | null;
+          id: string;
+          images_billed: number;
+          model: string;
+          project_id: string;
+          provider: string;
+          request: NonNullable<Json>;
+          requested_by: string | null;
+          started_at: string;
+          status: string;
+          usage_event_id: number | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          batch_id: string;
+          candidates_requested: number;
+          candidates_returned?: number;
+          completed_at?: string | null;
+          connection_provider?: Database["public"]["Enums"]["ai_provider"] | null;
+          credential_id?: string | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          images_billed?: number;
+          model: string;
+          project_id: string;
+          provider: string;
+          request: NonNullable<Json>;
+          requested_by?: string | null;
+          started_at?: string;
+          status?: string;
+          usage_event_id?: number | null;
+          workspace_id: string;
+        };
+        Update: {
+          batch_id?: string;
+          candidates_requested?: number;
+          candidates_returned?: number;
+          completed_at?: string | null;
+          connection_provider?: Database["public"]["Enums"]["ai_provider"] | null;
+          credential_id?: string | null;
+          error?: string | null;
+          error_code?: string | null;
+          id?: string;
+          images_billed?: number;
+          model?: string;
+          project_id?: string;
+          provider?: string;
+          request?: NonNullable<Json>;
+          requested_by?: string | null;
+          started_at?: string;
+          status?: string;
+          usage_event_id?: number | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "visual_attempts_credential_fk";
+            columns: ["credential_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "api_credentials";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_attempts_project_fk";
+            columns: ["project_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "visual_generation_attempts_usage_event_id_fkey";
+            columns: ["usage_event_id"];
+            isOneToOne: false;
+            referencedRelation: "api_usage_events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "visual_generation_attempts_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       voice_characters: {
         Row: {
           created_at: string;
@@ -1204,6 +1597,10 @@ export type Database = {
         Args: { p_archived?: boolean; p_session_id: string };
         Returns: undefined;
       };
+      archive_visual_asset: {
+        Args: { p_note?: string; p_visual_asset_id: string };
+        Returns: undefined;
+      };
       cancel_render_job: { Args: { p_job_id: string }; Returns: boolean };
       claim_render_job: {
         Args: { p_stale_seconds?: number; p_worker_id: string };
@@ -1239,6 +1636,7 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      complete_asset_upload: { Args: { p_asset_id: string }; Returns: boolean };
       complete_render_job: {
         Args: {
           p_job_id: string;
@@ -1248,6 +1646,20 @@ export type Database = {
           p_worker_id: string;
         };
         Returns: boolean;
+      };
+      complete_visual_candidate: {
+        Args: {
+          p_attempt_id: string;
+          p_byte_size: number;
+          p_height: number;
+          p_licence?: Json;
+          p_mime_type: string;
+          p_provenance?: Json;
+          p_sha256: string;
+          p_visual_asset_id: string;
+          p_width: number;
+        };
+        Returns: string;
       };
       complete_voice_generation: {
         Args: {
@@ -1279,6 +1691,22 @@ export type Database = {
         };
         Returns: string;
       };
+      create_asset_upload: {
+        Args: {
+          p_byte_size: number;
+          p_height: number;
+          p_mime_type: string;
+          p_name: string;
+          p_project_id: string;
+          p_sha256: string;
+          p_width: number;
+          p_workspace_id: string;
+        };
+        Returns: {
+          id: string;
+          storage_path: string;
+        }[];
+      };
       create_workspace: {
         Args: { workspace_name: string; workspace_slug: string };
         Returns: {
@@ -1304,6 +1732,16 @@ export type Database = {
         Args: { p_error: string; p_error_code?: string; p_generation_id: string };
         Returns: boolean;
       };
+      finish_visual_attempt: {
+        Args: {
+          p_attempt_id: string;
+          p_error?: string;
+          p_error_code?: string;
+          p_images_billed?: number;
+          p_usage_event_id?: number;
+        };
+        Returns: string;
+      };
       get_api_credential_secret: {
         Args: { p_credential_id: string };
         Returns: {
@@ -1317,6 +1755,22 @@ export type Database = {
           workspace_id: string;
         }[];
       };
+      propose_visual_assets: {
+        Args: {
+          p_aspect_ratio: string;
+          p_candidates: number;
+          p_negative_prompt: string;
+          p_output_format?: string;
+          p_params?: Json;
+          p_project_id: string;
+          p_prompt: string;
+          p_quality?: string;
+          p_source_scene_id?: string;
+          p_source_session_id?: string;
+          p_source_version_id?: string;
+        };
+        Returns: string[];
+      };
       record_api_credential_test: {
         Args: {
           p_credential_id: string;
@@ -1324,6 +1778,15 @@ export type Database = {
           p_message: string;
           p_models?: Json;
           p_status: Database["public"]["Enums"]["api_connection_status"];
+        };
+        Returns: undefined;
+      };
+      record_visual_asset_attachment: {
+        Args: {
+          p_asset_key: string;
+          p_composition_id: string;
+          p_composition_revision: number;
+          p_visual_asset_id: string;
         };
         Returns: undefined;
       };
@@ -1342,6 +1805,10 @@ export type Database = {
       restore_composition_checkpoint: {
         Args: { p_checkpoint_id: string; p_expected_revision: number };
         Returns: number;
+      };
+      review_visual_asset: {
+        Args: { p_decision: string; p_note?: string; p_visual_asset_id: string };
+        Returns: Database["public"]["Enums"]["visual_asset_status"];
       };
       save_composition: {
         Args: {
@@ -1362,6 +1829,17 @@ export type Database = {
         Args: { p_generation_id: string; p_segment_id: string };
         Returns: undefined;
       };
+      start_visual_generation: {
+        Args: {
+          p_connection_provider?: Database["public"]["Enums"]["ai_provider"];
+          p_credential_id?: string;
+          p_model: string;
+          p_provider: string;
+          p_request: Json;
+          p_visual_asset_ids: string[];
+        };
+        Returns: string;
+      };
       start_voice_generation: {
         Args: {
           p_connection_provider?: Database["public"]["Enums"]["ai_provider"];
@@ -1381,6 +1859,10 @@ export type Database = {
         Args: { p_job_id: string; p_progress: number; p_worker_id: string };
         Returns: boolean;
       };
+      update_visual_prompt: {
+        Args: { p_batch_id: string; p_negative_prompt: string; p_prompt: string };
+        Returns: number;
+      };
     };
     Enums: {
       ai_provider:
@@ -1394,9 +1876,20 @@ export type Database = {
         | "elevenlabs";
       api_connection_status:
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
+      asset_origin: "upload" | "generated";
+      asset_status: "pending" | "ready" | "archived";
       director_session_status: "draft" | "approved" | "archived";
       project_status: "draft" | "active" | "archived";
       render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";
+      visual_asset_status:
+        | "proposed"
+        | "generating"
+        | "generated"
+        | "approved"
+        | "attached"
+        | "failed"
+        | "rejected"
+        | "archived";
       voice_generation_status: "generating" | "succeeded" | "failed";
       workspace_role: "viewer" | "member" | "admin" | "owner";
     };
@@ -1531,9 +2024,21 @@ export const Constants = {
         "unreachable",
         "error",
       ],
+      asset_origin: ["upload", "generated"],
+      asset_status: ["pending", "ready", "archived"],
       director_session_status: ["draft", "approved", "archived"],
       project_status: ["draft", "active", "archived"],
       render_job_status: ["queued", "rendering", "succeeded", "failed", "canceled"],
+      visual_asset_status: [
+        "proposed",
+        "generating",
+        "generated",
+        "approved",
+        "attached",
+        "failed",
+        "rejected",
+        "archived",
+      ],
       voice_generation_status: ["generating", "succeeded", "failed"],
       workspace_role: ["viewer", "member", "admin", "owner"],
     },

@@ -63,8 +63,11 @@ export const usageEventSchema = z.object({
   inputTokens: z.number().int().min(0).default(0),
   outputTokens: z.number().int().min(0).default(0),
   latencyMs: z.number().int().min(0).nullable().default(null),
-  /** Unit of inputTokens/outputTokens: LLM tokens, or characters for text-to-speech. */
-  unit: z.enum(["tokens", "characters", "seconds"]).default("tokens"),
+  /**
+   * Unit of inputTokens/outputTokens: LLM tokens, characters for text-to-speech,
+   * or images (count in outputTokens) for image generation.
+   */
+  unit: z.enum(["tokens", "characters", "seconds", "images"]).default("tokens"),
 });
 
 export type UsageEventInput = z.input<typeof usageEventSchema>;

@@ -89,7 +89,10 @@ RPCs: `create_api_credential`, `replace_api_credential_secret`, `get_api_credent
 ## Usage & cost
 
 - Connection tests are recorded as `connection_test` events; text-to-speech as `voice.tts` with
-  `unit = "characters"` (usage rows and pricing carry a `unit`: tokens, characters or seconds).
+  `unit = "characters"`; image generation as `images.generate` with `unit = "images"` and the
+  image count in `output_tokens` (usage rows and pricing carry a `unit`: tokens, characters,
+  seconds or images). Image events are **always unpriced** for now: the pricing table only models
+  per-million prices, and no per-image price is invented. See [VISUAL_ASSETS.md](VISUAL_ASSETS.md).
 - Future inference/generation code calls `recordUsage(db, {...})` from
   `apps/web/src/lib/api-hub/service.ts` after each provider call. Cost is estimated from
   `api_model_pricing` (exact match first, then the longest `prefix*` match, latest

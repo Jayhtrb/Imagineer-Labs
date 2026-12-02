@@ -5,11 +5,13 @@ Next.js web app ships today; a Python FastAPI backend and video-rendering worker
 alongside it later.
 
 > **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine, the Voice
-> Engine, the AI Director and the Code Mode foundation. An idea becomes concepts, hooks, a
-> storyboard and narration (any LLM connected through the API Hub, or the offline director), is
-> reviewed and approved, and compiles to a validated composition that is rendered to MP4 by workers
-> — only when a person asks for it. Compositions are edited in Creative Mode or Code Mode (Monaco,
-> AI-proposed diffs, sandboxed scripts) with revision history and rollback.
+> Engine, the AI Director, Code Mode and the Visual Asset Studio foundation (Phase 5.5, Increment
+> 1). An idea becomes concepts, hooks, a storyboard and narration (any LLM connected through the
+> API Hub, or the offline director), is reviewed and approved, and compiles to a validated
+> composition that is rendered to MP4 by workers — only when a person asks for it. Compositions
+> are edited in Creative Mode or Code Mode with revision history and rollback. The Visual Asset
+> Studio's provider-agnostic image pipeline, asset library and approval lifecycle are in place
+> (no UI or live image providers yet).
 
 ## Stack
 
@@ -36,6 +38,7 @@ packages/
   voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, mock
   director/               AI Director: briefs, concepts, storyboards, review, compiler → composition JSON
   code-mode/              Code Mode: diagnostics, diff/merge, AI change proposals, browser sandbox protocol
+  images/                 Provider-agnostic image generation: requests, capabilities, validation, lifecycle
 services/
   api/                    Placeholder — future FastAPI backend
   render-worker/          Node worker: claims render jobs, renders MP4, uploads to Storage
@@ -83,6 +86,8 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Video engine](docs/VIDEO_ENGINE.md) — schema, rendering pipeline, render queue, worker
 - [Voice engine](docs/VOICE_ENGINE.md) — providers, takes, timeline audio, ducking
 - [AI Director](docs/AI_DIRECTOR.md) — workflow, model fallback, versions, approval, compiler
+- [Visual Asset Studio](docs/VISUAL_ASSETS.md) — image providers, asset lifecycle, approvals,
+  storage security, provenance, usage
 - [Code Mode](docs/CODE_MODE.md) — editor, AI assistant, sandbox, revisions, security & threat model
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 

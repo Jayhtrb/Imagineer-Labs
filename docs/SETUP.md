@@ -28,6 +28,7 @@ cp apps/web/.env.example apps/web/.env.local
 | `API_HUB_ALLOW_PRIVATE_ENDPOINTS` | `false` (set `true` only to test local LLM/voice servers)             | Server-only                               |
 | `VOICE_MOCK_PROVIDER`             | unset = on in development, off in production; `true`/`false` to force | Server-only                               |
 | `DIRECTOR_MOCK_PROVIDER`          | unset = on in development, off in production; `true`/`false` to force | Server-only                               |
+| `IMAGES_MOCK_PROVIDER`            | unset = on in development, off in production; `true`/`false` to force | Server-only                               |
 | `SUPABASE_SERVICE_ROLE_KEY`       | Supabase → Project Settings → API → service_role                      | **Server-only — not used by the web app** |
 
 Never commit `.env.local` (all `.env*` files except `.env.example` are git-ignored). Never prefix

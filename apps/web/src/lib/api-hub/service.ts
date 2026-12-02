@@ -430,11 +430,21 @@ export async function testConnection(
  * model has a known price; otherwise it is stored as NULL ("unpriced").
  * Future inference / generation features call this after each provider call.
  */
-export async function recordUsage(db: DB, event: UsageEventInput): Promise<void> {
+/**
+ * Appends a usage event and returns its id (null if the insert returned none).
+ * Cost is computed only from configured per-million prices for token-like
+ * units. Image events (unit "images") are always stored unpriced: there is no
+ * per-image price model yet, and we never guess one.
+ */
+export async function recordUsage(db: DB, event: UsageEventInput): Promise<number | null> {
   const parsed = usageEventSchema.parse(event);
   let costUsd: number | null = null;
 
-  if (parsed.model && (parsed.inputTokens > 0 || parsed.outputTokens > 0)) {
+  if (
+    parsed.unit !== "images" &&
+    parsed.model &&
+    (parsed.inputTokens > 0 || parsed.outputTokens > 0)
+  ) {
     const { data: rules } = await db
       .from("api_model_pricing")
       .select("model_pattern, input_per_million_usd, output_per_million_usd, effective_from")
@@ -454,19 +464,24 @@ export async function recordUsage(db: DB, event: UsageEventInput): Promise<void>
   }
 
   const { data: auth } = await db.auth.getUser();
-  const { error } = await db.from("api_usage_events").insert({
-    workspace_id: parsed.workspaceId,
-    credential_id: parsed.credentialId,
-    provider: parsed.provider,
-    model: parsed.model,
-    operation: parsed.operation,
-    succeeded: parsed.succeeded,
-    input_tokens: parsed.inputTokens,
-    output_tokens: parsed.outputTokens,
-    unit: parsed.unit,
-    cost_usd: costUsd,
-    latency_ms: parsed.latencyMs,
-    created_by: auth.user?.id,
-  });
+  const { data: inserted, error } = await db
+    .from("api_usage_events")
+    .insert({
+      workspace_id: parsed.workspaceId,
+      credential_id: parsed.credentialId,
+      provider: parsed.provider,
+      model: parsed.model,
+      operation: parsed.operation,
+      succeeded: parsed.succeeded,
+      input_tokens: parsed.inputTokens,
+      output_tokens: parsed.outputTokens,
+      unit: parsed.unit,
+      cost_usd: costUsd,
+      latency_ms: parsed.latencyMs,
+      created_by: auth.user?.id,
+    })
+    .select("id")
+    .single();
   if (error) throw fromDbError(error);
+  return (inserted as { id?: number } | null)?.id ?? null;
 }

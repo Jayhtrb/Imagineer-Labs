@@ -17,6 +17,7 @@
     "@fontsource/inter": "5.3.0",
     "@imagineer/code-mode": "workspace:*",
     "@imagineer/director": "workspace:*",
+    "@imagineer/images": "workspace:*",
     "@imagineer/providers": "workspace:*",
     "@imagineer/shared": "workspace:*",
     "@imagineer/video-core": "workspace:*",

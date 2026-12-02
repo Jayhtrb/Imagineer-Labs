@@ -30,8 +30,12 @@ export const CONNECTION_STATUSES = [
 
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
 
-/** What a connection can be used for. Voice features only offer `voice` connections. */
-export type ProviderCapability = "llm" | "voice";
+/**
+ * What a connection can be used for. Voice features only offer `voice`
+ * connections; the Visual Asset Studio only offers `image` connections
+ * (see @imagineer/images for which models and whether calls are live).
+ */
+export type ProviderCapability = "llm" | "voice" | "image";
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -57,7 +61,7 @@ export interface ProviderInfo {
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   openai: {
     id: "openai",
-    capabilities: ["llm", "voice"],
+    capabilities: ["llm", "voice", "image"],
     name: "OpenAI",
     description: "GPT and reasoning models, embeddings, images and speech.",
     defaultBaseUrl: "https://api.openai.com/v1",
@@ -83,7 +87,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   gemini: {
     id: "gemini",
-    capabilities: ["llm"],
+    capabilities: ["llm", "image"],
     name: "Google Gemini",
     description: "Gemini multimodal models via the Generative Language API.",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",

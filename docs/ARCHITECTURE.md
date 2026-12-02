@@ -25,20 +25,21 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
           └──────────────────────┘           └──────────────────────────┘
 ```
 
-| Module                    | Responsibility                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `apps/web`                | UI, session handling, server-side data access under user JWT                                          |
-| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                                            |
-| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))                         |
-| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md))                       |
-| `packages/video-react`    | React SVG frame components + preview Player                                                           |
-| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                                        |
-| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))                          |
-| `packages/director`       | AI Director schemas, prompts, operations, compiler (see [AI_DIRECTOR.md](AI_DIRECTOR.md))             |
-| `packages/code-mode`      | Code Mode: diagnostics, diff/merge, AI proposals, sandbox protocol (see [CODE_MODE.md](CODE_MODE.md)) |
-| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                                              |
-| `services/api`            | (future) Long-running / heavy business logic, webhooks                                                |
-| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                                                     |
+| Module                    | Responsibility                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                | UI, session handling, server-side data access under user JWT                                                    |
+| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                                                      |
+| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))                                   |
+| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md))                                 |
+| `packages/video-react`    | React SVG frame components + preview Player                                                                     |
+| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                                                  |
+| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))                                    |
+| `packages/director`       | AI Director schemas, prompts, operations, compiler (see [AI_DIRECTOR.md](AI_DIRECTOR.md))                       |
+| `packages/code-mode`      | Code Mode: diagnostics, diff/merge, AI proposals, sandbox protocol (see [CODE_MODE.md](CODE_MODE.md))           |
+| `packages/images`         | Provider-agnostic image generation, file validation, asset lifecycle (see [VISUAL_ASSETS.md](VISUAL_ASSETS.md)) |
+| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                                                        |
+| `services/api`            | (future) Long-running / heavy business logic, webhooks                                                          |
+| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                                                               |
 
 ### Web app internals (`apps/web/src`)
 
@@ -70,6 +71,8 @@ projects   ─1:N─ video_compositions ─1:N─ render_jobs (spec snapshot) �
 projects   ─1:N─ voice_characters · narration_segments ─1:N─ voice_generations → storage voice/<ws>/…
 projects   ─1:N─ director_sessions ─1:N─ director_versions (immutable) ; approved → video_compositions
 video_compositions (revision) ─1:N─ composition_checkpoints (immutable snapshot of each replaced revision)
+workspaces ─1:N─ assets (library: uploads + generated files, private bucket "assets")
+projects   ─1:N─ visual_assets (candidates; lifecycle) ─N:1─ visual_generation_attempts ; ─1:N─ visual_asset_events (audit)
 ```
 
 - **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal

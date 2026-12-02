@@ -57,7 +57,7 @@ A session's state is one JSON **creative document** (`creativeDocumentSchema`, `
   hook rewrite, guidance). Applying one rewrites the brief's format and refits the storyboard.
 - `storyboard` — palette, music mood/BPM and `scenes[]`. Each scene has a purpose, duration,
   layout (`title · statement · bullets · stat · split · steps · cta`), headline/body/items,
-  visual direction (background, artwork prompt, accent), animation (entrance, emphasis),
+  visual direction (layout, headline, subtext, items or stat, background style), animation (entrance, emphasis),
   transition into the next scene, narration (`speaker`, `text`, `emotion`, `pace` 0.7–1.3) and
   director notes.
 - `cast[]` — every narration speaker and the Voice Engine voice assigned to it
@@ -182,8 +182,9 @@ through the three steps.
 
 - Generation is synchronous inside server actions (typically seconds); there is no background job
   queue or streaming of partial output yet.
-- Visuals are typographic layouts + procedural artwork; the artwork prompt is stored as direction
-  but no image model is called. Stock or uploaded media must be added in the composition editor.
+- Visuals are typographic layouts + procedural artwork. The Director stores no image prompt; the
+  [Visual Asset Studio](VISUAL_ASSETS.md) derives image prompts from each scene's visual direction
+  (foundation only so far — no UI or live image providers yet).
 - Narration length is estimated from word count before audio exists; the real take length is
   applied when placed on the timeline.
 - Approved compositions are edited afterwards in Creative Mode or [Code Mode](CODE_MODE.md).

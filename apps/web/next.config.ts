@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
     "@imagineer/voice",
     "@imagineer/director",
     "@imagineer/code-mode",
+    "@imagineer/images",
   ],
   async headers() {
     return [

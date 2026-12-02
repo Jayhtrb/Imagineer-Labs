@@ -25,6 +25,7 @@ describe("catalog", () => {
       "openai_compatible",
       "elevenlabs",
     ]);
+    expect(providersWithCapability("image").map((p) => p.id)).toEqual(["openai", "gemini"]);
     expect(isProviderId("anthropic")).toBe(true);
     expect(isProviderId("mistral")).toBe(false);
   });

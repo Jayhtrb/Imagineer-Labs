@@ -41,6 +41,7 @@ function fakeDb(handlers: {
         lte: () => builder,
         order: () => builder,
         maybeSingle: async () => result(),
+        single: async () => result(),
         insert: (payload: unknown) => {
           op = "insert";
           calls.push({ kind: "insert", name: table, payload });
@@ -269,6 +270,43 @@ describe("recordUsage", () => {
       inputTokens: 10,
     });
     expect(calls.find((c) => c.kind === "insert")?.payload).toMatchObject({ cost_usd: null });
+  });
+});
+
+describe("recordUsage for images", () => {
+  it("records image counts unpriced even when token prices exist, and returns the event id", async () => {
+    const { db, calls } = fakeDb({
+      table: (table, op) =>
+        table === "api_model_pricing"
+          ? {
+              data: [
+                {
+                  model_pattern: "gpt-image*",
+                  input_per_million_usd: "5",
+                  output_per_million_usd: "40",
+                },
+              ],
+            }
+          : op === "insert"
+            ? { data: { id: 42 } }
+            : {},
+    });
+    const id = await recordUsage(db, {
+      workspaceId: WS,
+      credentialId: CRED,
+      provider: "openai",
+      model: "gpt-image-1",
+      operation: "images.generate",
+      succeeded: true,
+      outputTokens: 3,
+      unit: "images",
+    });
+    expect(id).toBe(42);
+    expect(calls.find((c) => c.kind === "insert")?.payload).toMatchObject({
+      unit: "images",
+      output_tokens: 3,
+      cost_usd: null,
+    });
   });
 });
 
