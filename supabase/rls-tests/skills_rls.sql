@@ -57,22 +57,17 @@ begin
   assert (select status from public.virality_reviews where workspace_id = ws) = 'completed',
     'member updated the review (run-review update path)';
 
-  -- Delete is admin-only; built-in skills are never editable.
-  begin
-    delete from public.skills where workspace_id = ws and name = 'Member Skill';
-    raise exception 'expected member skill delete to be denied';
-  exception when insufficient_privilege then null;
-  end;
-  begin
-    delete from public.virality_reviews where workspace_id = ws;
-    raise exception 'expected member review delete to be denied';
-  exception when insufficient_privilege then null;
-  end;
-  begin
-    update public.skills set name = 'hijacked' where workspace_id is null;
-    raise exception 'expected built-in skill update to be denied';
-  exception when insufficient_privilege then null;
-  end;
+  -- Delete is admin-only; built-in skills are never editable. RLS filters these
+  -- rows silently, so assert the data is unchanged rather than expecting an error.
+  delete from public.skills where workspace_id = ws and name = 'Member Skill';
+  assert (select count(*) from public.skills where workspace_id = ws and name = 'Member Skill') = 1,
+    'member cannot delete a workspace skill';
+  delete from public.virality_reviews where workspace_id = ws;
+  assert (select count(*) from public.virality_reviews where workspace_id = ws) = 1,
+    'member cannot delete a review';
+  update public.skills set name = 'hijacked' where workspace_id is null;
+  assert (select count(*) from public.skills where name = 'hijacked') = 0,
+    'built-in skills are not editable';
 end $$;
 
 -- ── Viewer: read, but no writes ─────────────────────────────────────────────

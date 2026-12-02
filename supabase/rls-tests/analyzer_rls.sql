@@ -161,7 +161,8 @@ end $$;
 select pg_temp.act_as('31000000-0000-0000-0000-00000000000b');
 do $$
 begin
-  assert (select count(*) from storage.objects) = 0, 'other tenant sees no references';
+  assert (select count(*) from storage.objects) = 1, 'other tenant sees only its own workspace reference';
+  assert (select name from storage.objects) like (select other_ws from ctx)::text || '/%', 'other tenant sees its own object';
 end $$;
 
 \echo 'analyzer RLS tests passed'
