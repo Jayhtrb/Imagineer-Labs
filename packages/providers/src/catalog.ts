@@ -14,6 +14,7 @@ export const PROVIDER_IDS = [
   "huggingface",
   "openai_compatible",
   "elevenlabs",
+  "sarvam",
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -163,6 +164,21 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     keyPrefixes: [],
     monogram: "XI",
     accent: "purple",
+  },
+  sarvam: {
+    id: "sarvam",
+    capabilities: ["voice"],
+    name: "Sarvam AI",
+    description: "Bulbul text-to-speech for Indian languages and Indian English.",
+    defaultBaseUrl: "https://api.sarvam.ai",
+    requiresBaseUrl: false,
+    // Keys are created in the Sarvam dashboard; no stable deep link is documented.
+    keysUrl: null,
+    keyPlaceholder: "Your Sarvam API subscription key",
+    // No documented key format, so don't warn on it.
+    keyPrefixes: [],
+    monogram: "SV",
+    accent: "orange",
   },
 };
 

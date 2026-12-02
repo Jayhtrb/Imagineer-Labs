@@ -6,12 +6,12 @@ import type { VoiceSettings } from "./settings";
  * connection (`elevenlabs`, `openai`, or `openai_compatible` for self-hosted
  * and local speech servers).
  */
-export type VoiceProviderId = "elevenlabs" | "openai_speech" | "mock";
+export type VoiceProviderId = "elevenlabs" | "openai_speech" | "sarvam" | "mock";
 
 /** The API Hub provider a voice provider authenticates through (`null` = no credential). */
 export type VoiceConnectionProvider = Extract<
   ProviderId,
-  "elevenlabs" | "openai" | "openai_compatible"
+  "elevenlabs" | "openai" | "openai_compatible" | "sarvam"
 > | null;
 
 export interface VoiceContext {
@@ -45,6 +45,24 @@ export interface VoiceCapabilities {
   segmentContext: boolean;
   previews: "url" | "synthesize" | "none";
   maxCharacters: number;
+  /** Optional provider controls; absent = not supported. */
+  pitch?: { min: number; max: number };
+  loudness?: { min: number; max: number };
+  temperature?: { min: number; max: number };
+  /** Output sample rates the provider can be asked for (Hz). */
+  sampleRates?: readonly number[];
+  /** Output codecs that convert losslessly to the stored WAV. */
+  audioCodecs?: readonly string[];
+  /**
+   * When set, the language is required and must be one of these provider
+   * codes (e.g. "hi-IN"); otherwise any ISO code or auto-detect is accepted.
+   */
+  languages?: readonly VoiceLanguage[];
+}
+
+export interface VoiceLanguage {
+  code: string;
+  name: string;
 }
 
 export interface Voice {
@@ -59,6 +77,8 @@ export interface Voice {
   languages?: string[];
   /** Public sample (no credential required to play it). */
   previewUrl?: string;
+  /** Delivery style, for providers with persona voices. */
+  style?: string;
 }
 
 export interface VoiceModel {
@@ -103,6 +123,8 @@ export interface SpeechResult {
   warnings: string[];
   modelId: string;
   voiceId: string;
+  /** Provider's id for the request (support/audit), when it returns one. */
+  providerRequestId?: string;
 }
 
 export type VoicePreview =
@@ -118,9 +140,15 @@ export interface VoiceProvider {
   readonly name: string;
   readonly connectionProvider: VoiceConnectionProvider;
   readonly defaultModelId: string;
+  /**
+   * Static, selectable model catalogue (no network call). When present the
+   * narration UI offers a model choice and lists voices per model.
+   */
+  readonly models?: readonly VoiceModel[];
   capabilities(modelId?: string): VoiceCapabilities;
   listModels(ctx: VoiceContext): Promise<VoiceModel[]>;
-  listVoices(ctx: VoiceContext): Promise<Voice[]>;
+  /** Voices for the connection; providers with per-model voices filter by `modelId`. */
+  listVoices(ctx: VoiceContext, options?: { modelId?: string }): Promise<Voice[]>;
   synthesize(ctx: VoiceContext, request: SpeechRequest): Promise<SpeechResult>;
   previewVoice(
     ctx: VoiceContext,

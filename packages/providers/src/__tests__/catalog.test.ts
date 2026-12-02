@@ -19,11 +19,13 @@ describe("catalog", () => {
       "huggingface",
       "openai_compatible",
       "elevenlabs",
+      "sarvam",
     ]);
     expect(providersWithCapability("voice").map((p) => p.id)).toEqual([
       "openai",
       "openai_compatible",
       "elevenlabs",
+      "sarvam",
     ]);
     expect(providersWithCapability("image").map((p) => p.id)).toEqual(["openai", "gemini"]);
     expect(isProviderId("anthropic")).toBe(true);

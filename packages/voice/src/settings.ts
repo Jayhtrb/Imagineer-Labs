@@ -28,6 +28,12 @@ export const voiceSettingsSchema = z.object({
   /** Free-text direction, e.g. "warm and unhurried, like a documentary". */
   delivery: z.string().trim().max(300).optional(),
   seed: z.number().int().min(0).max(4_294_967_295).optional(),
+  /** Provider-specific; only sent where `VoiceCapabilities` declares support. */
+  pitch: z.number().min(-1).max(1).optional(),
+  loudness: z.number().min(0).max(4).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  sampleRate: z.number().int().min(8000).max(48000).optional(),
+  audioCodec: z.enum(["wav", "linear16"]).optional(),
 });
 
 export type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
@@ -41,6 +47,11 @@ const LABELS: Record<keyof VoiceSettings, string> = {
   emotion: "Emotion",
   delivery: "Delivery direction",
   seed: "Seed",
+  pitch: "Pitch",
+  loudness: "Loudness",
+  temperature: "Temperature",
+  sampleRate: "Sample rate",
+  audioCodec: "Audio codec",
 };
 
 /**
@@ -92,6 +103,37 @@ export function normalizeSettings(
         );
       settings.speed = clamped;
     }
+  }
+
+  for (const key of ["pitch", "loudness", "temperature"] as const) {
+    const value = input[key];
+    if (value === undefined) continue;
+    const range = caps[key];
+    if (!range) {
+      drop(key);
+      continue;
+    }
+    const clamped = Math.min(range.max, Math.max(range.min, value));
+    if (clamped !== value)
+      warnings.push(
+        `${LABELS[key]} was limited to ${clamped} (supported range ${range.min}–${range.max}).`,
+      );
+    settings[key] = clamped;
+  }
+
+  if (input.sampleRate !== undefined) {
+    if (!caps.sampleRates?.length) drop("sampleRate");
+    else if (caps.sampleRates.includes(input.sampleRate)) settings.sampleRate = input.sampleRate;
+    else
+      warnings.push(
+        `Sample rate ${input.sampleRate} Hz isn't available; the provider default was used.`,
+      );
+  }
+
+  if (input.audioCodec !== undefined) {
+    if (!caps.audioCodecs?.length) drop("audioCodec");
+    else if (caps.audioCodecs.includes(input.audioCodec)) settings.audioCodec = input.audioCodec;
+    else warnings.push(`Audio codec ${input.audioCodec} isn't available; WAV was used.`);
   }
 
   if (input.emotion !== undefined && input.emotion !== "neutral") {

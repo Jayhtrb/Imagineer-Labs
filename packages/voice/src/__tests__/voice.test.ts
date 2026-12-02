@@ -385,7 +385,7 @@ describe("registry and errors", () => {
     expect(getVoiceProvider("openai")?.connectionProvider).toBe("openai");
     expect(getVoiceProvider("openai_compatible")?.connectionProvider).toBe("openai_compatible");
     expect(getVoiceProvider("anthropic")).toBeNull();
-    expect(VOICE_PROVIDERS).toHaveLength(4);
+    expect(VOICE_PROVIDERS).toHaveLength(5);
   });
 
   it("classifies retryable errors", () => {

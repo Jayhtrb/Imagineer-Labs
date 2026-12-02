@@ -17,3 +17,4 @@ export { GeminiAdapter } from "./adapters/gemini";
 export { BaseAdapter } from "./adapters/base";
 export { HuggingFaceAdapter, HUGGINGFACE_WHOAMI_URL } from "./adapters/huggingface";
 export { ElevenLabsAdapter } from "./adapters/elevenlabs";
+export { SarvamAdapter, SARVAM_TTS_MODELS } from "./adapters/sarvam";

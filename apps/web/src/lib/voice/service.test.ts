@@ -172,6 +172,160 @@ describe("generateSegment", () => {
     expect(JSON.stringify(outcome)).not.toContain(SECRET);
   });
 
+  describe("Sarvam AI", () => {
+    const SARVAM_KEY = "sarvam_SECRET_subscription_key_0123";
+    const sarvamDb = (rpc: Record<string, { data?: unknown; error?: unknown }>) => {
+      const keyRing = parseKeyRing(`k1:${generateEncryptionKey()}`)!;
+      const encrypted = encryptSecret(SARVAM_KEY, { workspaceId: WS, credentialId: CRED }, keyRing);
+      const fake = fakeDb(
+        {
+          narration_segments: {
+            ...mockSegment,
+            script: "नमस्ते, स्वागत है।",
+            language: "hi-IN",
+            voice_provider: "sarvam",
+            credential_id: CRED,
+            voice_id: "roopa_hi_narration",
+            voice_name: "Roopa · narration",
+            model_id: "bulbul:v4-flash",
+            settings: { speed: 1.1, pitch: 0.2, loudness: 1.2 },
+          },
+        },
+        {
+          get_api_credential_secret: {
+            data: [
+              {
+                credential_id: CRED,
+                workspace_id: WS,
+                provider: "sarvam",
+                base_url: null,
+                ciphertext: encrypted.ciphertext,
+                iv: encrypted.iv,
+                auth_tag: encrypted.authTag,
+                key_id: encrypted.keyId,
+              },
+            ],
+          },
+          start_voice_generation: { data: GEN },
+          ...rpc,
+        },
+      );
+      return { ...fake, keyRing };
+    };
+
+    it("generates through the API Hub key and stores the WAV take with its request id", async () => {
+      // 16-bit mono WAV, 22.05 kHz, 0.5 s.
+      const pcm = new Uint8Array(22_050);
+      const header = new Uint8Array(44);
+      const v = new DataView(header.buffer);
+      [..."RIFF"].forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
+      v.setUint32(4, 36 + pcm.length, true);
+      [..."WAVEfmt "].forEach((c, i) => v.setUint8(8 + i, c.charCodeAt(0)));
+      v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true);
+      v.setUint16(22, 1, true);
+      v.setUint32(24, 22_050, true);
+      v.setUint32(28, 44_100, true);
+      v.setUint16(32, 2, true);
+      v.setUint16(34, 16, true);
+      [..."data"].forEach((c, i) => v.setUint8(36 + i, c.charCodeAt(0)));
+      v.setUint32(40, pcm.length, true);
+      const wav = new Uint8Array([...header, ...pcm]);
+      const providerFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        expect(String(url)).toBe("https://api.sarvam.ai/text-to-speech");
+        expect(new Headers(init?.headers).get("api-subscription-key")).toBe(SARVAM_KEY);
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          model: "bulbul:v4-flash",
+          speaker: "roopa_hi_narration",
+          language_code: "hi-IN",
+          pace: 1.1,
+          pitch: 0.2,
+          loudness: 1.2,
+        });
+        return new Response(
+          JSON.stringify({
+            request_id: "20261202_req-ok",
+            audios: [btoa(String.fromCharCode(...wav))],
+          }),
+          { status: 200 },
+        );
+      });
+      const { db, calls, keyRing } = sarvamDb({ complete_voice_generation: { data: true } });
+
+      const outcome = await generateSegment(db, SEG, {
+        keyRing,
+        fetch: providerFetch as unknown as typeof fetch,
+      });
+      expect(outcome).toMatchObject({ status: "succeeded", generationId: GEN, durationMs: 500 });
+      expect(calls.find((c) => c.name === "start_voice_generation")?.payload).toMatchObject({
+        p_voice_provider: "sarvam",
+        p_connection_provider: "sarvam",
+        p_credential_id: CRED,
+        p_model_id: "bulbul:v4-flash",
+        p_voice_id: "roopa_hi_narration",
+        p_language: "hi-IN",
+        p_settings: { speed: 1.1, pitch: 0.2, loudness: 1.2 },
+      });
+      expect(calls.find((c) => c.kind === "upload")).toMatchObject({
+        name: `voice:${WS}/${SEG}/${GEN}.wav`,
+        payload: { bytes: wav.length, options: { contentType: "audio/wav", upsert: false } },
+      });
+      expect(calls.find((c) => c.name === "complete_voice_generation")?.payload).toMatchObject({
+        p_sample_rate: 22_050,
+        p_duration_ms: 500,
+        p_characters: "नमस्ते, स्वागत है।".length,
+        p_timing_source: "estimated",
+        p_provider_request_id: "20261202_req-ok",
+      });
+      expect(calls.find((c) => c.name === "api_usage_events")?.payload).toMatchObject({
+        provider: "sarvam",
+        model: "bulbul:v4-flash",
+        operation: "voice.tts",
+        unit: "characters",
+        input_tokens: "नमस्ते, स्वागत है।".length,
+        succeeded: true,
+        credential_id: CRED,
+        workspace_id: WS,
+        cost_usd: null,
+        provider_request_id: "20261202_req-ok",
+      });
+      expect(JSON.stringify(calls)).not.toContain(SARVAM_KEY);
+    });
+
+    it("records a failed take and failed usage with Sarvam's request id", async () => {
+      const providerFetch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                message: "Rate limit exceeded",
+                code: "rate_limit_exceeded_error",
+                request_id: "20261202_req-429",
+              },
+            }),
+            { status: 429 },
+          ),
+      );
+      const { db, calls, keyRing } = sarvamDb({});
+      const outcome = await generateSegment(db, SEG, {
+        keyRing,
+        fetch: providerFetch as unknown as typeof fetch,
+      });
+      expect(outcome).toMatchObject({ status: "failed", code: "rate_limited" });
+      expect(calls.find((c) => c.name === "fail_voice_generation")?.payload).toMatchObject({
+        p_error_code: "rate_limited",
+        p_provider_request_id: "20261202_req-429",
+      });
+      expect(calls.find((c) => c.name === "api_usage_events")?.payload).toMatchObject({
+        provider: "sarvam",
+        succeeded: false,
+        provider_request_id: "20261202_req-429",
+      });
+      expect(calls.some((c) => c.kind === "upload")).toBe(false);
+      expect(JSON.stringify(calls)).not.toContain(SARVAM_KEY);
+    });
+  });
+
   it("records failures as failed takes without touching storage", async () => {
     const { db, calls } = fakeDb(
       {
@@ -285,15 +439,22 @@ describe("connections and previews", () => {
       api_credentials: [
         { id: CRED, label: "Voices", provider: "elevenlabs", status: "healthy" },
         { id: "x", label: "Local", provider: "openai_compatible", status: "untested" },
+        { id: "s", label: "Indic", provider: "sarvam", status: "healthy" },
       ],
     });
     const options = await listVoiceConnections(db, WS);
     expect(options.map((o) => [o.id, o.providerName])).toEqual([
       [CRED, "ElevenLabs"],
       ["x", "Custom endpoint (self-hosted)"],
+      ["s", "Sarvam AI"],
       ["mock", "Mock voice (offline)"],
     ]);
     expect(options[0]!.capabilities.timestamps).toBe(true);
+    const sarvam = options.find((o) => o.id === "s")!;
+    expect(sarvam.defaultModelId).toBe("bulbul:v4-flash");
+    expect(sarvam.models.map((m) => m.id)).toEqual(["bulbul:v4-flash", "bulbul:v3"]);
+    expect(sarvam.capabilities.timestamps).toBe(false);
+    expect(sarvam.capabilities.languages?.map((l) => l.code)).toContain("ta-IN");
   });
 
   it("gates the mock provider by environment", () => {

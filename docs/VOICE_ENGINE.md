@@ -13,6 +13,7 @@ model is trained or hosted here.
             │  ├─ ElevenLabsVoiceProvider     (API Hub provider: elevenlabs)  │
             │  ├─ OpenAISpeechProvider        (openai / openai_compatible →    │
             │  │                               self-hosted & local servers)   │
+            │  ├─ SarvamVoiceProvider         (API Hub provider: sarvam)      │
             │  └─ MockVoiceProvider           (offline, free, deterministic)  │
             └──────────────────────────────▲──────────────────────────────────┘
                                            │ SpeechResult = WAV + duration + word timings
@@ -54,15 +55,17 @@ interface VoiceProvider {
 
 ### Capability matrix
 
-|                                | ElevenLabs (v2/turbo/flash) | ElevenLabs v3          | OpenAI `gpt-4o-mini-tts` | OpenAI `tts-1` / self-hosted | Mock                  |
-| ------------------------------ | --------------------------- | ---------------------- | ------------------------ | ---------------------------- | --------------------- |
-| Stability / similarity / style | ✓ / ✓ / ✓                   | stability (0, 0.5, 1)  | –                        | –                            | stability (simulated) |
-| Speed                          | 0.7–1.2                     | –                      | 0.25–4                   | 0.25–4                       | 0.5–2                 |
-| Emotion                        | –                           | audio tags `[excited]` | via instructions         | –                            | simulated             |
-| Free-text delivery             | –                           | –                      | ✓                        | –                            | –                     |
-| Language parameter             | turbo/flash v2.5            | ✓                      | auto-detect              | auto-detect                  | ✓                     |
-| Word timestamps                | ✓ (exact)                   | ✓ (exact)              | estimated                | estimated                    | ✓ (exact)             |
-| Previews                       | free library samples        | free library samples   | synthesized              | synthesized                  | synthesized           |
+|                                | ElevenLabs (v2/turbo/flash) | ElevenLabs v3          | OpenAI `gpt-4o-mini-tts` | OpenAI `tts-1` / self-hosted | Sarvam Bulbul v4 Flash / v3           | Mock                  |
+| ------------------------------ | --------------------------- | ---------------------- | ------------------------ | ---------------------------- | ------------------------------------- | --------------------- |
+| Stability / similarity / style | ✓ / ✓ / ✓                   | stability (0, 0.5, 1)  | –                        | –                            | –                                     | stability (simulated) |
+| Speed                          | 0.7–1.2                     | –                      | 0.25–4                   | 0.25–4                       | pace 0.5–2                            | 0.5–2                 |
+| Pitch / loudness / temperature | –                           | –                      | –                        | –                            | −0.5–0.5 / 0.1–2.5 / 0.01–1           | –                     |
+| Emotion                        | –                           | audio tags `[excited]` | via instructions         | –                            | – (pick a persona style on v4 Flash)  | simulated             |
+| Free-text delivery             | –                           | –                      | ✓                        | –                            | –                                     | –                     |
+| Language parameter             | turbo/flash v2.5            | ✓                      | auto-detect              | auto-detect                  | ✓ required (11 Indian language codes) | ✓                     |
+| Word timestamps                | ✓ (exact)                   | ✓ (exact)              | estimated                | estimated                    | estimated (REST returns none)         | ✓ (exact)             |
+| Previews                       | free library samples        | free library samples   | synthesized              | synthesized                  | synthesized                           | synthesized           |
+| Max characters per request     | per model                   | per model              | 4096                     | 4096                         | 2,500                                 | 5000                  |
 
 ### Providers
 
@@ -75,6 +78,23 @@ interface VoiceProvider {
   OpenAI; with a **Custom endpoint** connection it talks to any compatible self-hosted/local
   server (e.g. Kokoro-FastAPI, LocalAI, openedai-speech). Voices come from `GET {base}/audio/voices`
   when available. Self-hosted servers must return WAV (`response_format: "wav"`).
+- **Sarvam AI** — `POST https://api.sarvam.ai/text-to-speech` with the `api-subscription-key`
+  header (REST only; streaming/WebSocket are deliberately not used). Models: `bulbul:v4-flash`
+  (default, recommended) and `bulbul:v3`. There is no voice-discovery API, so the documented
+  catalogue lives in `providers/sarvam-catalog.ts` (checked 2026-12-02): 37 named v3 speakers
+  and 222 v4 Flash persona ids (`<name>_<lang>_<style>`, e.g. `roopa_hi_narration`). Voices are
+  listed per model and a speaker from the other model is rejected before any call. Languages:
+  `hi-IN en-IN bn-IN gu-IN kn-IN ml-IN mr-IN od-IN pa-IN ta-IN te-IN` (bare codes such as `hi` are
+  mapped; with no language, a v4 persona's own language is used). The base64 `audios` reply is
+  stored as WAV; only codecs that convert losslessly to WAV are offered (`wav`, `linear16`) —
+  mp3/opus/aac/flac/μ-law/A-law would need a decoder. Sample rates 8–48 kHz; the stored take keeps
+  the real rate and duration read from the audio. Sarvam's `request_id` (success or error) is kept
+  on the take (`voice_generations.provider_request_id`) and the usage event. Errors map from
+  Sarvam's codes: 403 `invalid_api_key_error` → invalid key, 402 `insufficient_quota_error` →
+  quota, 429 → rate limited, 400 speaker errors → voice not found. Usage is recorded in
+  characters but **unpriced**: Sarvam prices in INR per 1,000 characters and the ledger stores
+  USD, so no price row is seeded rather than inventing an exchange rate. Not yet exercised with a
+  paid key; the invalid-key path was verified against the live API.
 - **Mock** — offline and free; deterministic speech-like tones with exact word timings, four
   voices, and an error hook (`[[mock:error:quota_exceeded]]` in the script) for testing failures.
   Enabled outside production; set `VOICE_MOCK_PROVIDER=true` to enable it in production

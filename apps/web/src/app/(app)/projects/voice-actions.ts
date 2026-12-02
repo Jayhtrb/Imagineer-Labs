@@ -69,6 +69,11 @@ export async function createSegmentAction(
       stability: num(text(formData, "stability")),
       emotion: text(formData, "emotion") || undefined,
       delivery: text(formData, "delivery") || undefined,
+      pitch: num(text(formData, "pitch")),
+      loudness: num(text(formData, "loudness")),
+      temperature: num(text(formData, "temperature")),
+      sampleRate: num(text(formData, "sampleRate")),
+      audioCodec: text(formData, "audioCodec") || undefined,
     });
     if (!settings.success)
       return { ok: false, error: "Some voice settings are out of range.", nonce: Date.now() };
@@ -184,13 +189,20 @@ export interface VoiceListResult {
   error?: string;
 }
 
+const MODEL_ID = /^[A-Za-z0-9:._/-]{1,100}$/;
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+
 /** Voices for a connection (keys stay server-side; previews are public sample URLs or short clips). */
-export async function listVoicesAction(connectionId: string): Promise<VoiceListResult> {
+export async function listVoicesAction(
+  connectionId: string,
+  modelId?: string,
+): Promise<VoiceListResult> {
   try {
     await requireMember();
     if (connectionId !== "mock" && !/^[0-9a-f-]{36}$/i.test(connectionId))
       return { error: "Unknown connection." };
-    const voices = await listVoices(await createClient(), connectionId);
+    if (modelId !== undefined && !MODEL_ID.test(modelId)) return { error: "Unknown model." };
+    const voices = await listVoices(await createClient(), connectionId, {}, { modelId });
     return { voices: voices.slice(0, 300) };
   } catch (error) {
     return { error: error instanceof VoiceError ? error.message : "Could not load voices." };
@@ -200,10 +212,16 @@ export async function listVoicesAction(connectionId: string): Promise<VoiceListR
 export async function previewVoiceAction(
   connectionId: string,
   voice: Voice,
+  options: { modelId?: string; language?: string } = {},
 ): Promise<{ url?: string | null; error?: string }> {
   try {
     await requireMember();
-    return { url: await previewVoice(await createClient(), connectionId, voice) };
+    const modelId = options.modelId && MODEL_ID.test(options.modelId) ? options.modelId : undefined;
+    const language =
+      options.language && LANGUAGE.test(options.language) ? options.language : undefined;
+    return {
+      url: await previewVoice(await createClient(), connectionId, voice, {}, { modelId, language }),
+    };
   } catch (error) {
     return { error: error instanceof VoiceError ? error.message : "Could not preview this voice." };
   }

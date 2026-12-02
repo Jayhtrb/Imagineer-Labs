@@ -68,6 +68,8 @@ export const usageEventSchema = z.object({
    * or images (count in outputTokens) for image generation.
    */
   unit: z.enum(["tokens", "characters", "seconds", "images"]).default("tokens"),
+  /** The provider's request id, when it returned one (support/audit). */
+  providerRequestId: z.string().max(200).optional(),
 });
 
 export type UsageEventInput = z.input<typeof usageEventSchema>;

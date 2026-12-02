@@ -478,6 +478,7 @@ export async function recordUsage(db: DB, event: UsageEventInput): Promise<numbe
       unit: parsed.unit,
       cost_usd: costUsd,
       latency_ms: parsed.latencyMs,
+      ...(parsed.providerRequestId ? { provider_request_id: parsed.providerRequestId } : {}),
       created_by: auth.user?.id,
     })
     .select("id")

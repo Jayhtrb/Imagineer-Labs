@@ -13,8 +13,16 @@ provider, test them, discover models, and track usage and estimated cost.
 | Hugging Face             | `HuggingFaceAdapter`      | `whoami-v2` token check, then router `/v1/models`  |
 | Custom OpenAI-compatible | `OpenAICompatibleAdapter` | `GET {baseUrl}/models`                             |
 | ElevenLabs (voice)       | `ElevenLabsAdapter`       | `GET /v1/models` (`xi-api-key`, TTS models only)   |
+| Sarvam AI (voice)        | `SarvamAdapter`           | empty-text `POST /text-to-speech` probe¹           |
 
-Each catalog entry declares `capabilities` (`llm`, `voice`). The [voice engine](VOICE_ENGINE.md) offers only voice-capable connections (ElevenLabs, OpenAI, custom endpoints).
+Each catalog entry declares `capabilities` (`llm`, `voice`). The [voice engine](VOICE_ENGINE.md) offers only voice-capable connections (ElevenLabs, OpenAI, Sarvam AI, custom endpoints).
+
+¹ Sarvam documents no key-check or model-list endpoint. The test sends a text-to-speech request
+with empty text and the `api-subscription-key` header: Sarvam authenticates before validating
+(an unknown key gets 403 `invalid_api_key_error`, verified against the live API), so a 400/422
+validation error means the key was accepted — no audio is generated and no credits are spent.
+402 (no credits) is reported as "rate-limited / out of quota". The models listed are the two
+documented Bulbul models.
 
 Video generation is **not** part of the hub yet.
 

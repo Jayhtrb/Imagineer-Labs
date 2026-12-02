@@ -123,6 +123,8 @@ export interface WavInfo {
   channels: number;
   bitsPerSample: number;
   dataBytes: number;
+  /** Byte offset of the PCM data within the file. */
+  dataOffset: number;
   durationMs: number;
 }
 
@@ -164,6 +166,7 @@ export function parseWav(bytes: Uint8Array): WavInfo | null {
         channels: fmt.channels,
         bitsPerSample: fmt.bitsPerSample,
         dataBytes: size,
+        dataOffset: body,
         durationMs: Math.round((size / bytesPerSecond) * 1000),
       };
     }

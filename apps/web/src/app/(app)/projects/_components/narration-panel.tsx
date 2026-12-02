@@ -76,8 +76,8 @@ export function NarrationPanel({
       {canEdit &&
         (connections.length === 0 ? (
           <p className="text-xs text-subtle">
-            Add an ElevenLabs, OpenAI or self-hosted speech connection in the API Hub to generate
-            narration.
+            Add an ElevenLabs, OpenAI, Sarvam AI or self-hosted speech connection in the API Hub to
+            generate narration.
           </p>
         ) : (
           <Button variant="secondary" onClick={() => setAdding(true)}>
@@ -118,6 +118,8 @@ function SegmentForm({
     {},
   );
   const [connectionId, setConnectionId] = useState(connections[0]?.id ?? "");
+  const [modelId, setModelId] = useState(connections[0]?.defaultModelId ?? "");
+  const [language, setLanguage] = useState(connections[0]?.capabilities.languages?.[0]?.code ?? "");
   const [voices, setVoices] = useState<Voice[] | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceId, setVoiceId] = useState("");
@@ -127,6 +129,16 @@ function SegmentForm({
   const connection = connections.find((c) => c.id === connectionId);
   const caps = connection?.capabilities;
   const voice = voices?.find((v) => v.id === voiceId);
+  const models = connection?.models ?? [];
+  // Providers with a fixed language list (Sarvam) need an explicit language.
+  const providerLanguages = caps?.languages;
+
+  const chooseVoice = (id: string, list: Voice[] | null) => {
+    setVoiceId(id);
+    setPreviewUrl(null);
+    const chosen = list?.find((v) => v.id === id);
+    if (providerLanguages && chosen?.languages?.length === 1) setLanguage(chosen.languages[0]!);
+  };
 
   useEffect(() => {
     if (state.ok) onDone();
@@ -135,18 +147,30 @@ function SegmentForm({
   useEffect(() => {
     if (!connectionId) return;
     startLoading(async () => {
-      const result = await listVoicesAction(connectionId);
-      setVoices(result.voices ?? []);
+      const result = await listVoicesAction(connectionId, modelId || undefined);
+      const list = result.voices ?? [];
+      setVoices(list);
       setVoiceError(result.error ?? null);
-      setVoiceId(result.voices?.[0]?.id ?? "");
+      setVoiceId(list[0]?.id ?? "");
       setPreviewUrl(null);
+      if (list[0]?.languages?.length === 1) setLanguage(list[0].languages[0]!);
     });
-  }, [connectionId]);
+  }, [connectionId, modelId]);
+
+  const changeConnection = (id: string) => {
+    const next = connections.find((c) => c.id === id);
+    setConnectionId(id);
+    setModelId(next?.defaultModelId ?? "");
+    setLanguage(next?.capabilities.languages?.[0]?.code ?? "");
+  };
 
   const preview = () =>
     voice &&
     startPreview(async () => {
-      const result = await previewVoiceAction(connectionId, voice);
+      const result = await previewVoiceAction(connectionId, voice, {
+        modelId: modelId || undefined,
+        language: language || undefined,
+      });
       setPreviewUrl(result.url ?? null);
       setVoiceError(result.error ?? (result.url ? null : "This voice has no preview."));
     });
@@ -156,7 +180,7 @@ function SegmentForm({
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="compositionId" value={compositionId} />
       <input type="hidden" name="voiceName" value={voice?.name ?? ""} />
-      <input type="hidden" name="modelId" value={connection?.defaultModelId ?? ""} />
+      <input type="hidden" name="modelId" value={modelId} />
 
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
@@ -190,7 +214,7 @@ function SegmentForm({
             id="seg-connection"
             name="connectionId"
             value={connectionId}
-            onChange={(e) => setConnectionId(e.target.value)}
+            onChange={(e) => changeConnection(e.target.value)}
           >
             {connections.map((c) => (
               <option key={c.id} value={c.id}>
@@ -201,6 +225,19 @@ function SegmentForm({
         </div>
       </div>
 
+      {models.length > 1 && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="seg-model">Model</Label>
+          <Select id="seg-model" value={modelId} onChange={(e) => setModelId(e.target.value)}>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="seg-voice">Voice</Label>
         <div className="flex gap-2">
@@ -208,7 +245,7 @@ function SegmentForm({
             id="seg-voice"
             name="voiceId"
             value={voiceId}
-            onChange={(e) => (setVoiceId(e.target.value), setPreviewUrl(null))}
+            onChange={(e) => chooseVoice(e.target.value, voices)}
             disabled={loadingVoices || !voices?.length}
             className="flex-1"
           >
@@ -216,9 +253,11 @@ function SegmentForm({
             {voices?.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
-                {v.gender || v.accent
+                {!v.style && (v.gender || v.accent)
                   ? ` — ${[v.gender, v.accent].filter(Boolean).join(", ")}`
-                  : ""}
+                  : v.style && v.accent
+                    ? ` — ${v.accent}`
+                    : ""}
               </option>
             ))}
           </Select>
@@ -243,13 +282,29 @@ function SegmentForm({
       <div className="grid grid-cols-3 gap-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="seg-language">Language</Label>
-          <Select id="seg-language" name="language" defaultValue="">
-            {LANGUAGES.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </Select>
+          {providerLanguages ? (
+            <Select
+              id="seg-language"
+              name="language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              required
+            >
+              {providerLanguages.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Select id="seg-language" name="language" defaultValue="">
+              {LANGUAGES.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="seg-emotion">Emotion</Label>
@@ -292,6 +347,61 @@ function SegmentForm({
             max={1}
             defaultValue="0.5"
           />
+        </div>
+      )}
+      {(caps?.pitch || caps?.loudness || caps?.temperature) && (
+        <div className="grid grid-cols-3 gap-3">
+          {(
+            [
+              ["pitch", "Pitch", caps.pitch, "0", "0.05"],
+              ["loudness", "Loudness", caps.loudness, "1", "0.1"],
+              ["temperature", "Temperature", caps.temperature, "0.6", "0.01"],
+            ] as const
+          ).map(([name, label, range, value, step]) =>
+            range ? (
+              <div key={name} className="flex flex-col gap-1.5">
+                <Label htmlFor={`seg-${name}`}>{label}</Label>
+                <Input
+                  id={`seg-${name}`}
+                  name={name}
+                  type="number"
+                  step={step}
+                  min={range.min}
+                  max={range.max}
+                  defaultValue={value}
+                />
+              </div>
+            ) : null,
+          )}
+        </div>
+      )}
+      {(caps?.sampleRates?.length || caps?.audioCodecs?.length) && (
+        <div className="grid grid-cols-2 gap-3">
+          {caps.sampleRates?.length ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="seg-sample-rate">Sample rate</Label>
+              <Select id="seg-sample-rate" name="sampleRate" defaultValue="">
+                <option value="">Provider default</option>
+                {caps.sampleRates.map((r) => (
+                  <option key={r} value={r}>
+                    {(r / 1000).toLocaleString("en-US")} kHz
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          {caps.audioCodecs?.length ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="seg-codec">Audio codec</Label>
+              <Select id="seg-codec" name="audioCodec" defaultValue={caps.audioCodecs[0]}>
+                {caps.audioCodecs.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "linear16" ? "Linear PCM (16-bit)" : c.toUpperCase()}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
         </div>
       )}
       {caps?.delivery && (

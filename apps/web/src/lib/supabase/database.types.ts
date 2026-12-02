@@ -263,6 +263,7 @@ export type Database = {
           latency_ms: number | null;
           model: string | null;
           operation: string;
+          provider_request_id: string | null;
           output_tokens: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           succeeded: boolean;
@@ -280,6 +281,7 @@ export type Database = {
           latency_ms?: number | null;
           model?: string | null;
           operation: string;
+          provider_request_id?: string | null;
           output_tokens?: number;
           provider: Database["public"]["Enums"]["ai_provider"];
           succeeded: boolean;
@@ -296,6 +298,7 @@ export type Database = {
           latency_ms?: number | null;
           model?: string | null;
           operation?: string;
+          provider_request_id?: string | null;
           output_tokens?: number;
           provider?: Database["public"]["Enums"]["ai_provider"];
           succeeded?: boolean;
@@ -1411,6 +1414,7 @@ export type Database = {
           language: string | null;
           mime_type: string | null;
           model_id: string | null;
+          provider_request_id: string | null;
           requested_by: string | null;
           sample_rate: number | null;
           script: string;
@@ -1440,6 +1444,7 @@ export type Database = {
           language?: string | null;
           mime_type?: string | null;
           model_id?: string | null;
+          provider_request_id?: string | null;
           requested_by?: string | null;
           sample_rate?: number | null;
           script: string;
@@ -1468,6 +1473,7 @@ export type Database = {
           language?: string | null;
           mime_type?: string | null;
           model_id?: string | null;
+          provider_request_id?: string | null;
           requested_by?: string | null;
           sample_rate?: number | null;
           script?: string;
@@ -1688,6 +1694,7 @@ export type Database = {
           p_select?: boolean;
           p_storage_path: string;
           p_timing_source: string;
+          p_provider_request_id?: string;
           p_warnings?: Json;
           p_words: Json;
         };
@@ -1747,7 +1754,12 @@ export type Database = {
         Returns: boolean;
       };
       fail_voice_generation: {
-        Args: { p_error: string; p_error_code?: string; p_generation_id: string };
+        Args: {
+          p_error: string;
+          p_error_code?: string;
+          p_generation_id: string;
+          p_provider_request_id?: string;
+        };
         Returns: boolean;
       };
       finish_visual_attempt: {
@@ -1892,7 +1904,8 @@ export type Database = {
         | "groq"
         | "huggingface"
         | "openai_compatible"
-        | "elevenlabs";
+        | "elevenlabs"
+        | "sarvam";
       api_connection_status:
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
       asset_origin: "upload" | "generated";
@@ -2034,6 +2047,7 @@ export const Constants = {
         "huggingface",
         "openai_compatible",
         "elevenlabs",
+        "sarvam",
       ],
       api_connection_status: [
         "untested",

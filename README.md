@@ -35,7 +35,7 @@ packages/
   video-core/             Composition schema, timeline, animation, transitions, subtitles, synth audio
   video-react/            React SVG frame components + browser preview Player
   video-renderer/         Server MP4/PNG renderer (resvg + ffmpeg), bundled Inter font
-  voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, mock
+  voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, Sarvam AI, mock
   director/               AI Director: briefs, concepts, storyboards, review, compiler → composition JSON
   code-mode/              Code Mode: diagnostics, diff/merge, AI change proposals, browser sandbox protocol
   images/                 Provider-agnostic image generation: requests, capabilities, validation, lifecycle

@@ -16,6 +16,7 @@ import {
   type Voice,
   type VoiceCapabilities,
   type VoiceContext,
+  type VoiceModel,
   type VoiceProvider,
   type VoiceSettings,
 } from "@imagineer/voice";
@@ -52,6 +53,8 @@ export interface VoiceConnectionOption {
   status: string;
   defaultModelId: string;
   capabilities: VoiceCapabilities;
+  /** Selectable models (providers with a static catalogue); empty = default model only. */
+  models: VoiceModel[];
 }
 
 export async function listVoiceConnections(
@@ -78,6 +81,7 @@ export async function listVoiceConnections(
         status: row.status,
         defaultModelId: provider.defaultModelId,
         capabilities: provider.capabilities(),
+        models: [...(provider.models ?? [])],
       },
     ];
   });
@@ -92,6 +96,7 @@ export async function listVoiceConnections(
       status: "healthy",
       defaultModelId: mock.defaultModelId,
       capabilities: mock.capabilities(),
+      models: [],
     });
   }
   return options;
@@ -146,9 +151,14 @@ async function resolveConnection(
   };
 }
 
-export async function listVoices(db: DB, connectionId: string, deps: Deps = {}): Promise<Voice[]> {
+export async function listVoices(
+  db: DB,
+  connectionId: string,
+  deps: Deps = {},
+  options: { modelId?: string } = {},
+): Promise<Voice[]> {
   const { provider, ctx } = await resolveConnection(db, connectionId, deps);
-  return provider.listVoices(ctx);
+  return provider.listVoices(ctx, options);
 }
 
 /** A playable preview: a public sample URL, or a short synthesized clip (data URI). */
@@ -157,9 +167,10 @@ export async function previewVoice(
   connectionId: string,
   voice: Voice,
   deps: Deps = {},
+  options: { modelId?: string; language?: string } = {},
 ): Promise<string | null> {
   const { provider, ctx } = await resolveConnection(db, connectionId, deps);
-  const preview = await provider.previewVoice(ctx, voice);
+  const preview = await provider.previewVoice(ctx, voice, options);
   if (preview.kind === "url") return preview.url;
   if (preview.kind === "audio")
     return `data:audio/wav;base64,${Buffer.from(preview.result.audio).toString("base64")}`;
@@ -498,16 +509,19 @@ export async function generateSegment(
       p_words: result.words as unknown as never,
       p_timing_source: result.timingSource,
       p_warnings: result.warnings as unknown as never,
+      p_provider_request_id: result.providerRequestId,
     });
     if (completeError || !completed)
       throw new VoiceError("error", "Could not save the generated take.");
   } catch (e) {
     const v = toVoiceError(e);
     const message = e instanceof VoiceError ? e.message : v.message;
+    const providerRequestId = e instanceof VoiceError ? e.providerRequestId : undefined;
     await db.rpc("fail_voice_generation", {
       p_generation_id: generationId,
       p_error: message,
       p_error_code: v.code,
+      p_provider_request_id: providerRequestId,
     });
     if (connectionProvider && credentialId) {
       await recordUsage(db, {
@@ -519,6 +533,7 @@ export async function generateSegment(
         succeeded: false,
         latencyMs: Math.round(performance.now() - started),
         unit: "characters",
+        providerRequestId,
       }).catch(() => {});
     }
     return { status: "failed", generationId, code: v.code, error: message };
@@ -535,6 +550,7 @@ export async function generateSegment(
       inputTokens: result.characters,
       latencyMs: Math.round(performance.now() - started),
       unit: "characters",
+      providerRequestId: result.providerRequestId,
     }).catch(() => {});
   }
   return {

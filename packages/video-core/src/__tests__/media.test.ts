@@ -116,6 +116,7 @@ describe("WAV utilities", () => {
       channels: 1,
       bitsPerSample: 16,
       dataBytes: pcm.length,
+      dataOffset: 44,
       durationMs: 1500,
     });
   });

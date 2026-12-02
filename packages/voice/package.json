@@ -2,7 +2,7 @@
   "name": "@imagineer/voice",
   "version": "0.1.0",
   "private": true,
-  "description": "Provider-agnostic voice engine: text-to-speech, voice discovery and previews for ElevenLabs, OpenAI-compatible speech servers (incl. self-hosted) and a local mock.",
+  "description": "Provider-agnostic voice engine: text-to-speech, voice discovery and previews for ElevenLabs, OpenAI-compatible speech servers (incl. self-hosted), Sarvam AI and a local mock.",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",

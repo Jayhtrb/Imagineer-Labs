@@ -25,6 +25,8 @@ const MESSAGES: Record<VoiceErrorCode, string> = {
 export class VoiceError extends Error {
   readonly code: VoiceErrorCode;
   readonly retryable: boolean;
+  /** Provider's request id for the failed call, when it returned one. */
+  providerRequestId?: string;
 
   constructor(code: VoiceErrorCode, message = MESSAGES[code]) {
     super(message);
