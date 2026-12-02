@@ -30,11 +30,17 @@ export const compositionSettingsSchema = z.object({
   fps: z.coerce.number().int().min(LIMITS.minFps).max(LIMITS.maxFps),
   /** scene id → seconds */
   sceneSeconds: z.record(z.string(), z.coerce.number().min(0.04).max(600)),
+  /** Revision the form was rendered from (stale saves are rejected). */
+  expectedRevision: z.coerce.number().int().min(1).optional(),
 });
 
 export const specUpdateSchema = z.object({
   compositionId: z.uuid(),
   spec: z.string().max(LIMITS.maxSpecBytes, "The composition is too large."),
+  expectedRevision: z.coerce.number().int().min(1),
+  /** What produced the change, for history. */
+  source: z.enum(["code", "ai_assistant", "script"]).default("code"),
+  summary: z.string().trim().max(200).optional(),
 });
 
 export { FPS_PRESETS };

@@ -25,7 +25,7 @@ const service = vi.hoisted(() => ({
   createProject: vi.fn(async () => "22222222-2222-4222-8222-222222222222"),
   createComposition: vi.fn(async () => "33333333-3333-4333-8333-333333333333"),
   updateCompositionSettings: vi.fn(async () => ({})),
-  updateCompositionSpec: vi.fn(async () => ({})),
+  updateCompositionSpec: vi.fn(async () => ({ revision: 8 })),
   deleteComposition: vi.fn(async () => {}),
   requestRender: vi.fn(async () => "job"),
   cancelRender: vi.fn(async () => true),
@@ -145,9 +145,45 @@ describe("video actions", () => {
     );
     const state = await saveSpecAction(
       {},
-      form({ compositionId: "33333333-3333-4333-8333-333333333333", spec: "{}" }),
+      form({
+        compositionId: "33333333-3333-4333-8333-333333333333",
+        spec: "{}",
+        expectedRevision: "3",
+      }),
     );
     expect(state).toMatchObject({ ok: false, details: [{ path: "fps", message: "Too big" }] });
+  });
+
+  it("requires the edited revision and reports conflicts", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    expect((await saveSpecAction({}, form({ compositionId: id, spec: "{}" }))).ok).toBe(false);
+    expect(service.updateCompositionSpec).not.toHaveBeenCalled();
+
+    const ok = await saveSpecAction(
+      {},
+      form({
+        compositionId: id,
+        spec: "{}",
+        expectedRevision: "7",
+        source: "ai_assistant",
+        summary: "Bounce",
+      }),
+    );
+    expect(ok).toMatchObject({ ok: true, revision: 8 });
+    expect(service.updateCompositionSpec).toHaveBeenCalledWith({}, id, "{}", {
+      expectedRevision: 7,
+      source: "ai_assistant",
+      summary: "Bounce",
+    });
+
+    service.updateCompositionSpec.mockRejectedValueOnce(
+      new VideoError("Someone saved a newer version.", "conflict"),
+    );
+    const stale = await saveSpecAction(
+      {},
+      form({ compositionId: id, spec: "{}", expectedRevision: "6" }),
+    );
+    expect(stale).toMatchObject({ ok: false, conflict: true });
   });
 
   it("blocks viewers and signed-out users", async () => {

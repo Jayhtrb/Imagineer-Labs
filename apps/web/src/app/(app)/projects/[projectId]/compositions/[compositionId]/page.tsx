@@ -107,6 +107,7 @@ export default async function CompositionPage({
         <div className="min-w-0 lg:col-span-2">
           <CompositionWorkspace
             compositionId={record.id}
+            revision={record.revision}
             composition={c}
             specText={JSON.stringify(c ?? record.rawSpec, null, 2)}
             canEdit={canEdit}

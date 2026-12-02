@@ -739,6 +739,8 @@ export async function approveAndBuild(
     workspaceId,
     projectId,
     spec: built.composition,
+    source: "director",
+    summary: `Built by the AI Director from version ${loaded.current.number}`,
   });
 
   const narration: ApprovalOutcome["narration"] = {

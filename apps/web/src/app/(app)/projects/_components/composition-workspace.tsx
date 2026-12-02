@@ -27,6 +27,8 @@ import { saveSettingsAction, saveSpecAction, type VideoActionState } from "../ac
 
 interface WorkspaceProps {
   compositionId: string;
+  /** Stored revision; saves send it back so stale edits are rejected. */
+  revision: number;
   composition: Composition | null;
   /** Pretty-printed stored spec. */
   specText: string;
@@ -47,6 +49,7 @@ function parseDraft(text: string): ParseResult | { success: false; json: string 
 
 export function CompositionWorkspace({
   compositionId,
+  revision,
   composition,
   specText,
   canEdit,
@@ -111,12 +114,14 @@ export function CompositionWorkspace({
           {tab === "settings" && composition ? (
             <SettingsForm
               compositionId={compositionId}
+              revision={revision}
               composition={composition}
               canEdit={canEdit}
             />
           ) : (
             <CodeEditor
               compositionId={compositionId}
+              revision={revision}
               draft={draft}
               setDraft={setDraft}
               savedText={specText}
@@ -157,10 +162,12 @@ function TabButton({
 
 function SettingsForm({
   compositionId,
+  revision,
   composition,
   canEdit,
 }: {
   compositionId: string;
+  revision: number;
   composition: Composition;
   canEdit: boolean;
 }) {
@@ -184,6 +191,7 @@ function SettingsForm({
   return (
     <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="compositionId" value={compositionId} />
+      <input type="hidden" name="expectedRevision" value={revision} />
       <input type="hidden" name="width" value={width} />
       <input type="hidden" name="height" value={height} />
       <fieldset disabled={!canEdit} className="flex flex-col gap-5 disabled:opacity-70">
@@ -305,6 +313,7 @@ function SettingsForm({
 
 function CodeEditor({
   compositionId,
+  revision,
   draft,
   setDraft,
   savedText,
@@ -312,6 +321,7 @@ function CodeEditor({
   canEdit,
 }: {
   compositionId: string;
+  revision: number;
   draft: string;
   setDraft: (value: string) => void;
   savedText: string;
@@ -340,6 +350,7 @@ function CodeEditor({
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="compositionId" value={compositionId} />
+      <input type="hidden" name="expectedRevision" value={revision} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-subtle">
           Compositions are declarative JSON (schema v1) — data, not executable code. Edits preview

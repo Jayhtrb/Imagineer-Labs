@@ -35,6 +35,10 @@ export interface VideoActionState {
   message?: string;
   error?: string;
   details?: { path: string; message: string }[];
+  /** Set by saves: the composition's new revision. */
+  revision?: number;
+  /** The save was rejected because a newer revision exists. */
+  conflict?: boolean;
   nonce?: number;
 }
 
@@ -57,6 +61,7 @@ function failure(error: unknown): VideoActionState {
       ok: false,
       error: error.message,
       details: error.details?.slice(0, 20),
+      conflict: error.code === "conflict" || undefined,
       nonce: Date.now(),
     };
   }
@@ -150,6 +155,7 @@ export async function saveSettingsAction(
       height: text(formData, "height"),
       fps: text(formData, "fps"),
       sceneSeconds,
+      expectedRevision: text(formData, "expectedRevision") || undefined,
     });
     if (!parsed.success) return firstIssue(parsed.error.issues);
     await updateCompositionSettings(await createClient(), parsed.data);
@@ -169,11 +175,23 @@ export async function saveSpecAction(
     const parsed = specUpdateSchema.safeParse({
       compositionId: text(formData, "compositionId"),
       spec: text(formData, "spec"),
+      expectedRevision: text(formData, "expectedRevision"),
+      source: text(formData, "source") || undefined,
+      summary: text(formData, "summary") || undefined,
     });
     if (!parsed.success) return firstIssue(parsed.error.issues);
-    await updateCompositionSpec(await createClient(), parsed.data.compositionId, parsed.data.spec);
+    const { revision } = await updateCompositionSpec(
+      await createClient(),
+      parsed.data.compositionId,
+      parsed.data.spec,
+      {
+        expectedRevision: parsed.data.expectedRevision,
+        source: parsed.data.source,
+        summary: parsed.data.summary ?? "Edited in Code Mode",
+      },
+    );
     revalidatePath(`/projects`, "layout");
-    return { ok: true, message: "Composition saved.", nonce: Date.now() };
+    return { ok: true, message: `Saved as revision ${revision}.`, revision, nonce: Date.now() };
   } catch (error) {
     return failure(error);
   }

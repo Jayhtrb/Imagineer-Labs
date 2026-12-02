@@ -319,6 +319,79 @@ export type Database = {
           },
         ];
       };
+      composition_checkpoints: {
+        Row: {
+          authored_at: string;
+          authored_by: string | null;
+          composition_id: string;
+          duration_in_frames: number;
+          fps: number;
+          height: number;
+          id: string;
+          name: string;
+          replaced_at: string;
+          replaced_by: string | null;
+          revision: number;
+          source: string;
+          spec: NonNullable<Json>;
+          summary: string | null;
+          width: number;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          authored_at: string;
+          authored_by?: string | null;
+          composition_id: string;
+          duration_in_frames: number;
+          fps: number;
+          height: number;
+          id?: string;
+          name: string;
+          replaced_at?: string;
+          replaced_by?: string | null;
+          revision: number;
+          source: string;
+          spec: NonNullable<Json>;
+          summary?: string | null;
+          width: number;
+          workspace_id: string;
+        };
+        Update: {
+          authored_at?: string;
+          authored_by?: string | null;
+          composition_id?: string;
+          duration_in_frames?: number;
+          fps?: number;
+          height?: number;
+          id?: string;
+          name?: string;
+          replaced_at?: string;
+          replaced_by?: string | null;
+          revision?: number;
+          source?: string;
+          spec?: NonNullable<Json>;
+          summary?: string | null;
+          width?: number;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "composition_checkpoints_composition_fk";
+            columns: ["composition_id", "workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id", "workspace_id"];
+          },
+          {
+            foreignKeyName: "composition_checkpoints_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       director_sessions: {
         Row: {
           approved_at: string | null;
@@ -680,6 +753,7 @@ export type Database = {
           attempts: number;
           composition_id: string | null;
           composition_name: string;
+          composition_revision: number | null;
           created_at: string;
           duration_in_frames: number;
           error: string | null;
@@ -705,6 +779,7 @@ export type Database = {
           attempts?: number;
           composition_id?: string | null;
           composition_name: string;
+          composition_revision?: number | null;
           created_at?: string;
           duration_in_frames: number;
           error?: string | null;
@@ -729,6 +804,7 @@ export type Database = {
           attempts?: number;
           composition_id?: string | null;
           composition_name?: string;
+          composition_revision?: number | null;
           created_at?: string;
           duration_in_frames?: number;
           error?: string | null;
@@ -774,8 +850,11 @@ export type Database = {
           fps: number;
           height: number;
           id: string;
+          last_change_source: string;
+          last_change_summary: string | null;
           name: string;
           project_id: string;
+          revision: number;
           schema_version: number;
           spec: NonNullable<Json>;
           updated_at: string;
@@ -791,8 +870,11 @@ export type Database = {
           fps: number;
           height: number;
           id?: string;
+          last_change_source?: string;
+          last_change_summary?: string | null;
           name: string;
           project_id: string;
+          revision?: number;
           schema_version?: number;
           spec: NonNullable<Json>;
           updated_at?: string;
@@ -807,8 +889,11 @@ export type Database = {
           fps?: number;
           height?: number;
           id?: string;
+          last_change_source?: string;
+          last_change_summary?: string | null;
           name?: string;
           project_id?: string;
+          revision?: number;
           schema_version?: number;
           spec?: NonNullable<Json>;
           updated_at?: string;
@@ -1126,6 +1211,7 @@ export type Database = {
           attempts: number;
           composition_id: string | null;
           composition_name: string;
+          composition_revision: number | null;
           created_at: string;
           duration_in_frames: number;
           error: string | null;
@@ -1253,6 +1339,25 @@ export type Database = {
         Returns: undefined;
       };
       request_render_job: { Args: { p_composition_id: string }; Returns: string };
+      restore_composition_checkpoint: {
+        Args: { p_checkpoint_id: string; p_expected_revision: number };
+        Returns: number;
+      };
+      save_composition: {
+        Args: {
+          p_composition_id: string;
+          p_duration_in_frames: number;
+          p_expected_revision: number;
+          p_fps: number;
+          p_height: number;
+          p_name: string;
+          p_source: string;
+          p_spec: Json;
+          p_summary?: string;
+          p_width: number;
+        };
+        Returns: number;
+      };
       select_voice_generation: {
         Args: { p_generation_id: string; p_segment_id: string };
         Returns: undefined;

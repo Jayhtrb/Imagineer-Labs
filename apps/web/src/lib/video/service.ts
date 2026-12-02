@@ -26,7 +26,7 @@ export const RENDERS_BUCKET = "renders";
 export class VideoError extends Error {
   constructor(
     message: string,
-    readonly code: "forbidden" | "not_found" | "invalid" | "limit" | "unknown",
+    readonly code: "forbidden" | "not_found" | "invalid" | "limit" | "conflict" | "unknown",
     readonly details?: { path: string; message: string }[],
   ) {
     super(message);
@@ -41,6 +41,11 @@ function fromDbError(error: { code?: string } | null): VideoError {
     case "P0002":
     case "PGRST116":
       return new VideoError("That item no longer exists.", "not_found");
+    case "40001":
+      return new VideoError(
+        "Someone saved a newer version of this composition. Your changes were not saved — review the latest version and try again.",
+        "conflict",
+      );
     case "54000":
       return new VideoError(
         "This workspace already has 3 renders in progress. Wait for one to finish.",
@@ -189,6 +194,10 @@ export async function listCompositions(
 
 export interface CompositionRecord extends CompositionSummary {
   workspaceId: string;
+  /** Increments on every content change; send it back when saving. */
+  revision: number;
+  lastChangeSource: string;
+  lastChangeSummary: string | null;
   composition: Composition | null;
   /** Present when the stored spec no longer validates (e.g. after a schema change). */
   specErrors: { path: string; message: string }[] | null;
@@ -201,7 +210,9 @@ export async function getComposition(
 ): Promise<CompositionRecord | null> {
   const { data, error } = await db
     .from("video_compositions")
-    .select(`${SUMMARY_COLUMNS}, workspace_id, spec`)
+    .select(
+      `${SUMMARY_COLUMNS}, workspace_id, spec, revision, last_change_source, last_change_summary`,
+    )
     .eq("id", compositionId)
     .maybeSingle();
   if (error) throw fromDbError(error);
@@ -210,6 +221,9 @@ export async function getComposition(
   return {
     ...toSummary(data),
     workspaceId: data.workspace_id,
+    revision: data.revision,
+    lastChangeSource: data.last_change_source,
+    lastChangeSummary: data.last_change_summary,
     composition: parsed.success ? parsed.composition : null,
     specErrors: parsed.success ? null : parsed.errors,
     rawSpec: data.spec,
@@ -265,7 +279,13 @@ export async function createComposition(
 /** Creates a composition from an already-built spec (validated here), e.g. from the AI Director. */
 export async function createCompositionFromSpec(
   db: DB,
-  input: { workspaceId: string; projectId: string; spec: unknown },
+  input: {
+    workspaceId: string;
+    projectId: string;
+    spec: unknown;
+    source?: ChangeSource;
+    summary?: string;
+  },
 ): Promise<string> {
   const composition = validated(input.spec);
   const { data, error } = await db
@@ -274,6 +294,9 @@ export async function createCompositionFromSpec(
       workspace_id: input.workspaceId,
       project_id: input.projectId,
       ...compositionColumns(composition),
+      ...(input.source
+        ? { last_change_source: input.source, last_change_summary: input.summary?.slice(0, 200) }
+        : {}),
     })
     .select("id")
     .single();
@@ -281,36 +304,73 @@ export async function createCompositionFromSpec(
   return data.id;
 }
 
-async function saveComposition(
+/** How a revision was made — shown in history. */
+export const CHANGE_SOURCES = [
+  "creative",
+  "code",
+  "ai_assistant",
+  "script",
+  "narration",
+  "director",
+  "restore",
+] as const;
+export type ChangeSource = (typeof CHANGE_SOURCES)[number];
+
+export interface SaveOptions {
+  /** The revision the caller edited. Stale revisions are rejected (no silent overwrite). */
+  expectedRevision: number;
+  source: ChangeSource;
+  summary?: string;
+}
+
+/**
+ * The single write path for composition content. The database checkpoints the
+ * replaced revision before the change lands and rejects stale revisions.
+ */
+export async function saveComposition(
   db: DB,
   compositionId: string,
   composition: Composition,
-): Promise<void> {
-  const { data, error } = await db
-    .from("video_compositions")
-    .update(compositionColumns(composition))
-    .eq("id", compositionId)
-    .select("id");
+  options: SaveOptions,
+): Promise<number> {
+  const cols = compositionColumns(composition);
+  const { data, error } = await db.rpc("save_composition", {
+    p_composition_id: compositionId,
+    p_expected_revision: options.expectedRevision,
+    p_name: cols.name,
+    p_spec: cols.spec,
+    p_width: cols.width,
+    p_height: cols.height,
+    p_fps: cols.fps,
+    p_duration_in_frames: cols.duration_in_frames,
+    p_source: options.source,
+    p_summary: options.summary?.slice(0, 200),
+  });
   if (error) throw fromDbError(error);
-  if (!data?.length)
-    throw new VideoError("You can't edit that composition, or it no longer exists.", "forbidden");
+  return data;
 }
 
-/** Replaces the whole spec (JSON editor). */
-export async function updateCompositionSpec(
-  db: DB,
-  compositionId: string,
-  specJson: string,
-): Promise<Composition> {
+/** Parses + validates untrusted spec JSON (code editor, imports). */
+export function parseSpecJson(specJson: string): Composition {
   let input: unknown;
   try {
     input = JSON.parse(specJson);
   } catch (e) {
     throw new VideoError(`That isn't valid JSON: ${(e as Error).message}`, "invalid");
   }
-  const composition = validated(input);
-  await saveComposition(db, compositionId, composition);
-  return composition;
+  return validated(input);
+}
+
+/** Replaces the whole spec (Code Mode, AI assistant, scripts). */
+export async function updateCompositionSpec(
+  db: DB,
+  compositionId: string,
+  specJson: string,
+  options: SaveOptions,
+): Promise<{ composition: Composition; revision: number }> {
+  const composition = parseSpecJson(specJson);
+  const revision = await saveComposition(db, compositionId, composition, options);
+  return { composition, revision };
 }
 
 /** Applies resolution / frame-rate / duration changes through structural transforms. */
@@ -323,6 +383,8 @@ export async function updateCompositionSettings(
     height: number;
     fps: number;
     sceneSeconds: Record<string, number>;
+    /** Revision the form was rendered from; defaults to the latest (no stale check). */
+    expectedRevision?: number;
   },
 ): Promise<Composition> {
   const record = await getComposition(db, input.compositionId);
@@ -334,7 +396,11 @@ export async function updateCompositionSettings(
   next = retimeComposition(next, input.fps);
   next = resizeComposition(next, input.width, input.height);
   const composition = validated({ ...next, name: input.name });
-  await saveComposition(db, input.compositionId, composition);
+  await saveComposition(db, input.compositionId, composition, {
+    expectedRevision: input.expectedRevision ?? record.revision,
+    source: "creative",
+    summary: "Updated settings in Creative Mode",
+  });
   return composition;
 }
 
@@ -346,6 +412,76 @@ export async function deleteComposition(db: DB, compositionId: string): Promise<
     .select("id");
   if (error) throw fromDbError(error);
   if (!data?.length) throw new VideoError("You can't delete that composition.", "forbidden");
+}
+
+// ─── History (checkpoints) ─────────────────────────────────────────────────
+
+export interface CheckpointSummary {
+  id: string;
+  revision: number;
+  source: string;
+  summary: string | null;
+  name: string;
+  durationInFrames: number;
+  fps: number;
+  authoredAt: string;
+  replacedAt: string;
+}
+
+export async function listCheckpoints(
+  db: DB,
+  compositionId: string,
+  limit = 50,
+): Promise<CheckpointSummary[]> {
+  const { data, error } = await db
+    .from("composition_checkpoints")
+    .select(
+      "id, revision, source, summary, name, duration_in_frames, fps, authored_at, replaced_at",
+    )
+    .eq("composition_id", compositionId)
+    .order("revision", { ascending: false })
+    .limit(limit);
+  if (error) throw fromDbError(error);
+  return data.map((c) => ({
+    id: c.id,
+    revision: c.revision,
+    source: c.source,
+    summary: c.summary,
+    name: c.name,
+    durationInFrames: c.duration_in_frames,
+    fps: c.fps,
+    authoredAt: c.authored_at,
+    replacedAt: c.replaced_at,
+  }));
+}
+
+/** A checkpoint's spec (for diffs). Validated so the UI never trusts stored JSON blindly. */
+export async function getCheckpointSpec(
+  db: DB,
+  checkpointId: string,
+): Promise<{ compositionId: string; revision: number; spec: unknown } | null> {
+  const { data, error } = await db
+    .from("composition_checkpoints")
+    .select("composition_id, revision, spec")
+    .eq("id", checkpointId)
+    .maybeSingle();
+  if (error) throw fromDbError(error);
+  if (!data) return null;
+  return { compositionId: data.composition_id, revision: data.revision, spec: data.spec };
+}
+
+/** Rollback: copies a checkpoint forward as a new revision (itself undoable). */
+export async function restoreCheckpoint(
+  db: DB,
+  checkpointId: string,
+  expectedRevision: number,
+): Promise<number> {
+  const { data, error } = await db.rpc("restore_composition_checkpoint", {
+    p_checkpoint_id: checkpointId,
+    p_expected_revision: expectedRevision,
+  });
+  if (error) throw fromDbError(error);
+  return data;
 }
 
 // ─── Renders ───────────────────────────────────────────────────────────────

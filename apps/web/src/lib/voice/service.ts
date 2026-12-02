@@ -685,7 +685,11 @@ export async function placeSegmentOnTimeline(
     },
     input,
   );
-  await updateCompositionSpec(db, input.compositionId, JSON.stringify(next));
+  await updateCompositionSpec(db, input.compositionId, JSON.stringify(next), {
+    expectedRevision: record.revision,
+    source: "narration",
+    summary: `Placed narration: ${seg.script.slice(0, 120)}`,
+  });
 }
 
 /**
