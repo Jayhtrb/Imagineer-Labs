@@ -9,6 +9,10 @@ import {
   normalizeRequest,
   proposeScenePrompt,
   toImageError,
+  IMAGE_LIMITS,
+  MetadataError,
+  sniffFormat,
+  stripImageMetadata,
   validateImageBytes,
   type AspectRatio,
   type ImageFormat,
@@ -21,6 +25,14 @@ import {
 import { recordUsage, unlockConnection, type Deps as ApiHubDeps } from "@/lib/api-hub/service";
 import { loadSession } from "@/lib/director/service";
 import type { Json } from "@/lib/supabase/database.types";
+import {
+  attest,
+  IntegrityConfigError,
+  md5Hex,
+  requireIntegrityKey,
+  sha256Hex,
+  type IntegrityKey,
+} from "./integrity";
 import type { DB } from "@/lib/video/service";
 
 /** Plain JSON copy for jsonb columns (drops undefined; no class instances). */
@@ -47,7 +59,8 @@ export type Deps = ApiHubDeps & {
 export class VisualAssetError extends Error {
   constructor(
     message: string,
-    readonly code: "forbidden" | "not_found" | "invalid" | "limit" | "provider" | "unknown",
+    readonly code:
+      "forbidden" | "not_found" | "invalid" | "limit" | "provider" | "integrity" | "unknown",
     readonly detail?: string,
   ) {
     super(message);
@@ -91,6 +104,56 @@ export function isMockImagesEnabled(env: NodeJS.ProcessEnv = process.env): boole
 
 function provider(id: ImageProviderId, deps: Deps): ImageProvider {
   return deps.providers?.[id] ?? getImageProvider(id);
+}
+
+function integrityKey(): IntegrityKey {
+  try {
+    return requireIntegrityKey();
+  } catch (e) {
+    if (e instanceof IntegrityConfigError)
+      throw new VisualAssetError(e.message, "integrity", "not_configured");
+    throw e;
+  }
+}
+
+/**
+ * Stores bytes at their expected path, then reads the stored object back and
+ * re-validates *that* (real format, dimensions, exact hash). Only bytes proven
+ * to be in Storage are ever attested — never what we merely meant to upload.
+ */
+async function storeAndVerify(
+  db: DB,
+  path: string,
+  bytes: Uint8Array,
+  expected: { mimeType: string; width: number; height: number; sha256: string },
+): Promise<{ md5: string; byteSize: number }> {
+  const { error: uploadError } = await db.storage
+    .from(ASSETS_BUCKET)
+    .upload(path, bytes, { contentType: expected.mimeType, upsert: false });
+  if (uploadError)
+    throw new VisualAssetError("The file could not be stored. Please try again.", "unknown");
+  const { data: blob, error: downloadError } = await db.storage.from(ASSETS_BUCKET).download(path);
+  if (downloadError || !blob)
+    throw new VisualAssetError(
+      "The stored file could not be read back for verification.",
+      "integrity",
+      "unreadable",
+    );
+  const stored = new Uint8Array(await blob.arrayBuffer());
+  if (sha256Hex(stored) !== expected.sha256)
+    throw new VisualAssetError(
+      "The stored file doesn't match what was uploaded.",
+      "integrity",
+      "content_mismatch",
+    );
+  const check = await validateImageBytes(stored, { declaredMimeType: expected.mimeType });
+  if (!check.ok || check.info.width !== expected.width || check.info.height !== expected.height)
+    throw new VisualAssetError(
+      "The stored file failed image validation.",
+      "integrity",
+      "invalid_stored_file",
+    );
+  return { md5: md5Hex(stored), byteSize: stored.length };
 }
 
 // ─── Models ────────────────────────────────────────────────────────────────
@@ -272,6 +335,8 @@ export async function generateCandidates(
     );
   if (adapter.apiProvider && !input.connectionId)
     throw new VisualAssetError(`Choose a ${adapter.label} connection from the API Hub.`, "invalid");
+  // Without an integrity key nothing could ever be completed: refuse up front.
+  const key = integrityKey();
 
   const { data: rows, error } = await db
     .from("visual_assets")
@@ -385,6 +450,7 @@ export async function generateCandidates(
 
   const generated: string[] = [];
   let invalid = 0;
+  let unverified = 0;
   for (const [i, candidate] of batch.entries()) {
     const image = result.images[i];
     if (!image) break;
@@ -398,18 +464,36 @@ export async function generateCandidates(
     }
     const { info } = check;
     const path = `${workspaceId}/generated/${candidate.id}.${EXTENSIONS[info.mimeType]}`;
-    const { error: uploadError } = await db.storage
-      .from(ASSETS_BUCKET)
-      .upload(path, image.data, { contentType: info.mimeType, upsert: false });
-    if (uploadError) continue;
+    let stored: { md5: string; byteSize: number };
+    try {
+      stored = await storeAndVerify(db, path, image.data, info);
+    } catch {
+      unverified++;
+      continue;
+    }
+    const attested = {
+      kind: "generated" as const,
+      subjectId: candidate.id,
+      attemptId: attempt,
+      workspaceId,
+      storagePath: path,
+      mimeType: info.mimeType,
+      byteSize: stored.byteSize,
+      width: info.width,
+      height: info.height,
+      sha256: info.sha256,
+      md5: stored.md5,
+    };
     const { error: completeError } = await db.rpc("complete_visual_candidate", {
       p_visual_asset_id: candidate.id,
       p_attempt_id: attempt,
       p_mime_type: info.mimeType,
-      p_byte_size: info.byteSize,
+      p_byte_size: stored.byteSize,
       p_width: info.width,
       p_height: info.height,
       p_sha256: info.sha256,
+      p_md5: stored.md5,
+      p_attestation: attest(attested, key),
       p_provenance: asJson({
         provider: result.provider,
         model: result.model,
@@ -435,7 +519,12 @@ export async function generateCandidates(
           code: "invalid_image",
           message: `${invalid} image(s) from the provider failed validation and were discarded.`,
         }
-      : undefined;
+      : unverified > 0
+        ? {
+            code: "integrity",
+            message: `${unverified} image(s) couldn't be verified in storage and were not registered.`,
+          }
+        : undefined;
   const status = await finish(result.usage.images, usageId, failure);
   return {
     attemptId: attempt,
@@ -479,9 +568,13 @@ export async function archiveCandidate(
 // ─── Library uploads & access ──────────────────────────────────────────────
 
 /**
- * Adds an uploaded image to the asset library. Bytes are validated (real
- * format, dimensions, size, MIME agreement) before anything is registered or
- * stored. We never fetch user-supplied URLs.
+ * Adds an uploaded image to the asset library:
+ * validate (real format, dimensions, size, MIME agreement) → strip private
+ * metadata (EXIF/GPS, XMP, IPTC, comments, C2PA, trailing data; orientation
+ * and colour profiles kept) → re-validate → register with SHA-256 + MD5 →
+ * store → read back and verify the stored bytes → attest → complete. The
+ * database marks it ready only if Storage's own size/MD5 agree and the
+ * attestation verifies. We never fetch user-supplied URLs.
  */
 export async function uploadImageAsset(
   db: DB,
@@ -492,10 +585,51 @@ export async function uploadImageAsset(
     bytes: Uint8Array;
     declaredMimeType?: string | null;
   },
-): Promise<{ id: string; width: number; height: number; mimeType: string }> {
-  const check = await validateImageBytes(input.bytes, { declaredMimeType: input.declaredMimeType });
+): Promise<{
+  id: string;
+  width: number;
+  height: number;
+  mimeType: string;
+  orientation: number | null;
+  removedMetadata: string[];
+}> {
+  const key = integrityKey();
+  if (input.bytes.length > IMAGE_LIMITS.maxBytes) {
+    const tooLarge = await validateImageBytes(input.bytes);
+    throw new VisualAssetError(
+      tooLarge.ok ? "The file is too large." : tooLarge.message,
+      "invalid",
+      "too_large",
+    );
+  }
+  // Identify the real format from magic bytes; anything that isn't PNG/JPEG/WebP
+  // gets the validator's precise rejection (SVG, GIF, HTML, …).
+  const format = sniffFormat(input.bytes);
+  if (format !== "png" && format !== "jpeg" && format !== "webp") {
+    const rejected = await validateImageBytes(input.bytes, {
+      declaredMimeType: input.declaredMimeType,
+    });
+    throw new VisualAssetError(
+      rejected.ok ? "Only PNG, JPEG and WebP images are accepted." : rejected.message,
+      "invalid",
+      rejected.ok ? "unsupported_format" : rejected.code,
+    );
+  }
+  // Strip first (removes private metadata and anything appended after the
+  // image), then validate the cleaned bytes strictly — those are what we store.
+  let stripped;
+  try {
+    stripped = stripImageMetadata(input.bytes, format);
+  } catch (e) {
+    if (e instanceof MetadataError) throw new VisualAssetError(e.message, "invalid", "corrupt");
+    throw e;
+  }
+  const check = await validateImageBytes(stripped.bytes, {
+    declaredMimeType: input.declaredMimeType,
+  });
   if (!check.ok) throw new VisualAssetError(check.message, "invalid", check.code);
   const { info } = check;
+  const md5 = md5Hex(stripped.bytes);
   const name =
     input.name
       .replace(/[\u0000-\u001f]/g, "")
@@ -512,19 +646,42 @@ export async function uploadImageAsset(
     p_width: info.width,
     p_height: info.height,
     p_sha256: info.sha256,
+    p_md5: md5,
   });
   if (error) throw fromDbError(error);
   const row = (data as { id: string; storage_path: string }[] | null)?.[0];
   if (!row) throw new VisualAssetError("The upload could not be registered.", "unknown");
 
-  const { error: uploadError } = await db.storage
-    .from(ASSETS_BUCKET)
-    .upload(row.storage_path, input.bytes, { contentType: info.mimeType, upsert: false });
-  if (uploadError)
-    throw new VisualAssetError("The file could not be stored. Please try again.", "unknown");
-  const { error: completeError } = await db.rpc("complete_asset_upload", { p_asset_id: row.id });
+  const stored = await storeAndVerify(db, row.storage_path, stripped.bytes, info);
+  const attestation = attest(
+    {
+      kind: "upload",
+      subjectId: row.id,
+      attemptId: null,
+      workspaceId: input.workspaceId,
+      storagePath: row.storage_path,
+      mimeType: info.mimeType,
+      byteSize: stored.byteSize,
+      width: info.width,
+      height: info.height,
+      sha256: info.sha256,
+      md5: stored.md5,
+    },
+    key,
+  );
+  const { error: completeError } = await db.rpc("complete_asset_upload", {
+    p_asset_id: row.id,
+    p_attestation: attestation,
+  });
   if (completeError) throw fromDbError(completeError);
-  return { id: row.id, width: info.width, height: info.height, mimeType: info.mimeType };
+  return {
+    id: row.id,
+    width: info.width,
+    height: info.height,
+    mimeType: info.mimeType,
+    orientation: stripped.orientation,
+    removedMetadata: stripped.removed,
+  };
 }
 
 /** Short-lived signed URL for a ready asset (RLS decides who can see it). */

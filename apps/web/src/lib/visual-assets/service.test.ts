@@ -7,7 +7,12 @@ import {
   type ImageProvider,
   type NormalizedImageRequest,
 } from "@imagineer/images";
+import { createHash, createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const FIXTURES = join(__dirname, "../../../../../packages/images/src/__tests__/fixtures");
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
@@ -39,7 +44,13 @@ import type { DB } from "@/lib/video/service";
 type Rpc = (name: string, args: Record<string, unknown>) => { data?: unknown; error?: unknown };
 
 function fakeDb(
-  options: { rpc?: Rpc; rows?: Record<string, unknown>; uploadError?: unknown } = {},
+  options: {
+    rpc?: Rpc;
+    rows?: Record<string, unknown>;
+    uploadError?: unknown;
+    /** Simulates what Storage returns on read-back (default: what was uploaded). */
+    stored?: (path: string, uploaded: Uint8Array) => Uint8Array | null;
+  } = {},
 ) {
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const uploads: { path: string; bytes: Uint8Array; options: unknown }[] = [];
@@ -67,6 +78,17 @@ function fakeDb(
         upload: async (path: string, bytes: Uint8Array, opts: unknown) => {
           uploads.push({ path, bytes, options: opts });
           return { data: { path }, error: options.uploadError ?? null };
+        },
+        download: async (path: string) => {
+          const uploaded = uploads.find((u) => u.path === path)?.bytes;
+          const bytes = uploaded
+            ? options.stored
+              ? options.stored(path, uploaded)
+              : uploaded
+            : null;
+          return bytes
+            ? { data: { arrayBuffer: async () => bytes.slice().buffer }, error: null }
+            : { data: null, error: { message: "not found" } };
         },
         createSignedUrl: async (path: string, ttl: number) => {
           signed.push({ path, ttl });
@@ -142,8 +164,12 @@ class FakeLiveOpenAI implements ImageProvider {
   }
 }
 
+const TEST_KEY = `test:${Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString("base64")}`;
+const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("ASSET_INTEGRITY_KEYS", TEST_KEY);
   apiHub.unlockConnection.mockResolvedValue({
     apiKey: SECRET,
     baseUrl: "https://api.openai.com/v1",
@@ -194,6 +220,11 @@ describe("generating candidates", () => {
       p_height: 288,
     });
     expect(complete[0]!.args.p_sha256).toMatch(/^[0-9a-f]{64}$/);
+    // Checksums come from the bytes read back from Storage, and are signed.
+    const stored = uploads[0]!.bytes;
+    expect(complete[0]!.args.p_md5).toBe(createHash("md5").update(stored).digest("hex"));
+    expect(complete[0]!.args.p_sha256).toBe(createHash("sha256").update(stored).digest("hex"));
+    expect(complete[0]!.args.p_attestation).toMatch(/^test\.[0-9a-f]{64}$/);
     expect(complete[0]!.args.p_licence).toBeUndefined();
     // The mock has no API Hub connection: no keys, no usage event.
     expect(apiHub.unlockConnection).not.toHaveBeenCalled();
@@ -234,6 +265,34 @@ describe("generating candidates", () => {
     expect(rpcCalls.find((c) => c.name === "finish_visual_attempt")!.args).toMatchObject({
       p_error_code: "invalid_image",
     });
+  });
+
+  it("doesn't register a candidate whose stored bytes differ from the validated image", async () => {
+    const { db, rpcCalls } = fakeDb({
+      rpc: generationRpc("partial"),
+      rows: { visual_assets: candidateRows() },
+      stored: (path, uploaded) =>
+        path.includes(C2) ? encodePng(512, 288, () => [0, 0, 0]) : uploaded,
+    });
+    const outcome = await generateCandidates(db, {
+      visualAssetIds: [C1, C2],
+      provider: "mock",
+      model: "mock-image-1",
+    });
+    expect(outcome).toMatchObject({ generated: [C1], failed: [C2], error: { code: "integrity" } });
+    expect(rpcCalls.filter((c) => c.name === "complete_visual_candidate")).toHaveLength(1);
+  });
+
+  it("refuses to generate without an integrity key (nothing could be completed)", async () => {
+    vi.stubEnv("ASSET_INTEGRITY_KEYS", "");
+    const { db, rpcCalls } = fakeDb({
+      rpc: generationRpc(),
+      rows: { visual_assets: candidateRows() },
+    });
+    await expect(
+      generateCandidates(db, { visualAssetIds: [C1, C2], provider: "mock", model: "mock-image-1" }),
+    ).rejects.toMatchObject({ code: "integrity", detail: "not_configured" });
+    expect(rpcCalls).toHaveLength(0);
   });
 
   it("records provider failures on the attempt without storing anything", async () => {
@@ -385,13 +444,35 @@ describe("generating candidates", () => {
 
 describe("uploads", () => {
   const png = encodePng(64, 48, () => [1, 2, 3]);
-  const uploadRpc: Rpc = (name) =>
-    name === "create_asset_upload"
-      ? { data: [{ id: "asset-1", storage_path: `${WS}/uploads/asset-1.png` }] }
-      : { data: true };
+  const uploadRpc =
+    (ext = "png"): Rpc =>
+    (name) =>
+      name === "create_asset_upload"
+        ? { data: [{ id: "asset-1", storage_path: `${WS}/uploads/asset-1.${ext}` }] }
+        : { data: true };
 
-  it("validates bytes, registers, stores at the assigned path and completes", async () => {
-    const { db, rpcCalls, uploads } = fakeDb({ rpc: uploadRpc });
+  /** The attestation the database will recompute (independent re-implementation). */
+  function expectedAttestation(args: Record<string, unknown>, path: string) {
+    const payload = [
+      "imagineer-asset-integrity-v1",
+      "upload",
+      "asset-1",
+      "-",
+      WS,
+      path,
+      args.p_mime_type,
+      args.p_byte_size,
+      args.p_width,
+      args.p_height,
+      args.p_sha256,
+      args.p_md5,
+    ].join("\n");
+    const secret = Buffer.from(TEST_KEY.split(":")[1]!, "base64");
+    return `test.${createHmac("sha256", secret).update(payload).digest("hex")}`;
+  }
+
+  it("registers, stores, reads back, verifies and attests the exact stored bytes", async () => {
+    const { db, rpcCalls, uploads } = fakeDb({ rpc: uploadRpc() });
     const result = await uploadImageAsset(db, {
       workspaceId: WS,
       projectId: PROJECT,
@@ -399,8 +480,9 @@ describe("uploads", () => {
       bytes: png,
       declaredMimeType: "image/png",
     });
-    expect(result).toEqual({ id: "asset-1", width: 64, height: 48, mimeType: "image/png" });
-    expect(rpcCalls[0]).toMatchObject({
+    expect(result).toMatchObject({ id: "asset-1", width: 64, height: 48, mimeType: "image/png" });
+    const create = rpcCalls[0]!;
+    expect(create).toMatchObject({
       name: "create_asset_upload",
       args: {
         p_workspace_id: WS,
@@ -408,21 +490,98 @@ describe("uploads", () => {
         p_mime_type: "image/png",
         p_width: 64,
         p_height: 48,
-        p_byte_size: png.length,
       },
     });
+    const stored = uploads[0]!.bytes;
+    expect(create.args.p_byte_size).toBe(stored.length);
+    expect(create.args.p_md5).toBe(createHash("md5").update(stored).digest("hex"));
     expect(uploads[0]).toMatchObject({
       path: `${WS}/uploads/asset-1.png`,
       options: { contentType: "image/png", upsert: false },
     });
-    expect(rpcCalls[1]).toMatchObject({
+    expect(rpcCalls[1]).toEqual({
       name: "complete_asset_upload",
-      args: { p_asset_id: "asset-1" },
+      args: {
+        p_asset_id: "asset-1",
+        p_attestation: expectedAttestation(create.args, `${WS}/uploads/asset-1.png`),
+      },
     });
   });
 
+  it("accepts real PNG, JPEG and WebP files", async () => {
+    for (const [file, ext, mime] of [
+      ["photo-gps.png", "png", "image/png"],
+      ["plain.jpg", "jpg", "image/jpeg"],
+      ["plain.webp", "webp", "image/webp"],
+    ] as const) {
+      const { db, rpcCalls } = fakeDb({ rpc: uploadRpc(ext) });
+      const result = await uploadImageAsset(db, {
+        workspaceId: WS,
+        name: file,
+        bytes: fixture(file),
+        declaredMimeType: mime,
+      });
+      expect(result).toMatchObject({ width: 32, height: 24, mimeType: mime });
+      expect(rpcCalls.map((c) => c.name)).toEqual(["create_asset_upload", "complete_asset_upload"]);
+    }
+  });
+
+  it("strips GPS and camera metadata, keeps orientation, and stores only the cleaned file", async () => {
+    const { db, uploads } = fakeDb({ rpc: uploadRpc("jpg") });
+    const original = fixture("photo-gps.jpg");
+    const result = await uploadImageAsset(db, {
+      workspaceId: WS,
+      name: "photo.jpg",
+      bytes: original,
+    });
+    const stored = Buffer.from(uploads[0]!.bytes).toString("latin1");
+    expect(Buffer.from(original).toString("latin1")).toContain("SecretCam");
+    for (const secret of ["SecretCam", "SN123456", "SECRET", "xmpmeta", "<script>"])
+      expect(stored).not.toContain(secret);
+    expect(result.orientation).toBe(6);
+    expect(result.removedMetadata).toEqual(expect.arrayContaining(["jpeg:APP1/Exif", "jpeg:COM"]));
+  });
+
+  it("refuses to attest when the stored bytes differ from what was uploaded", async () => {
+    const { db, rpcCalls } = fakeDb({
+      rpc: uploadRpc(),
+      stored: () => encodePng(64, 48, () => [9, 9, 9]), // someone else's bytes at our path
+    });
+    await expect(
+      uploadImageAsset(db, { workspaceId: WS, name: "x.png", bytes: png }),
+    ).rejects.toMatchObject({
+      code: "integrity",
+      detail: "content_mismatch",
+    });
+    expect(rpcCalls.map((c) => c.name)).toEqual(["create_asset_upload"]);
+  });
+
+  it("refuses when the stored file can't be read back", async () => {
+    const { db, rpcCalls } = fakeDb({ rpc: uploadRpc(), stored: () => null });
+    await expect(
+      uploadImageAsset(db, { workspaceId: WS, name: "x.png", bytes: png }),
+    ).rejects.toMatchObject({
+      code: "integrity",
+      detail: "unreadable",
+    });
+    expect(rpcCalls.some((c) => c.name === "complete_asset_upload")).toBe(false);
+  });
+
+  it("fails closed without an integrity key, before touching the database", async () => {
+    vi.stubEnv("ASSET_INTEGRITY_KEYS", "");
+    const { db, rpcCalls, uploads } = fakeDb({ rpc: uploadRpc() });
+    await expect(
+      uploadImageAsset(db, { workspaceId: WS, name: "x.png", bytes: png }),
+    ).rejects.toMatchObject({
+      code: "integrity",
+      detail: "not_configured",
+    });
+    expect(rpcCalls).toHaveLength(0);
+    expect(uploads).toHaveLength(0);
+  });
+
   it("rejects invalid files before touching the database or storage", async () => {
-    const { db, rpcCalls, uploads } = fakeDb({ rpc: uploadRpc });
+    const { db, rpcCalls, uploads } = fakeDb({ rpc: uploadRpc() });
     const svg = new TextEncoder().encode("<svg onload=alert(1)></svg>");
     await expect(
       uploadImageAsset(db, {
@@ -431,10 +590,8 @@ describe("uploads", () => {
         bytes: svg,
         declaredMimeType: "image/svg+xml",
       }),
-    ).rejects.toMatchObject({
-      code: "invalid",
-      detail: "unsupported_format",
-    });
+    ).rejects.toMatchObject({ code: "invalid", detail: "unsupported_format" });
+    // Spoofed MIME type: PNG bytes declared as JPEG.
     await expect(
       uploadImageAsset(db, {
         workspaceId: WS,
@@ -442,9 +599,16 @@ describe("uploads", () => {
         bytes: png,
         declaredMimeType: "image/jpeg",
       }),
-    ).rejects.toMatchObject({
-      detail: "mime_mismatch",
-    });
+    ).rejects.toMatchObject({ detail: "mime_mismatch" });
+    // HTML pretending to be a PNG.
+    await expect(
+      uploadImageAsset(db, {
+        workspaceId: WS,
+        name: "x.png",
+        bytes: new TextEncoder().encode("<html><script>steal()</script>"),
+        declaredMimeType: "image/png",
+      }),
+    ).rejects.toMatchObject({ detail: "unsupported_format" });
     await expect(
       uploadImageAsset(db, { workspaceId: WS, name: "x.png", bytes: png.subarray(0, 40) }),
     ).rejects.toMatchObject({
@@ -456,18 +620,18 @@ describe("uploads", () => {
         name: "x.png",
         bytes: encodePng(8, 8, () => [0, 0, 0]),
       }),
-    ).rejects.toMatchObject({
-      detail: "dimensions",
-    });
+    ).rejects.toMatchObject({ detail: "dimensions" });
     expect(rpcCalls).toHaveLength(0);
     expect(uploads).toHaveLength(0);
   });
 
   it("surfaces storage failures", async () => {
-    const { db } = fakeDb({ rpc: uploadRpc, uploadError: { message: "denied" } });
+    const { db } = fakeDb({ rpc: uploadRpc(), uploadError: { message: "denied" } });
     await expect(
       uploadImageAsset(db, { workspaceId: WS, name: "x.png", bytes: png }),
-    ).rejects.toMatchObject({ code: "unknown" });
+    ).rejects.toMatchObject({
+      code: "unknown",
+    });
   });
 });
 

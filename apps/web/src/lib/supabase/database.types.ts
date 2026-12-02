@@ -327,7 +327,9 @@ export type Database = {
           created_by: string | null;
           height: number;
           id: string;
+          integrity_key_id: string | null;
           kind: string;
+          md5: string | null;
           mime_type: string;
           name: string;
           origin: Database["public"]["Enums"]["asset_origin"];
@@ -336,6 +338,7 @@ export type Database = {
           status: Database["public"]["Enums"]["asset_status"];
           storage_path: string;
           updated_at: string;
+          verified_at: string | null;
           width: number;
           workspace_id: string;
         };
@@ -347,7 +350,9 @@ export type Database = {
           created_by?: string | null;
           height: number;
           id?: string;
+          integrity_key_id?: string | null;
           kind?: string;
+          md5?: string | null;
           mime_type: string;
           name: string;
           origin: Database["public"]["Enums"]["asset_origin"];
@@ -356,6 +361,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["asset_status"];
           storage_path: string;
           updated_at?: string;
+          verified_at?: string | null;
           width: number;
           workspace_id: string;
         };
@@ -366,7 +372,9 @@ export type Database = {
           created_by?: string | null;
           height?: number;
           id?: string;
+          integrity_key_id?: string | null;
           kind?: string;
+          md5?: string | null;
           mime_type?: string;
           name?: string;
           origin?: Database["public"]["Enums"]["asset_origin"];
@@ -375,6 +383,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["asset_status"];
           storage_path?: string;
           updated_at?: string;
+          verified_at?: string | null;
           width?: number;
           workspace_id?: string;
         };
@@ -1636,7 +1645,10 @@ export type Database = {
           isSetofReturn: true;
         };
       };
-      complete_asset_upload: { Args: { p_asset_id: string }; Returns: boolean };
+      complete_asset_upload: {
+        Args: { p_asset_id: string; p_attestation: string };
+        Returns: boolean;
+      };
       complete_render_job: {
         Args: {
           p_job_id: string;
@@ -1650,9 +1662,11 @@ export type Database = {
       complete_visual_candidate: {
         Args: {
           p_attempt_id: string;
+          p_attestation: string;
           p_byte_size: number;
           p_height: number;
           p_licence?: Json;
+          p_md5: string;
           p_mime_type: string;
           p_provenance?: Json;
           p_sha256: string;
@@ -1695,6 +1709,7 @@ export type Database = {
         Args: {
           p_byte_size: number;
           p_height: number;
+          p_md5: string;
           p_mime_type: string;
           p_name: string;
           p_project_id: string;

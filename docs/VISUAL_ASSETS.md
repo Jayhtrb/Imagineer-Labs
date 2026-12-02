@@ -162,10 +162,11 @@ profile can't be used.
   - The declared MIME type must match the real one.
   - Dimensions come from the file's own header: 16–8192 px per side and at most 40 MP, which
     guards against decompression bombs.
-  - Truncated files are rejected: PNG without IEND, JPEG without EOI, WebP with a bad RIFF size.
-  - Files are capped at 20 MB, and a SHA-256 is recorded.
-- **Database cross-check on uploads:** `complete_asset_upload` compares the Storage object's
-  recorded size and content type with what was registered.
+  - Truncated files, and files with anything appended after the image, are rejected: PNG must end
+    with IEND, JPEG with EOI (only zero padding may follow), and the WebP RIFF size must cover the
+    file exactly. This defeats appended polyglot payloads.
+  - Files are capped at 20 MB; SHA-256 and MD5 are recorded.
+- **Integrity before "ready":** see [Asset integrity](#asset-integrity) below.
 - **No server-side URL fetching:** the server never fetches user-supplied URLs. Image bytes arrive
   only from the provider's API response or from an upload body. If a provider can return image
   URLs, Increment 2 must request inline data, or fetch only from that provider's own fixed hosts.
@@ -173,21 +174,129 @@ profile can't be used.
   characters and `<>{}` removed). Prompts are data sent to a provider. They are never executed,
   and never mixed with credentials.
 
-### Known limitations
+## Asset integrity
 
-- A member who bypasses the app can call `create_asset_upload` with honest metadata and then store
-  arbitrary bytes at that path in **their own** workspace. Storage RLS can't inspect file
-  contents. The impact is contained to that workspace. The size and content-type cross-check
-  catches mismatched metadata, and anything that consumes an asset must re-validate its bytes on
-  read before use. Increment 2 will do this when inserting into compositions and rendering.
-  Server-side re-encoding is a possible hardening step.
-- Image metadata isn't stripped yet. EXIF in JPEG uploads, which can include GPS location, is
-  stored as uploaded. Re-encoding or stripping is planned before uploads are exposed in the UI.
-- Abandoned uploads (registered but never stored) stay `pending`. A cleanup job is future work.
+An asset (upload or generated candidate) becomes `ready` only if **both** checks pass in the
+database, inside `complete_asset_upload` / `complete_visual_candidate`. Anything else fails
+closed and the asset stays `pending` (or the candidate stays `generating` and then fails).
+
+### 1. Storage proves which bytes are stored (`private.verify_stored_object`)
+
+Behaviour of Supabase Storage (`storage-api` v1.103.0), confirmed by uploading real files:
+
+| `storage.objects.metadata` field | Who sets it                                                                                                       | Used as                                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `size`, `contentLength`          | Storage server, measured from the received bytes                                                                  | **Proof**: must equal the registered byte size (both must be numbers)                                                                |
+| `eTag`                           | Storage server: quoted hex MD5 of the content for single-part uploads                                             | **Proof**: must equal the registered MD5. Multipart eTags (`"…-N"`), which don't identify the content, are rejected as unverifiable. |
+| `mimetype`                       | Copied from the uploader's `Content-Type` header. A text file uploaded as `image/png` is recorded as `image/png`. | **Consistency only**: must equal the registered type; never treated as proof of format                                               |
+
+The object must exist, and `metadata` must be a JSON object containing `size`, `mimetype` and
+`eTag`. Missing, mistyped or malformed metadata is rejected.
+
+### 2. The trusted server vouches for the content (`private.verify_asset_attestation`)
+
+The database can't parse images, so the format and dimension checks are done by the web server:
+
+1. Uploads only:
+   - Sniff the real format from magic bytes, then strip metadata (see below).
+   - Validate the cleaned bytes strictly: format, MIME agreement, header dimensions, size, and
+     nothing truncated or appended.
+2. Register the file's type, size, dimensions, SHA-256 and MD5, and get the one path it may be
+   stored at.
+3. Upload. `upsert` is off and clients have no update or delete policy, so an object can't be
+   replaced once stored.
+4. **Read the stored object back from Storage**, re-hash it and re-validate it. The attestation
+   covers what is really stored, never what the server meant to upload. If someone else's bytes
+   are at the path, the hash differs and nothing is attested.
+5. Sign an attestation: `HMAC-SHA256(key, payload)`, sent as `<keyId>.<hex>`. The payload signs:
+   - the kind (`upload` or `generated`), asset or candidate id, attempt id and workspace;
+   - the storage path, MIME type, byte size, width and height;
+   - the SHA-256 and MD5.
+6. The RPC recomputes the HMAC with the same key from `private.asset_integrity_keys`, which no
+   client can read. The payload format is shared byte for byte by
+   `apps/web/src/lib/visual-assets/integrity.ts` and `private.asset_attestation_payload`. Fixed
+   test vectors in both test suites keep them identical.
+
+A direct RPC call can't forge this, because the caller has no key. So these all stay pending:
+
+- fabricated metadata;
+- a spoofed MIME type, wrong dimensions or a wrong hash;
+- an attestation replayed from another asset, kind or attempt;
+- an arbitrary file at an expected path.
+
+`assets_ready_requires_verification` makes `ready` impossible without `md5`, `verified_at` and
+`integrity_key_id`, even for privileged writers. Assets marked ready before this migration were
+put back to `pending`.
+
+**Keys.**
+
+- `ASSET_INTEGRITY_KEYS="id:base64(32 bytes)[,older…]"` (server-only). The first entry signs.
+- Register the same id and secret in the database:
+  `insert into private.asset_integrity_keys (key_id, secret) values ('<id>', decode('<base64>', 'base64'))`,
+  run as the postgres or service role.
+- `pnpm asset-integrity-key` prints both. `--apply-local` wires up local development.
+- **Rotate** by adding a new key to the database, putting it first in the env, and keeping old
+  rows for as long as old attestations matter. Attestations are only checked at completion, so
+  old keys can be removed afterwards.
+- With no key configured, uploads and generation fail before anything is registered.
+
+### Metadata stripping (uploads)
+
+Uploads are stripped losslessly **before** they are validated, hashed or stored
+(`stripImageMetadata` in `packages/images/src/metadata.ts`), so the library never holds the
+private data.
+
+- **Removed:**
+  - EXIF: GPS position, camera make, model and serial numbers, timestamps, thumbnails;
+  - XMP, IPTC and Photoshop blocks, JPEG comments, PNG text chunks (`tEXt`, `zTXt`, `iTXt`) and
+    `tIME`;
+  - C2PA/JUMBF, JPEG multi-picture (MPF) data with its embedded secondary images, and unknown
+    WebP chunks;
+  - everything after the end of the image.
+- **Kept, for visual correctness:**
+  - **Orientation**, rewritten as a minimal EXIF block containing only the Orientation tag;
+  - ICC colour profiles (JPEG `ICC_PROFILE`, PNG `iCCP`, WebP `ICCP`), and PNG `sRGB`, `gAMA`,
+    `cHRM` and `pHYs`;
+  - JFIF and Adobe APP14 (colour transform).
+- Pixel data is never decoded or re-encoded. JPEG scan data is copied byte for byte.
+- Malformed EXIF, or an orientation outside 1–8, is **rejected** rather than guessed at, so an
+  unreadable orientation is never silently lost.
+- Checked with an independent decoder (Pillow) on real JPEG, PNG and WebP fixtures carrying GPS,
+  camera details, XMP, comments and appended payloads. Pixels were identical, orientation was
+  unchanged (6, 3 and 8), the EXIF reduced to Orientation alone, ICC profiles were identical, and
+  no GPS, XMP or comments remained.
+- **Generated images are not stripped.** They hold no user location data, and providers may embed
+  provenance such as C2PA that is worth keeping. They are still strictly validated, so nothing
+  can be appended after the image.
+
+### What the database cannot enforce
+
+- **Image validity.** Postgres can't parse images. Format, dimensions and structure are proven
+  only by the trusted server's attestation. This is only as strong as the secrecy of
+  `ASSET_INTEGRITY_KEYS` and of the database's key table. Anyone holding the key, which means
+  the server itself, could attest anything.
+- **MIME type.** Storage records the uploader's `Content-Type`, so the database can only check it
+  matches the registration. The real format is established by the attested validation.
+- **MD5.** It is used as Storage's content identifier, and collisions can be crafted. But the
+  object can't be replaced after upload, and the attestation also covers SHA-256 of the bytes
+  the server read back, so a collision can't swap content behind an attestation.
+- **Multipart uploads** produce eTags that don't identify the content. They are rejected, so files
+  must be uploaded in a single part. The server's standard upload does this; the bucket's 20 MB
+  limit keeps it practical.
+- **Abandoned objects.** Bytes uploaded to a registered path but never completed, or a garbage
+  object a member stored deliberately, stay in that workspace's folder as unregistered junk.
+  They are never `ready`, never signed and never listed as assets. Cleanup needs a service-role
+  job (future work).
+- **Re-validation on use.** Any consumer of an asset, such as composition insertion and rendering
+  in Increment 2, should check that `status = 'ready'` and verify the bytes' SHA-256 against the
+  row before use.
+
+### Other limitations
+
 - The renderer can't yet read library assets: composition image assets are `data:` URIs or
   allow-listed `https://` URLs. Increment 2 must choose how an approved library asset is
-  referenced at render time, e.g. a workspace-checked reference resolved like voice takes, without
-  changing the rendering architecture.
+  referenced at render time, e.g. a workspace-checked reference resolved like voice takes. That
+  is where the SHA-256 re-check belongs.
 
 ## Provenance and licensing
 
@@ -213,7 +322,9 @@ profile can't be used.
 
 ## Data model
 
-Migration `supabase/migrations/20261207000000_visual_assets.sql`:
+Migrations `supabase/migrations/20261207000000_visual_assets.sql` and
+`20261208000000_asset_integrity.sql` (integrity keys, verification columns, fail-closed
+completion):
 
 - **Types:** `visual_asset_status`, `asset_origin` (upload/generated), `asset_status`
   (pending/ready/archived).
@@ -224,9 +335,10 @@ Migration `supabase/migrations/20261207000000_visual_assets.sql`:
   - `visual_asset_events` (audit);
   - `private.visual_asset_transitions`.
 - **RPCs:**
-  - uploads: `create_asset_upload`, `complete_asset_upload`;
+  - uploads: `create_asset_upload` (records SHA-256 and MD5), `complete_asset_upload(id, attestation)`;
   - proposals: `propose_visual_assets`, `update_visual_prompt`;
-  - generation: `start_visual_generation`, `complete_visual_candidate`, `finish_visual_attempt`;
+  - generation: `start_visual_generation`, `complete_visual_candidate` (with MD5 and attestation),
+    `finish_visual_attempt`;
   - review: `review_visual_asset`, `archive_visual_asset`, `record_visual_asset_attachment`.
 - **Storage:** the `assets` bucket and its policies. The usage `unit` checks gain `images`.
 - **Limits:** 8 candidates per proposal and attempt; 4 running attempts per workspace.
@@ -236,14 +348,14 @@ Server layer: `apps/web/src/lib/visual-assets/service.ts`. It covers model listi
 
 ## Testing
 
-- `packages/images` (20 tests):
+- `packages/images` (34 tests, incl. metadata stripping):
   - request normalization and capability fitting, and discovery;
   - file validation: real PNG, JPEG and WebP; MIME mismatch; SVG, GIF and HTML rejection;
     truncated files; size, dimension and bomb limits;
   - lifecycle rules, plus a parity check against the SQL table;
   - adapters (`not_enabled`) and the mock (real, deterministic PNGs);
   - error normalization and redaction; prompt proposals; usage.
-- `apps/web/src/lib/visual-assets/service.test.ts` (15 tests):
+- `apps/web/src/lib/visual-assets/service.test.ts` (22 tests; plus 6 in `integrity.test.ts`):
   - the full offline lifecycle;
   - invalid provider files discarded; provider failures recorded;
   - API Hub key use and unpriced usage, with the key never leaked;
@@ -263,6 +375,25 @@ Server layer: `apps/web/src/lib/visual-assets/service.ts`. It covers model listi
   - uploads with metadata cross-checks; concurrency limits;
   - viewer read-only access; complete cross-tenant isolation; project deletion keeping the
     library.
-- A live check against local Supabase verified the Storage policies and metadata cross-check with
-  real Storage, including signed URLs returning the exact bytes and other tenants being refused.
-  That check isn't in the repo.
+- `supabase/rls-tests/asset_integrity_rls.sql` (Increment 1.1):
+  - valid PNG, JPEG and WebP; spoofed MIME; consistent metadata without, or with a forged,
+    attestation;
+  - unknown key; a key that isn't registered;
+  - incorrect size and content length; missing, mistyped or partial metadata; multipart eTags;
+    missing objects;
+  - incorrect dimensions and hash; an arbitrary file at the expected path; replayed
+    attestations;
+  - the same checks for generated candidates (fabricated metadata, wrong kind, spoofed type,
+    size, dimensions, checksum, unverifiable eTag);
+  - cross-workspace completion; privileged writers blocked by the constraint; legacy rows; keys
+    and verifiers private;
+  - cross-implementation test vectors.
+- `packages/images/src/__tests__/metadata.test.ts`: stripping on real fixtures, orientation
+  round-trips, malformed-EXIF rejection.
+- `apps/web/src/lib/visual-assets/integrity.test.ts`: test vectors, key parsing, MD5.
+- **Live checks against local Supabase Storage** (not in the repo):
+  - 18 scenarios: valid PNG, JPEG and WebP; spoofed MIME; missing or forged attestation;
+    arbitrary bytes at the expected path; wrong size, dimensions and hash; missing object;
+    candidate fabrication and tampering; cross-workspace completion.
+  - The real TypeScript service run against real Storage: stripped, verified uploads (secrets
+    absent from the bytes served by signed URL) and verified mock generation.

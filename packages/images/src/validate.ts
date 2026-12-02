@@ -60,19 +60,17 @@ export function sniffFormat(bytes: Uint8Array): ImageFormat | "svg" | "gif" | nu
 type Dims = { width: number; height: number } | null;
 
 function pngDimensions(b: Uint8Array): Dims {
-  // IHDR must be the first chunk; the file must end with an IEND chunk.
+  // IHDR must be the first chunk; the file must end with IEND (nothing appended).
   if (b.length < 8 + 25 + 12 || ascii(b, 12, 4) !== "IHDR" || u32be(b, 8) !== 13) return null;
   if (ascii(b, b.length - 8, 4) !== "IEND") return null;
   return { width: u32be(b, 16), height: u32be(b, 20) };
 }
 
 function jpegDimensions(b: Uint8Array): Dims {
-  // Must end with EOI (allowing a little trailing padding).
-  const tail = b.subarray(Math.max(0, b.length - 64));
-  let hasEoi = false;
-  for (let i = 0; i < tail.length - 1; i++)
-    if (tail[i] === 0xff && tail[i + 1] === 0xd9) hasEoi = true;
-  if (!hasEoi) return null;
+  // Must end with EOI; only zero padding may follow it (no appended payloads).
+  let end = b.length;
+  while (end > 2 && b[end - 1] === 0x00) end--;
+  if (b[end - 2] !== 0xff || b[end - 1] !== 0xd9) return null;
   let o = 2;
   while (o + 9 < b.length) {
     if (b[o] !== 0xff) return null;
@@ -99,7 +97,8 @@ function jpegDimensions(b: Uint8Array): Dims {
 
 function webpDimensions(b: Uint8Array): Dims {
   const riffSize = b[4]! | (b[5]! << 8) | (b[6]! << 16) | (b[7]! << 24);
-  if (riffSize + 8 > b.length || b.length < 30) return null;
+  // The RIFF size must cover the file exactly (nothing appended, nothing missing).
+  if (riffSize + 8 !== b.length || b.length < 30) return null;
   const chunk = ascii(b, 12, 4);
   if (chunk === "VP8 ") {
     if (b[23] !== 0x9d || b[24] !== 0x01 || b[25] !== 0x2a) return null;

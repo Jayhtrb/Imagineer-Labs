@@ -11,3 +11,10 @@ export { MockImageProvider } from "./mock";
 export { OpenAIImageAdapter } from "./adapters/openai";
 export { GeminiImageAdapter } from "./adapters/gemini";
 export { getImageProvider, imageProviderForConnection, isImageProviderId } from "./registry";
+export {
+  stripImageMetadata,
+  readExifOrientation,
+  orientationOnlyTiff,
+  MetadataError,
+  type StripResult,
+} from "./metadata";

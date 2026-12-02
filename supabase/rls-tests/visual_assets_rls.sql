@@ -44,6 +44,21 @@ create temporary table foreign_usage as
   ) select e.id as usage_id from e;
 grant select on foreign_usage to authenticated;
 
+-- Integrity: a test key, and a helper that plays the trusted server (it
+-- re-implements the attestation payload independently of the migration).
+insert into private.asset_integrity_keys (key_id, secret)
+values ('test', decode('AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=', 'base64'));
+grant usage on schema extensions to authenticated;
+create function pg_temp.attest(kind text, subject uuid, attempt uuid, ws uuid, path text, mime text,
+  size bigint, w integer, h integer, sha text, md5 text) returns text language sql as $$
+  select 'test.' || encode(extensions.hmac(convert_to(concat_ws(E'\n', 'imagineer-asset-integrity-v1', kind,
+    subject::text, coalesce(attempt::text, '-'), ws::text, path, mime, size::text, w::text, h::text, sha, md5), 'UTF8'),
+    decode('AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=', 'base64'), 'sha256'), 'hex');
+$$;
+create function pg_temp.meta(size bigint, mime text, md5 text) returns jsonb language sql as $$
+  select jsonb_build_object('size', size, 'contentLength', size, 'mimetype', mime, 'eTag', '"' || md5 || '"');
+$$;
+
 create function pg_temp.act_as(uid text) returns void language sql as $$
   select set_config('request.jwt.claim.sub', uid, false);
 $$;
@@ -161,7 +176,7 @@ begin
 
   -- Storage: only the candidate's own path, only while generating.
   insert into storage.objects (bucket_id, name, metadata)
-  values ('assets', ws || '/generated/' || c[1] || '.png', '{"size": 2048, "mimetype": "image/png"}');
+  values ('assets', ws || '/generated/' || c[1] || '.png', pg_temp.meta(2048, 'image/png', repeat('e', 32)));
   begin
     insert into storage.objects (bucket_id, name) values ('assets', ws || '/generated/anything.png');
     raise exception 'expected arbitrary path to be denied';
@@ -179,22 +194,25 @@ begin
   end;
 
   begin
-    perform public.complete_visual_candidate(c[1], gen_random_uuid(), 'image/png', 2048, 512, 288, repeat('a', 64));
+    perform public.complete_visual_candidate(c[1], gen_random_uuid(), 'image/png', 2048, 512, 288, repeat('a', 64), repeat('e', 32), 'test.' || repeat('0', 64));
     raise exception 'expected wrong attempt to be rejected';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.complete_visual_candidate(c[2], attempt, 'image/png', 2048, 512, 288, repeat('b', 64));
+    perform public.complete_visual_candidate(c[2], attempt, 'image/png', 2048, 512, 288, repeat('b', 64), repeat('e', 32),
+      pg_temp.attest('generated', c[2], attempt, ws, ws || '/generated/' || c[2] || '.png', 'image/png', 2048, 512, 288, repeat('b', 64), repeat('e', 32)));
     raise exception 'expected missing file to be rejected';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.complete_visual_candidate(c[1], attempt, 'image/svg+xml', 2048, 512, 288, repeat('a', 64));
+    perform public.complete_visual_candidate(c[1], attempt, 'image/svg+xml', 2048, 512, 288, repeat('a', 64), repeat('e', 32), 'test.' || repeat('0', 64));
     raise exception 'expected SVG to be rejected';
   exception when invalid_parameter_value then null;
   end;
-  asset := public.complete_visual_candidate(c[1], attempt, 'image/png', 2048, 512, 288, repeat('a', 64),
+  asset := public.complete_visual_candidate(c[1], attempt, 'image/png', 2048, 512, 288, repeat('a', 64), repeat('e', 32),
+    pg_temp.attest('generated', c[1], attempt, ws, ws || '/generated/' || c[1] || '.png', 'image/png', 2048, 512, 288, repeat('a', 64), repeat('e', 32)),
     '{"requestId":"mock-1","revisedPrompt":null}');
+  assert (select verified_at is not null and integrity_key_id = 'test' and md5 = repeat('e', 32) from public.assets where id = asset), 'verified asset';
   assert (select status from public.visual_assets where id = c[1]) = 'generated', 'candidate generated';
   assert (select origin::text || '/' || status::text from public.assets where id = asset) = 'generated/ready', 'library asset created';
   assert (select storage_path from public.assets where id = asset) = ws || '/generated/' || c[1] || '.png', 'stored at its own path';
@@ -299,15 +317,15 @@ declare
   up record;
   bad record;
 begin
-  select * into up from public.create_asset_upload(ws, 'a1000000-0000-0000-0000-000000000001', 'hero.png', 'image/png', 1000, 640, 360, repeat('c', 64));
+  select * into up from public.create_asset_upload(ws, 'a1000000-0000-0000-0000-000000000001', 'hero.png', 'image/png', 1000, 640, 360, repeat('c', 64), repeat('1', 32));
   assert up.storage_path = ws || '/uploads/' || up.id || '.png', 'upload path assigned';
   begin
-    perform public.complete_asset_upload(up.id);
+    perform public.complete_asset_upload(up.id, pg_temp.attest('upload', up.id, null, ws, up.storage_path, 'image/png', 1000, 640, 360, repeat('c', 64), repeat('1', 32)));
     raise exception 'expected completion before upload to fail';
   exception when invalid_parameter_value then null;
   end;
-  insert into storage.objects (bucket_id, name, metadata) values ('assets', up.storage_path, '{"size": 1000, "mimetype": "image/png"}');
-  assert public.complete_asset_upload(up.id), 'upload completed';
+  insert into storage.objects (bucket_id, name, metadata) values ('assets', up.storage_path, pg_temp.meta(1000, 'image/png', repeat('1', 32)));
+  assert public.complete_asset_upload(up.id, pg_temp.attest('upload', up.id, null, ws, up.storage_path, 'image/png', 1000, 640, 360, repeat('c', 64), repeat('1', 32))), 'upload completed';
   assert (select status from public.assets where id = up.id) = 'ready', 'asset ready';
   begin
     insert into storage.objects (bucket_id, name) values ('assets', up.storage_path);
@@ -315,35 +333,35 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  select * into bad from public.create_asset_upload(ws, null, 'lie.png', 'image/png', 5000, 640, 360, repeat('d', 64));
-  insert into storage.objects (bucket_id, name, metadata) values ('assets', bad.storage_path, '{"size": 99, "mimetype": "image/png"}');
+  select * into bad from public.create_asset_upload(ws, null, 'lie.png', 'image/png', 5000, 640, 360, repeat('d', 64), repeat('2', 32));
+  insert into storage.objects (bucket_id, name, metadata) values ('assets', bad.storage_path, pg_temp.meta(99, 'image/png', repeat('2', 32)));
   begin
-    perform public.complete_asset_upload(bad.id);
+    perform public.complete_asset_upload(bad.id, pg_temp.attest('upload', bad.id, null, ws, bad.storage_path, 'image/png', 5000, 640, 360, repeat('d', 64), repeat('2', 32)));
     raise exception 'expected size mismatch to be rejected';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.create_asset_upload(ws, null, 'x.svg', 'image/svg+xml', 10, 64, 64, repeat('e', 64));
+    perform public.create_asset_upload(ws, null, 'x.svg', 'image/svg+xml', 10, 64, 64, repeat('e', 64), repeat('3', 32));
     raise exception 'expected SVG upload to be rejected';
   exception when invalid_parameter_value then null;
   end;
   begin
-    perform public.create_asset_upload(ws, null, 'huge.png', 'image/png', 30000000, 640, 360, repeat('f', 64));
+    perform public.create_asset_upload(ws, null, 'huge.png', 'image/png', 30000000, 640, 360, repeat('f', 64), repeat('3', 32));
     raise exception 'expected oversize upload to be rejected';
   exception when check_violation then null;
   end;
   begin
-    perform public.create_asset_upload(ws, null, 'tiny.png', 'image/png', 100, 8, 8, repeat('f', 64));
+    perform public.create_asset_upload(ws, null, 'tiny.png', 'image/png', 100, 8, 8, repeat('f', 64), repeat('3', 32));
     raise exception 'expected tiny image to be rejected';
   exception when check_violation then null;
   end;
   begin
-    perform public.create_asset_upload(ws, 'a1000000-0000-0000-0000-000000000002', 'x.png', 'image/png', 100, 64, 64, repeat('f', 64));
+    perform public.create_asset_upload(ws, 'a1000000-0000-0000-0000-000000000002', 'x.png', 'image/png', 100, 64, 64, repeat('f', 64), repeat('3', 32));
     raise exception 'expected cross-tenant project to be rejected';
   exception when foreign_key_violation then null;
   end;
   begin
-    perform public.create_asset_upload((select other_ws from ctx), null, 'x.png', 'image/png', 100, 64, 64, repeat('f', 64));
+    perform public.create_asset_upload((select other_ws from ctx), null, 'x.png', 'image/png', 100, 64, 64, repeat('f', 64), repeat('3', 32));
     raise exception 'expected cross-tenant upload to be denied';
   exception when insufficient_privilege then null;
   end;
@@ -397,7 +415,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    perform public.create_asset_upload(ws, null, 'x.png', 'image/png', 100, 64, 64, repeat('f', 64));
+    perform public.create_asset_upload(ws, null, 'x.png', 'image/png', 100, 64, 64, repeat('f', 64), repeat('3', 32));
     raise exception 'expected viewer upload to be denied';
   exception when insufficient_privilege then null;
   end;

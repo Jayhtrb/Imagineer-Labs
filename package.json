@@ -24,7 +24,8 @@
     "generate:encryption-key": "node scripts/generate-encryption-key.mjs",
     "render:demo": "pnpm --filter @imagineer/video-renderer render:demo",
     "director:demo": "pnpm --filter @imagineer/video-renderer director:demo",
-    "e2e:code-mode": "node e2e/code-mode.e2e.cjs"
+    "e2e:code-mode": "node e2e/code-mode.e2e.cjs",
+    "asset-integrity-key": "node scripts/asset-integrity-key.mjs"
   },
   "devDependencies": {
     "prettier": "3.10.1",
