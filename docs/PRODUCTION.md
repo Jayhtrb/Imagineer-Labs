@@ -144,12 +144,12 @@ deployment. Nothing here is automated in the repository.
 
 ### Credentials required
 
-| Purpose              | What to supply                                              |
-| -------------------- | ----------------------------------------------------------- |
-| Supabase project     | Project URL, anon/publishable key, service-role key, project ref |
-| Vercel (web host)    | A Vercel account linked to the GitHub repo (or a `VERCEL_TOKEN`) |
-| Render worker host   | Any Docker/Node host with ffmpeg (Fly, Railway, Render, a VM…) |
-| Billing (optional)   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                 |
+| Purpose            | What to supply                                                   |
+| ------------------ | ---------------------------------------------------------------- |
+| Supabase project   | Project URL, anon/publishable key, service-role key, project ref |
+| Vercel (web host)  | A Vercel account linked to the GitHub repo (or a `VERCEL_TOKEN`) |
+| Render worker host | Any Docker/Node host with ffmpeg (Fly, Railway, Render, a VM…)   |
+| Billing (optional) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                     |
 
 ### 1. Database
 
