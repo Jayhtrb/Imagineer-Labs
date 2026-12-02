@@ -70,15 +70,40 @@ export function normalizeRequest(
       `This model accepts prompts up to ${capabilities.maxPromptLength} characters.`,
     );
   }
-  if (!capabilities.outputFormats.includes(r.outputFormat)) {
+  if (
+    capabilities.formatControl === "exact" &&
+    !capabilities.outputFormats.includes(r.outputFormat)
+  ) {
     throw new ImageGenerationError(
       "unsupported",
       `This model can't output ${r.outputFormat.toUpperCase()} (supports ${capabilities.outputFormats.join(", ")}).`,
     );
   }
-  for (const key of Object.keys(r.providerSettings)) {
-    if (!capabilities.settings.includes(key))
-      throw new ImageGenerationError("unsupported", `Unknown provider setting "${key}".`);
+  if (capabilities.formatControl === "provider") {
+    warnings.push(
+      `This model chooses the output format (${capabilities.outputFormats.map((f) => f.toUpperCase()).join(" or ")}); the actual format is recorded.`,
+    );
+  }
+  for (const [key, value] of Object.entries(r.providerSettings)) {
+    const spec = capabilities.settings[key];
+    if (!spec) throw new ImageGenerationError("unsupported", `Unknown provider setting "${key}".`);
+    if ("values" in spec) {
+      if (typeof value !== "string" || !spec.values.includes(value))
+        throw new ImageGenerationError(
+          "invalid_request",
+          `"${key}" must be one of ${spec.values.join(", ")}.`,
+        );
+    } else if (
+      typeof value !== "number" ||
+      value < spec.min ||
+      value > spec.max ||
+      (spec.integer && !Number.isInteger(value))
+    ) {
+      throw new ImageGenerationError(
+        "invalid_request",
+        `"${key}" must be ${spec.integer ? "a whole number" : "a number"} from ${spec.min} to ${spec.max}.`,
+      );
+    }
   }
 
   let candidates = r.candidates;
@@ -106,7 +131,13 @@ export function normalizeRequest(
     warnings.push("This model doesn't accept a seed; results won't be reproducible.");
     seed = null;
   }
-  const { size, aspectRatio, exact } = resolveSize(r.aspectRatio, capabilities);
+  let resolved;
+  try {
+    resolved = resolveSize(r.aspectRatio, capabilities);
+  } catch (e) {
+    throw new ImageGenerationError("unsupported", (e as Error).message);
+  }
+  const { size, aspectRatio, exact } = resolved;
   if (!exact) {
     warnings.push(
       `Closest supported shape is ${aspectRatio === r.aspectRatio ? `${size.width}×${size.height}` : aspectRatio}; the image may need cropping to ${r.aspectRatio}.`,

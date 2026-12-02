@@ -1243,6 +1243,7 @@ export type Database = {
           requested_by: string | null;
           started_at: string;
           status: string;
+          usage_details: NonNullable<Json>;
           usage_event_id: number | null;
           workspace_id: string;
         };
@@ -1265,6 +1266,7 @@ export type Database = {
           requested_by?: string | null;
           started_at?: string;
           status?: string;
+          usage_details?: NonNullable<Json>;
           usage_event_id?: number | null;
           workspace_id: string;
         };
@@ -1286,6 +1288,7 @@ export type Database = {
           requested_by?: string | null;
           started_at?: string;
           status?: string;
+          usage_details?: NonNullable<Json>;
           usage_event_id?: number | null;
           workspace_id?: string;
         };
@@ -1753,6 +1756,7 @@ export type Database = {
           p_error?: string;
           p_error_code?: string;
           p_images_billed?: number;
+          p_usage_details?: Json;
           p_usage_event_id?: number;
         };
         Returns: string;

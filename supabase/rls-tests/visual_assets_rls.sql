@@ -228,7 +228,26 @@ begin
   values (ws, null, 'openai', 'mock-image-1', 'images.generate', true, 1, 'images')
   returning id into new_usage;
   assert (select cost_usd from public.api_usage_events where id = new_usage) is null, 'image usage unpriced';
-  outcome := public.finish_visual_attempt(attempt, 1, new_usage);
+  begin
+    perform public.finish_visual_attempt(attempt, 1, new_usage, null, null, '{"output_tokens": "lots"}');
+    raise exception 'expected non-numeric usage details to be rejected';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.finish_visual_attempt(attempt, 1, new_usage, null, null, '{"output_tokens": -5}');
+    raise exception 'expected negative usage details to be rejected';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.finish_visual_attempt(attempt, 1, new_usage, null, null, '[1, 2]');
+    raise exception 'expected non-object usage details to be rejected';
+  exception when invalid_parameter_value then null;
+  end;
+  assert (select status from public.visual_generation_attempts where id = attempt) = 'running', 'refused finishes changed nothing';
+  outcome := public.finish_visual_attempt(attempt, 1, new_usage, null, null,
+    '{"input_tokens": 40, "output_tokens": 2000, "output_image_tokens": 2000, "requests": 1}');
+  assert (select usage_details->>'output_image_tokens' from public.visual_generation_attempts where id = attempt) = '2000',
+    'provider usage details recorded on the attempt';
   assert outcome = 'partial', 'one of two returned';
   assert (select status::text || '/' || error_code from public.visual_assets where id = c[2]) = 'failed/not_returned', 'missing candidate failed';
   assert (select candidates_returned from public.visual_generation_attempts where id = attempt) = 1, 'returned count';

@@ -54,6 +54,9 @@ export async function request(
     throw new ProviderError(
       "unreachable",
       isTimeout ? "The provider did not respond in time." : messageForStatus("unreachable"),
+      undefined,
+      undefined,
+      isTimeout,
     );
   }
 

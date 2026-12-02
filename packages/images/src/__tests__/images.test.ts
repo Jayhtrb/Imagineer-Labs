@@ -111,14 +111,15 @@ const text = (s: string) => new TextEncoder().encode(s);
 
 // ─── Requests and capabilities ───────────────────────────────────────────────
 describe("request normalization", () => {
-  const gptImage = capabilitiesFor("openai", "gpt-image-1")!;
-  const imagen = capabilitiesFor("gemini", "imagen-3.0-generate-002")!;
+  const fixed = capabilitiesFor("openai", "gpt-image-2.6-sunburst")!;
+  const custom = capabilitiesFor("openai", "gpt-image-2")!;
+  const nano = capabilitiesFor("gemini", "gemini-3.1-flash-image")!;
 
-  it("applies defaults and picks the closest allowed size", () => {
+  it("applies defaults and picks the closest documented size for fixed-size models", () => {
     const r = normalizeRequest(
       "openai",
-      { model: "gpt-image-1", prompt: " A calm sunrise " },
-      gptImage,
+      { model: "gpt-image-2.6-sunburst", prompt: " A calm sunrise " },
+      fixed,
     );
     expect(r).toMatchObject({
       prompt: "A calm sunrise",
@@ -132,37 +133,53 @@ describe("request normalization", () => {
     expect(r.warnings.some((w) => /cropping to 16:9/.test(w))).toBe(true);
   });
 
-  it("maps aspect ratios to nominal sizes for aspect-ratio models", () => {
-    expect(resolveSize("9:16", imagen)).toEqual({
-      size: { width: 576, height: 1024 },
-      aspectRatio: "9:16",
+  it("computes exact sizes within custom-size limits (multiple of 16, pixel and edge bounds)", () => {
+    for (const aspect of ["16:9", "9:16", "1:1", "4:3", "3:2", "4:5"] as const) {
+      const { size } = resolveSize(aspect, custom);
+      expect((size.width % 16) + (size.height % 16)).toBe(0);
+      expect(size.width * size.height).toBeGreaterThanOrEqual(655_360);
+      expect(size.width * size.height).toBeLessThanOrEqual(8_294_400);
+      expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(2560); // never the experimental range
+    }
+    expect(resolveSize("16:9", custom)).toEqual({
+      size: { width: 1536, height: 864 },
+      aspectRatio: "16:9",
       exact: true,
     });
-    expect(resolveSize("4:5", imagen).aspectRatio).toBe("3:4");
+  });
+
+  it("maps aspect ratios for Gemini models and warns that the model picks the format", () => {
+    expect(resolveSize("9:16", nano)).toMatchObject({ aspectRatio: "9:16", exact: true });
+    const r = normalizeRequest(
+      "gemini",
+      { model: "gemini-3.1-flash-image", prompt: "x", outputFormat: "png" },
+      nano,
+    );
+    expect(r.warnings.some((w) => /chooses the output format/.test(w))).toBe(true);
   });
 
   it("adjusts soft incompatibilities and says so", () => {
     const r = normalizeRequest(
       "gemini",
       {
-        model: "imagen-3.0-generate-002",
+        model: "gemini-3.1-flash-image",
         prompt: "x",
         candidates: 8,
         negativePrompt: "blur",
         quality: "high",
         seed: 7,
       },
-      imagen,
+      nano,
     );
     expect(r.candidates).toBe(4);
     expect(r.negativePrompt).toBeNull();
     expect(r.quality).toBe("standard");
     expect(r.seed).toBeNull();
-    expect(r.warnings).toHaveLength(4);
+    expect(r.warnings).toHaveLength(5);
   });
 
-  it("rejects hard incompatibilities with normalized errors", () => {
-    const run = (input: Parameters<typeof normalizeRequest>[1], caps = gptImage) => {
+  it("rejects hard incompatibilities and invalid setting values with normalized errors", () => {
+    const run = (input: Parameters<typeof normalizeRequest>[1], caps = custom) => {
       try {
         normalizeRequest("openai", input, caps);
         return null;
@@ -170,42 +187,77 @@ describe("request normalization", () => {
         return e as ImageGenerationError;
       }
     };
-    expect(run({ model: "gpt-image-1", prompt: "   " })?.code).toBe("invalid_request");
-    expect(run({ model: "gpt-image-1", prompt: "x".repeat(4001) })?.code).toBe("invalid_request");
-    expect(run({ model: "gpt-image-1", prompt: "x", candidates: 99 })?.code).toBe(
+    expect(run({ model: "gpt-image-2", prompt: "   " })?.code).toBe("invalid_request");
+    expect(run({ model: "gpt-image-2", prompt: "x".repeat(4001) })?.code).toBe("invalid_request");
+    expect(run({ model: "gpt-image-2", prompt: "x", candidates: 99 })?.code).toBe(
       "invalid_request",
     );
     expect(
+      run({ model: "gpt-image-2", prompt: "x", providerSettings: { apiKey: "steal" } })?.code,
+    ).toBe("unsupported");
+    expect(
+      run({ model: "gpt-image-2", prompt: "x", providerSettings: { "bad key": 1 } })?.code,
+    ).toBe("invalid_request");
+    expect(
+      run({ model: "gpt-image-2", prompt: "x", providerSettings: { background: "glitter" } })?.code,
+    ).toBe("invalid_request");
+    expect(
+      run({ model: "gpt-image-2", prompt: "x", providerSettings: { outputCompression: 101 } })
+        ?.code,
+    ).toBe("invalid_request");
+    expect(
+      run({ model: "gpt-image-2", prompt: "x", providerSettings: { outputCompression: 50.5 } })
+        ?.code,
+    ).toBe("invalid_request");
+    expect(
       run(
-        { model: "dall-e-3", prompt: "x", outputFormat: "webp" },
-        capabilitiesFor("openai", "dall-e-3")!,
+        {
+          model: "gemini-3.1-flash-lite-image",
+          prompt: "x",
+          providerSettings: { imageSize: "4K" },
+        },
+        capabilitiesFor("gemini", "gemini-3.1-flash-lite-image")!,
       )?.code,
     ).toBe("unsupported");
     expect(
-      run({ model: "gpt-image-1", prompt: "x", providerSettings: { apiKey: "steal" } })?.code,
-    ).toBe("unsupported");
-    expect(
-      run({ model: "gpt-image-1", prompt: "x", providerSettings: { "bad key": 1 } })?.code,
+      run(
+        { model: "gemini-3-pro-image", prompt: "x", providerSettings: { imageSize: "8K" } },
+        capabilitiesFor("gemini", "gemini-3-pro-image")!,
+      )?.code,
     ).toBe("invalid_request");
     expect(run({ model: "mystery", prompt: "x" }, null as never)?.code).toBe("unsupported");
   });
 
-  it("discovers image models from the API Hub's model list without network calls", () => {
+  it("discovers only docs-confirmed image models from the API Hub's model list", () => {
     const openai = discoverImageModels("openai", [
       "gpt-4o",
-      "gpt-image-1",
-      "dall-e-3",
-      "dall-e-2",
-      "whisper-1",
-      "gpt-image-1",
+      "gpt-image-1", // shut down
+      "gpt-image-1-mini", // status unconfirmed
+      "gpt-image-1.5", // status unconfirmed
+      "dall-e-3", // retired
+      "gpt-image-2",
+      "gpt-image-2.5-flare-2026-09-08",
+      "gpt-image-2.6-sunburst",
+      "chatgpt-image-latest",
+      "gpt-image-2",
     ]);
-    expect(openai.map((m) => m.id)).toEqual(["gpt-image-1", "dall-e-3"]);
-    expect(openai.every((m) => m.capabilities.verified === false)).toBe(true);
+    expect(openai.map((m) => m.id)).toEqual([
+      "gpt-image-2",
+      "gpt-image-2.5-flare-2026-09-08",
+      "gpt-image-2.6-sunburst",
+      "chatgpt-image-latest",
+    ]);
+    expect(
+      openai.every((m) => m.capabilities.verified && m.capabilities.docsCheckedOn === "2026-12-02"),
+    ).toBe(true);
     const gemini = discoverImageModels("gemini", [
-      "models/gemini-2.0-flash",
-      "models/imagen-3.0-generate-002",
+      "models/gemini-2.5-flash", // text model
+      "models/imagen-4.0-generate-001", // Imagen is shut down
+      "models/gemini-3-pro-image",
+      "models/gemini-nano-banana-2.1",
+      "models/gemini-2.5-flash-image-preview", // deprecated preview id
     ]);
-    expect(gemini.map((m) => m.id)).toEqual(["imagen-3.0-generate-002"]);
+    expect(gemini.map((m) => m.id)).toEqual(["gemini-3-pro-image", "gemini-nano-banana-2.1"]);
   });
 });
 
@@ -350,19 +402,22 @@ describe("asset lifecycle", () => {
 
 // ─── Providers ───────────────────────────────────────────────────────────────
 describe("providers", () => {
-  it("routes OpenAI and Gemini through API Hub connections without live calls yet", async () => {
+  it("routes OpenAI and Gemini through API Hub connections, live only when configured", async () => {
     const openai = getImageProvider("openai");
     const gemini = getImageProvider("gemini");
     expect(openai).toBeInstanceOf(OpenAIImageAdapter);
     expect(gemini).toBeInstanceOf(GeminiImageAdapter);
     expect([openai.apiProvider, gemini.apiProvider]).toEqual(["openai", "gemini"]);
     expect([openai.live, gemini.live]).toEqual([false, false]);
-    expect(openai.isImageModel("gpt-image-1") && !openai.isImageModel("gpt-4o")).toBe(true);
-    expect(gemini.isImageModel("models/imagen-3.0-generate-002")).toBe(true);
+    expect(getImageProvider("openai", { live: true }).live).toBe(true);
+    expect(openai.isImageModel("gpt-image-2") && !openai.isImageModel("gpt-4o")).toBe(true);
+    expect(openai.isImageModel("gpt-image-1")).toBe(false);
+    expect(gemini.isImageModel("models/gemini-3-pro-image")).toBe(true);
+    expect(gemini.isImageModel("models/imagen-4.0-generate-001")).toBe(false);
     const request = normalizeRequest(
       "openai",
-      { model: "gpt-image-1", prompt: "x" },
-      openai.capabilities("gpt-image-1"),
+      { model: "gpt-image-2", prompt: "x" },
+      openai.capabilities("gpt-image-2"),
     );
     await expect(openai.generate(ctx, request)).rejects.toMatchObject({ code: "not_enabled" });
     await expect(gemini.generate(ctx, request)).rejects.toMatchObject({ code: "not_enabled" });

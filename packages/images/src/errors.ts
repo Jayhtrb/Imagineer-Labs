@@ -12,6 +12,7 @@ export const IMAGE_ERROR_CODES = [
   "timeout",
   "invalid_response",
   "invalid_image",
+  "no_image",
   "provider_error",
 ] as const;
 export type ImageErrorCode = (typeof IMAGE_ERROR_CODES)[number];
@@ -27,6 +28,7 @@ const MESSAGES: Record<ImageErrorCode, string> = {
   timeout: "The provider took too long to respond.",
   invalid_response: "The provider returned a response we couldn't use.",
   invalid_image: "The provider returned a file that isn't a valid image.",
+  no_image: "The model replied without an image.",
   provider_error: "The provider returned an unexpected error.",
 };
 
@@ -66,12 +68,16 @@ export function messageForImageError(code: ImageErrorCode): string {
 export function imageErrorFromHttp(httpStatus: number, body = ""): ImageGenerationError {
   const lower = body.toLowerCase();
   let code: ImageErrorCode = "provider_error";
-  if (httpStatus === 401 || httpStatus === 403) code = "invalid_key";
-  else if (httpStatus === 429) code = "rate_limited";
+  if (
+    /moderation_blocked|content_policy|safety|prohibited|blocklist/.test(lower) &&
+    httpStatus < 500
+  )
+    code = "content_policy";
+  else if (httpStatus === 401 || httpStatus === 403) code = "invalid_key";
+  // 402: prepaid credits exhausted (Gemini); treated like quota, not retried by us.
+  else if (httpStatus === 429 || httpStatus === 402) code = "rate_limited";
   else if (httpStatus === 408 || httpStatus === 504) code = "timeout";
   else if (httpStatus === 502 || httpStatus === 503) code = "unreachable";
-  else if (httpStatus === 400 && /safety|content[_ ]policy|moderation|blocked/.test(lower))
-    code = "content_policy";
   else if (httpStatus === 400 || httpStatus === 404 || httpStatus === 422) code = "invalid_request";
   return new ImageGenerationError(code, undefined, { httpStatus, detail: body });
 }

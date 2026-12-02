@@ -10,11 +10,15 @@ Video Engine. The workflow is **hybrid**:
 4. Only approved assets can be inserted into a composition, and only by an explicit user action.
    Nothing is inserted, replaced or altered automatically.
 
-> **Status: Increment 1 (foundation).** This increment contains the architecture, schemas, the
-> asset lifecycle, storage, the security boundaries, usage tracking and tests. It has **no UI**.
-> **OpenAI and Gemini adapters don't make live calls yet**; they fail with `not_enabled` before
-> any key is decrypted. The offline mock provider exercises the whole lifecycle end to end. Video
-> generation is out of scope.
+> **Status: Increments 1, 1.1 and 2.1.** Done so far:
+>
+> - the architecture, schemas, asset lifecycle and storage;
+> - asset integrity;
+> - **production OpenAI and Gemini image adapters**.
+>
+> There is **no UI** yet. **Live provider calls are off by default.** They run only for providers
+> listed in `IMAGES_LIVE_PROVIDERS`; keep that unset in production until the security review is
+> done. The offline mock provider exercises the whole lifecycle. Video generation is out of scope.
 
 ```
 AI Director scene ──proposeScenePrompt──▶ prompt proposal (editable)
@@ -58,7 +62,8 @@ There is no second credential system, asset table or bucket.
 | `prompt.ts`                                | `proposeScenePrompt()`: Director scene → prompt proposal                                                             |
 | `usage.ts`                                 | Usage shape for the API Hub ledger                                                                                   |
 | `mock.ts`, `png.ts`                        | Deterministic offline provider that produces real PNG files                                                          |
-| `adapters/openai.ts`, `adapters/gemini.ts` | Architecture-only adapters (no live calls yet)                                                                       |
+| `adapters/openai.ts`, `adapters/gemini.ts` | Provider adapters (OpenAI Images API, Gemini `generateContent`); live only when enabled by configuration             |
+| `adapters/shared.ts`                       | Strict base64 decoding, transport-error mapping, request timeout                                                     |
 | `registry.ts`                              | `getImageProvider(id)`, the only place a new provider is registered                                                  |
 
 **The contract.** Callers build an `ImageGenerationInput`:
@@ -88,9 +93,79 @@ fetch, timeout) and returns an `ImageGenerationResult`:
 It needs an API Hub provider id for credentials, plus the provider added to
 `private.valid_image_provider` in a migration. The Director and the Video Engine don't change.
 
-**Capability profiles are declared, not verified.** Each profile carries `verified: false` until
-Increment 2 checks it against the live API. The profiles are conservative, and models without a
-profile can't be used.
+## Provider adapters (Increment 2.1)
+
+Every request and response mapping, and every capability value, was checked against the providers'
+published API documentation on **2026-12-02** (`DOCS_CHECKED_ON`). Where the docs don't confirm an
+option for a model, it is left out rather than guessed. Models without a profile are never
+offered. Discovery filters the model list the API Hub already holds for each connection.
+
+### OpenAI: `POST {base}/images/generations`
+
+| Models                                                                                                               | Sizes                                                                                                                                                               | Quality (Imagineer → API)                   | Formats                 | Settings                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `gpt-image-2`, `gpt-image-2-2026-04-21`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare` (+ `-2026-09-08` snapshots) | Custom `WxH`: multiples of 16, aspect ≤ 3:1, ≤ 3840×2160, 655,360–8,294,400 px. Requested at a 1536 px long edge (16:9 → 1536×864), below the "experimental" range. | draft/standard/high → `low`/`medium`/`high` | PNG, JPEG, WebP (exact) | `background` (auto/opaque/transparent), `moderation` (auto/low), `outputCompression` (0–100) |
+| `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `chatgpt-image-latest`                                              | Documented standard sizes only: 1024×1024, 1536×1024, 1024×1536                                                                                                     | same                                        | same                    | same                                                                                         |
+
+- Up to 8 images per request. The API allows 10; Imagineer caps proposals at 8.
+- Prompts are capped at 4,000 characters (the API allows 32,000).
+- No negative prompt or seed, because the API has neither.
+- **Combination rules** are checked before an attempt starts: a transparent background needs PNG
+  or WebP; compression applies only to JPEG and WebP.
+- GPT image models always return base64 (`b64_json`). `response_format` is never sent, and a
+  response that contains only a URL is rejected. **URLs are never fetched.**
+- **Not supported, per the docs:**
+  - `gpt-image-1` (shut down 2026-10-23);
+  - `gpt-image-1-mini` and `gpt-image-1.5` (their status is contradictory in the docs);
+  - `dall-e-2` and `dall-e-3` (legacy "retired image models");
+  - `xhigh` and `max` quality, streaming and partial images, and GIF or SVG output (not raster
+    formats we accept).
+
+### Gemini: `POST {base}/models/{model}:generateContent`
+
+| Model                             | Size tiers (`imageSize` setting) |
+| --------------------------------- | -------------------------------- |
+| `gemini-nano-banana-2.1`          | `1K`, `2K`, `4K`                 |
+| `gemini-3.1-flash-image`          | `512`, `1K`, `2K`, `4K`          |
+| `gemini-3.1-flash-lite-image`     | not documented: provider default |
+| `gemini-3-pro-image`              | `1K`, `2K`, `4K`                 |
+| `gemini-2.5-flash-image` (legacy) | none (fixed sizes)               |
+
+- The request is `generationConfig.responseModalities: ["TEXT","IMAGE"]` plus
+  `imageConfig.aspectRatio` (and `imageSize` where supported). All eight Imagineer aspect ratios
+  are documented for every model.
+- The key goes in the `x-goog-api-key` header, never in the URL.
+- **One image per request.** Gemini 3+ models don't support several candidates per request, so the
+  adapter makes up to 4 sequential requests. If a later request fails, the images already
+  generated (and billed) are kept, and the attempt is recorded as partial with the reason.
+- **The model chooses PNG or JPEG.** The actual format comes from the validated bytes, and the file
+  is stored under the matching extension and type.
+- **Blocking and refusals:**
+  - `promptFeedback.blockReason` → `content_policy`;
+  - `finishReason` `SAFETY`, `IMAGE_SAFETY`, `PROHIBITED_CONTENT`, `IMAGE_PROHIBITED_CONTENT`,
+    `BLOCKLIST`, `SPII`, `RECITATION` or `IMAGE_RECITATION` without an image → `content_policy`;
+  - `NO_IMAGE`, or a text-only reply → `no_image`;
+  - non-image inline data is ignored.
+- Every image carries a SynthID watermark according to Google's documentation. This is recorded as
+  `providerDocumentedWatermark`, not as a claim read from the response.
+- **Not supported:** Imagen, which Google has shut down.
+
+### Errors and transport
+
+- Both adapters use the shared API Hub HTTP helper: timeout (180 s for images), no redirects, and
+  redacted error bodies.
+- Failures map to normalized codes: `invalid_key` (401/403), `rate_limited` (429; also Gemini's
+  402 out-of-credits), `content_policy`, `invalid_request` (400/404/422), `timeout`, `unreachable`,
+  `provider_error`, `invalid_response` (non-JSON, wrong shape, invalid base64) and `no_image`.
+- Base64 is decoded strictly, with a 20 MB cap checked before decoding.
+- Provider output is untrusted. Every image still goes through `validateImageBytes`, storage
+  read-back and the integrity attestation. **Nothing becomes ready because a provider said so.**
+
+### Live calls
+
+`IMAGES_LIVE_PROVIDERS=openai,gemini` (server-only) enables real calls per provider. When it is
+unset, adapters refuse with `not_enabled` before an attempt is started or a key is decrypted.
+Automated tests never make real calls; they mock `fetch`.
 
 ## Asset lifecycle
 
@@ -317,6 +392,16 @@ private data.
 - **No image prices are invented.** Image events are always stored with `cost_usd = NULL`
   (unpriced). The existing pricing table only expresses per-million prices, so a per-image price
   model is future work. The usage summary already counts these events as unpriced.
+- **Provider-reported usage** is kept on the attempt (`visual_generation_attempts.usage_details`)
+  for audit. OpenAI reports input/output tokens, the text/image token split, and total. Gemini
+  reports prompt, candidate, thought and image tokens. Both also record the request count (Gemini
+  makes one per image). The ledger event stays unpriced even when tokens are known: providers
+  price image tokens differently from text tokens, and the pricing table can't express that
+  reliably, so we don't compute a cost.
+- `images_billed` on the attempt means _images returned_. Providers may bill differently, for
+  example by tokens, or for an image they generated but blocked.
+- Failed attempts record a failed usage event with 0 images. There are **no automatic retries**:
+  a retry is a new attempt, with its own usage event.
 - The offline mock records no usage, matching the AI Director's offline model.
 - Configuration: `IMAGES_MOCK_PROVIDER` (default: on outside production).
 
@@ -348,14 +433,16 @@ Server layer: `apps/web/src/lib/visual-assets/service.ts`. It covers model listi
 
 ## Testing
 
-- `packages/images` (34 tests, incl. metadata stripping):
+- `packages/images` (70 tests, incl. metadata stripping and 35 provider contract tests in
+  `adapters.contract.test.ts` — mocked `fetch`, no paid calls):
   - request normalization and capability fitting, and discovery;
   - file validation: real PNG, JPEG and WebP; MIME mismatch; SVG, GIF and HTML rejection;
     truncated files; size, dimension and bomb limits;
   - lifecycle rules, plus a parity check against the SQL table;
-  - adapters (`not_enabled`) and the mock (real, deterministic PNGs);
+  - adapter gating (`not_enabled`) and the mock (real, deterministic PNGs);
   - error normalization and redaction; prompt proposals; usage.
-- `apps/web/src/lib/visual-assets/service.test.ts` (22 tests; plus 6 in `integrity.test.ts`):
+- `apps/web/src/lib/visual-assets/service.test.ts` (28 tests, incl. 6 running the real OpenAI/Gemini
+  adapters through the verified pipeline with mocked network; plus 6 in `integrity.test.ts`):
   - the full offline lifecycle;
   - invalid provider files discarded; provider failures recorded;
   - API Hub key use and unpriced usage, with the key never leaked;

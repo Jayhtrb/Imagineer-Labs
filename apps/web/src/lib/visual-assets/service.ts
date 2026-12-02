@@ -102,8 +102,23 @@ export function isMockImagesEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return env.NODE_ENV !== "production";
 }
 
+/**
+ * Image providers allowed to make real (paid) calls, from server
+ * configuration: IMAGES_LIVE_PROVIDERS="openai,gemini". Empty by default —
+ * live generation stays off until explicitly enabled (keep it off in
+ * production until the integration's security review is complete).
+ */
+export function liveImageProviders(env: NodeJS.ProcessEnv = process.env): Set<ImageProviderId> {
+  const out = new Set<ImageProviderId>();
+  for (const raw of (env.IMAGES_LIVE_PROVIDERS ?? "").split(",")) {
+    const id = raw.trim().toLowerCase();
+    if (id === "openai" || id === "gemini") out.add(id);
+  }
+  return out;
+}
+
 function provider(id: ImageProviderId, deps: Deps): ImageProvider {
-  return deps.providers?.[id] ?? getImageProvider(id);
+  return deps.providers?.[id] ?? getImageProvider(id, { live: liveImageProviders().has(id) });
 }
 
 function integrityKey(): IntegrityKey {
@@ -370,6 +385,8 @@ export async function generateCandidates(
       },
       adapter.capabilities(input.model),
     );
+    // Provider-specific combinations (e.g. transparent needs PNG/WebP), before any attempt.
+    adapter.validate?.(request);
   } catch (e) {
     throw new VisualAssetError((e as Error).message, "invalid");
   }
@@ -392,6 +409,7 @@ export async function generateCandidates(
     images: number,
     usageEventId: number | null,
     failure?: { code: string; message: string },
+    usageDetails?: Record<string, number>,
   ): Promise<GenerationOutcome["status"]> => {
     const { data, error: finishError } = await db.rpc("finish_visual_attempt", {
       p_attempt_id: attempt,
@@ -399,6 +417,7 @@ export async function generateCandidates(
       p_usage_event_id: usageEventId ?? undefined,
       p_error_code: failure?.code,
       p_error: failure?.message,
+      p_usage_details: usageDetails ? asJson(usageDetails) : undefined,
     });
     if (finishError) throw fromDbError(finishError);
     return data as GenerationOutcome["status"];
@@ -503,6 +522,14 @@ export async function generateCandidates(
         seed: image.seed,
         providerImageId: image.providerImageId,
         requestedSize: request.size,
+        // The normalized settings actually sent (the prompt is on the candidate row).
+        requestSettings: {
+          aspectRatio: request.aspectRatio,
+          quality: request.quality,
+          outputFormat: request.outputFormat,
+          candidates: request.candidates,
+          providerSettings: request.providerSettings,
+        },
         warnings: request.warnings,
         ...(result.metadata.extra ? { extra: result.metadata.extra } : {}),
       }),
@@ -513,19 +540,30 @@ export async function generateCandidates(
   }
 
   const usageId = await usage(true, result.usage.images, latencyMs);
+  // Provider-reported numbers for the attempt record (never priced here).
+  const usageDetails: Record<string, number> = { images: result.usage.images };
+  for (const [k, v] of Object.entries(result.usage.details ?? {}))
+    if (Number.isFinite(v) && v >= 0) usageDetails[k] = v;
+  if (result.usage.requests !== undefined) usageDetails.requests = result.usage.requests;
+  const stoppedEarly = result.metadata.extra?.stoppedEarly;
   const failure =
-    invalid > 0
+    typeof stoppedEarly === "string"
       ? {
-          code: "invalid_image",
-          message: `${invalid} image(s) from the provider failed validation and were discarded.`,
+          code: stoppedEarly,
+          message: `The provider stopped after ${result.images.length} of ${request.candidates} image(s).`,
         }
-      : unverified > 0
+      : invalid > 0
         ? {
-            code: "integrity",
-            message: `${unverified} image(s) couldn't be verified in storage and were not registered.`,
+            code: "invalid_image",
+            message: `${invalid} image(s) from the provider failed validation and were discarded.`,
           }
-        : undefined;
-  const status = await finish(result.usage.images, usageId, failure);
+        : unverified > 0
+          ? {
+              code: "integrity",
+              message: `${unverified} image(s) couldn't be verified in storage and were not registered.`,
+            }
+          : undefined;
+  const status = await finish(result.usage.images, usageId, failure, usageDetails);
   return {
     attemptId: attempt,
     status,

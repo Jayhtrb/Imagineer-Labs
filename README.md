@@ -11,7 +11,7 @@ alongside it later.
 > composition that is rendered to MP4 by workers — only when a person asks for it. Compositions
 > are edited in Creative Mode or Code Mode with revision history and rollback. The Visual Asset
 > Studio's provider-agnostic image pipeline, asset library and approval lifecycle are in place
-> (no UI or live image providers yet).
+> with OpenAI and Gemini adapters (no UI yet; live image calls are off unless explicitly enabled).
 
 ## Stack
 

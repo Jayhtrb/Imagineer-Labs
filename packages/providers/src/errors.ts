@@ -5,18 +5,22 @@ export class ProviderError extends Error {
   readonly httpStatus?: number;
   /** Redacted, truncated provider response body — for mapping, never for display. */
   readonly detail?: string;
+  /** The request was aborted by its timeout (as opposed to failing to connect). */
+  readonly timedOut: boolean;
 
   constructor(
     status: Exclude<ConnectionStatus, "healthy" | "untested">,
     message: string,
     httpStatus?: number,
     detail?: string,
+    timedOut = false,
   ) {
     super(message);
     this.name = "ProviderError";
     this.status = status;
     this.httpStatus = httpStatus;
     this.detail = detail;
+    this.timedOut = timedOut;
   }
 }
 

@@ -36,25 +36,50 @@ export type SizingCapability =
   /** The model accepts only these exact sizes. */
   | { mode: "fixed_sizes"; sizes: readonly Dimensions[] }
   /** The model accepts aspect ratios and picks the pixel size itself. */
-  | { mode: "aspect_ratios"; aspectRatios: readonly AspectRatio[]; nominalLongEdge: number };
+  | { mode: "aspect_ratios"; aspectRatios: readonly AspectRatio[]; nominalLongEdge: number }
+  /** The model accepts any WxH within these constraints. */
+  | {
+      mode: "custom";
+      multipleOf: number;
+      maxLongEdge: number;
+      maxShortEdge: number;
+      minPixels: number;
+      maxPixels: number;
+      /** Longest side ÷ shortest side. */
+      maxAspect: number;
+      /** Long edge we request by default (kept below any "experimental" range). */
+      nominalLongEdge: number;
+    };
+
+/** Allowed values for one provider setting. */
+export type SettingSpec =
+  { values: readonly string[] } | { min: number; max: number; integer?: boolean };
 
 export interface ImageModelCapabilities {
   sizing: SizingCapability;
   /** Candidates per request. */
   maxCandidates: number;
   outputFormats: readonly ImageFormat[];
+  /**
+   * "exact": the request's format is what the provider returns.
+   * "provider": the model chooses among `outputFormats`; the real format is
+   * always taken from the validated bytes.
+   */
+  formatControl: "exact" | "provider";
   qualities: readonly ImageQuality[];
   negativePrompt: boolean;
   seed: boolean;
   transparentBackground: boolean;
   maxPromptLength: number;
-  /** Provider settings an adapter accepts (anything else is rejected). */
-  settings: readonly string[];
+  /** Provider settings and their allowed values (anything else is rejected). */
+  settings: Readonly<Record<string, SettingSpec>>;
   /**
-   * `false` until checked against the provider's live API (Increment 2).
-   * Declared capabilities are conservative defaults, not guarantees.
+   * True when every value above was checked against the provider's published
+   * API documentation (see `docsCheckedOn`). Capabilities the docs leave
+   * unstated are omitted (conservative subset), never guessed.
    */
   verified: boolean;
+  docsCheckedOn?: string;
 }
 
 export interface ImageModelInfo {
@@ -122,11 +147,16 @@ export interface ImageGenerationResult {
   images: GeneratedImage[];
   requested: number;
   usage: {
-    /** Images billed/returned. */
+    /** Images returned (what we can count; providers may bill differently). */
     images: number;
     inputTokens?: number;
     outputTokens?: number;
+    /** Provider-reported usage, as scalars (for the attempt record; never priced by us). */
+    details?: Record<string, number>;
+    /** Provider requests made (Gemini makes one per image). */
+    requests?: number;
   };
+
   metadata: {
     requestId?: string;
     createdAt?: string;
@@ -149,6 +179,12 @@ export interface ImageProvider {
   isImageModel(modelId: string): boolean;
   /** Declared capabilities for a model id, or null if unknown. */
   capabilities(modelId: string): ImageModelCapabilities | null;
+  /**
+   * Provider-specific checks of combinations the generic normalizer can't see
+   * (e.g. transparent backgrounds need PNG/WebP). Throws
+   * `ImageGenerationError("invalid_request")`. Called before an attempt starts.
+   */
+  validate?(request: NormalizedImageRequest): void;
   generate(
     ctx: ImageRequestContext,
     request: NormalizedImageRequest,
