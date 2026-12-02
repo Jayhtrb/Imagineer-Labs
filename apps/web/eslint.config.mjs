@@ -5,7 +5,7 @@ const config = [
   ...nextVitals,
   ...nextTs,
   {
-    ignores: [".next/**", "out/**", "coverage/**", "next-env.d.ts"],
+    ignores: [".next/**", "out/**", "coverage/**", "next-env.d.ts", "public/monaco/**"],
   },
 ];
 

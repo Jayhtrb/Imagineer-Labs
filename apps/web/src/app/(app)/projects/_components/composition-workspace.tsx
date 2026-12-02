@@ -3,27 +3,20 @@
 import {
   FPS_PRESETS,
   getCompositionDuration,
-  parseComposition,
   RESOLUTION_PRESETS,
   type Composition,
-  type ParseResult,
 } from "@imagineer/video-core";
 import { Player } from "@imagineer/video-react/player";
-import { Braces, CircleCheck, CircleAlert, SlidersHorizontal } from "lucide-react";
-import {
-  useActionState,
-  useDeferredValue,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { Braces, SlidersHorizontal } from "lucide-react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { Input, Label } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
-import { saveSettingsAction, saveSpecAction, type VideoActionState } from "../actions";
+import { saveSettingsAction, type VideoActionState } from "../actions";
+import { CodeModeDrawer } from "./code-mode/code-mode-drawer";
+import type { SavedVersion } from "./code-mode/draft-state";
+import { useCodeDraft } from "./code-mode/use-code-draft";
 
 interface WorkspaceProps {
   compositionId: string;
@@ -32,42 +25,43 @@ interface WorkspaceProps {
   composition: Composition | null;
   /** Pretty-printed stored spec. */
   specText: string;
+  lastChangeSource: string;
+  lastChangeSummary: string | null;
   canEdit: boolean;
   /** Signed URLs for stored voice takes (asset id → URL). */
   assetUrls?: Record<string, string>;
 }
 
-function parseDraft(text: string): ParseResult | { success: false; json: string } {
-  let input: unknown;
-  try {
-    input = JSON.parse(text);
-  } catch (e) {
-    return { success: false, json: (e as Error).message };
-  }
-  return parseComposition(input);
-}
+/** Width the docked Code Mode drawer takes from the page (see page.tsx). */
+const DRAWER_VAR = "--code-drawer";
 
 export function CompositionWorkspace({
   compositionId,
   revision,
   composition,
   specText,
+  lastChangeSource,
+  lastChangeSummary,
   canEdit,
   assetUrls,
 }: WorkspaceProps) {
-  const [tab, setTab] = useState<"settings" | "code">(composition ? "settings" : "code");
-  const [draft, setDraft] = useState(specText);
-  // When a save (or another editor) changes the stored spec, adopt it — without
-  // remounting, so the active tab and scroll position are kept.
-  const [syncedSpec, setSyncedSpec] = useState(specText);
-  if (specText !== syncedSpec) {
-    setSyncedSpec(specText);
-    setDraft(specText);
-  }
-  const deferredDraft = useDeferredValue(draft);
-  const draftResult = useMemo(() => parseDraft(deferredDraft), [deferredDraft]);
-  const dirty = draft !== specText;
-  const preview = draftResult.success ? draftResult.composition : composition;
+  const saved: SavedVersion = useMemo(
+    () => ({ revision, composition, specText, lastChangeSource, lastChangeSummary }),
+    [revision, composition, specText, lastChangeSource, lastChangeSummary],
+  );
+  const draft = useCodeDraft(compositionId, saved);
+  // A composition that no longer validates can only be repaired in code.
+  const [codeOpen, setCodeOpen] = useState(!composition);
+  const [expanded, setExpanded] = useState(false);
+  const preview = draft.preview ?? composition;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty(DRAWER_VAR, codeOpen && !expanded ? "min(46rem, 60vw)" : "0px");
+    return () => {
+      root.style.removeProperty(DRAWER_VAR);
+    };
+  }, [codeOpen, expanded]);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -79,84 +73,84 @@ export function CompositionWorkspace({
         />
       ) : (
         <div className="flex aspect-video items-center justify-center rounded-lg border border-danger/30 bg-danger/5 p-6 text-center text-sm text-danger">
-          This composition has errors. Fix them in the code editor to see a preview.
+          This composition has errors. Fix them in Code Mode to see a preview.
         </div>
       )}
-      {dirty && draftResult.success && (
-        <p className="-mt-2 text-xs text-warning">Previewing unsaved code changes.</p>
+      {draft.dirty && (
+        <p className="-mt-2 text-xs text-warning" role="status">
+          {draft.analysis.ok
+            ? "Previewing unsaved Code Mode changes."
+            : "Code Mode has errors — previewing the last valid version."}
+        </p>
       )}
 
       <div className="rounded-lg border border-border bg-surface shadow-card">
-        <div
-          role="tablist"
-          aria-label="Composition editor"
-          className="flex gap-1 border-b border-border px-2 pt-2"
-        >
-          <TabButton
-            active={tab === "settings"}
-            onClick={() => setTab("settings")}
-            disabled={!composition}
-            icon={SlidersHorizontal}
+        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+          <SlidersHorizontal className="h-4 w-4 text-orange-400" aria-hidden="true" />
+          <h2 className="text-sm font-medium">Creative Mode</h2>
+          <span className="text-xs text-subtle">r{revision}</span>
+          <Button
+            size="sm"
+            variant={codeOpen ? "accent" : "secondary"}
+            className="ml-auto"
+            onClick={() => setCodeOpen((o) => !o)}
+            aria-expanded={codeOpen}
+            aria-controls="code-mode"
           >
-            Settings
-          </TabButton>
-          <TabButton active={tab === "code"} onClick={() => setTab("code")} icon={Braces}>
-            Code{" "}
-            {dirty && (
+            <Braces className="h-4 w-4" aria-hidden="true" />
+            Code Mode
+            {draft.dirty && (
               <span
                 className="ml-1 h-1.5 w-1.5 rounded-full bg-warning"
                 aria-label="unsaved changes"
               />
             )}
-          </TabButton>
+          </Button>
         </div>
-        <div className="p-4 sm:p-5" role="tabpanel">
-          {tab === "settings" && composition ? (
-            <SettingsForm
-              compositionId={compositionId}
-              revision={revision}
-              composition={composition}
-              canEdit={canEdit}
-            />
+        <div className="p-4 sm:p-5">
+          {composition ? (
+            <>
+              {draft.dirty && (
+                <p className="mb-4 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+                  You have unsaved changes in Code Mode. Saving settings here creates a new
+                  revision; Code Mode will then offer to merge your changes onto it.
+                </p>
+              )}
+              <SettingsForm
+                key={revision}
+                compositionId={compositionId}
+                revision={revision}
+                composition={composition}
+                canEdit={canEdit}
+              />
+            </>
           ) : (
-            <CodeEditor
-              compositionId={compositionId}
-              revision={revision}
-              draft={draft}
-              setDraft={setDraft}
-              savedText={specText}
-              result={draftResult}
-              canEdit={canEdit}
-            />
+            <p className="text-sm text-muted">
+              The saved composition doesn&apos;t validate, so Creative Mode can&apos;t edit it. Fix
+              it in Code Mode or restore an earlier revision from Code Mode → History.
+            </p>
           )}
         </div>
       </div>
-    </div>
-  );
-}
 
-function TabButton({
-  active,
-  children,
-  icon: Icon,
-  ...props
-}: { active: boolean; icon: typeof Braces } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      className={cn(
-        "-mb-px flex items-center gap-1.5 rounded-t-md border-b-2 px-3 py-2 text-sm font-medium transition-colors disabled:opacity-40",
-        active
-          ? "border-orange-500 text-foreground"
-          : "border-transparent text-muted hover:text-foreground",
+      {codeOpen && (
+        <div id="code-mode">
+          <CodeModeDrawer
+            compositionId={compositionId}
+            draft={draft}
+            saved={saved}
+            canEdit={canEdit}
+            expanded={expanded}
+            onExpandedChange={setExpanded}
+            onClose={() => {
+              setCodeOpen(false);
+              setExpanded(false);
+            }}
+            assetUrls={assetUrls}
+          />
+        </div>
       )}
-      {...props}
-    >
-      <Icon className="h-4 w-4" aria-hidden="true" />
-      {children}
-    </button>
+    </div>
   );
 }
 
@@ -307,128 +301,6 @@ function SettingsForm({
           {pending ? "Saving…" : "Save settings"}
         </Button>
       )}
-    </form>
-  );
-}
-
-function CodeEditor({
-  compositionId,
-  revision,
-  draft,
-  setDraft,
-  savedText,
-  result,
-  canEdit,
-}: {
-  compositionId: string;
-  revision: number;
-  draft: string;
-  setDraft: (value: string) => void;
-  savedText: string;
-  result: ReturnType<typeof parseDraft>;
-  canEdit: boolean;
-}) {
-  const [state, action, pending] = useActionState<VideoActionState, FormData>(saveSpecAction, {});
-  const formRef = useRef<HTMLFormElement>(null);
-  const lines = draft.split("\n").length;
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "s") {
-      event.preventDefault();
-      if (canEdit && result.success) formRef.current?.requestSubmit();
-    }
-  };
-
-  const format = () => {
-    try {
-      setDraft(JSON.stringify(JSON.parse(draft), null, 2));
-    } catch {
-      // keep as is; the error is already shown
-    }
-  };
-
-  return (
-    <form ref={formRef} action={action} className="flex flex-col gap-3">
-      <input type="hidden" name="compositionId" value={compositionId} />
-      <input type="hidden" name="expectedRevision" value={revision} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-subtle">
-          Compositions are declarative JSON (schema v1) — data, not executable code. Edits preview
-          instantly.
-        </p>
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
-            result.success
-              ? "border-success/30 bg-success/10 text-success"
-              : "border-danger/30 bg-danger/10 text-danger",
-          )}
-          role="status"
-        >
-          {result.success ? (
-            <CircleCheck className="h-3 w-3" aria-hidden="true" />
-          ) : (
-            <CircleAlert className="h-3 w-3" aria-hidden="true" />
-          )}
-          {result.success
-            ? `Valid · ${getCompositionDuration(result.composition)} frames`
-            : "json" in result
-              ? "Invalid JSON"
-              : `${result.errors.length} error${result.errors.length === 1 ? "" : "s"}`}
-        </span>
-      </div>
-      <label htmlFor="spec-editor" className="sr-only">
-        Composition JSON
-      </label>
-      <textarea
-        id="spec-editor"
-        name="spec"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={onKeyDown}
-        readOnly={!canEdit}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        wrap="off"
-        rows={Math.min(28, Math.max(12, lines))}
-        className="w-full resize-y rounded-md border border-border-strong bg-graphite-950 p-3 font-mono text-xs leading-5 text-graphite-100 focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
-      />
-      {!result.success && (
-        <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-md border border-danger/30 bg-danger/5 p-3 font-mono text-xs text-danger">
-          {"json" in result ? (
-            <li>{result.json}</li>
-          ) : (
-            result.errors.slice(0, 12).map((e, i) => (
-              <li key={i}>
-                <span className="text-danger/70">{e.path || "(root)"}</span> {e.message}
-              </li>
-            ))
-          )}
-        </ul>
-      )}
-      <FormFeedback state={state} />
-      <div className="flex flex-wrap gap-2">
-        {canEdit && (
-          <Button type="submit" disabled={pending || !result.success || draft === savedText}>
-            {pending ? "Saving…" : "Save code"}
-          </Button>
-        )}
-        <Button type="button" variant="secondary" onClick={format}>
-          Format
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => setDraft(savedText)}
-          disabled={draft === savedText}
-        >
-          Discard changes
-        </Button>
-        <span className="ml-auto self-center text-xs text-subtle">
-          {lines} lines · ⌘/Ctrl+S to save
-        </span>
-      </div>
     </form>
   );
 }

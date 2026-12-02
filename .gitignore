@@ -33,3 +33,6 @@ __pycache__/
 *.log
 .vercel
 .turbo
+
+# self-hosted Monaco (copied from node_modules by apps/web/scripts/copy-monaco.mjs)
+apps/web/public/monaco/

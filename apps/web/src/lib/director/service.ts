@@ -209,6 +209,9 @@ export async function saveDirectorSettings(
   if (error) throw fromDbError(error);
 }
 
+/** Usage label: Director tasks are "director.<task>"; other features pass a dotted name ("code.assist"). */
+const usageOperation = (task: string) => (task.includes(".") ? task : `director.${task}`);
+
 /** An API Hub connection as a Director model: decrypts per call, records usage per attempt. */
 function apiHubLLM(
   db: DB,
@@ -243,7 +246,7 @@ function apiHubLLM(
           credentialId: connection.id,
           provider: connection.provider,
           model,
-          operation: `director.${request.task}`,
+          operation: usageOperation(request.task),
           succeeded: true,
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
@@ -256,7 +259,7 @@ function apiHubLLM(
           credentialId: connection.id,
           provider: connection.provider,
           model,
-          operation: `director.${request.task}`,
+          operation: usageOperation(request.task),
           succeeded: false,
           latencyMs: Math.round(performance.now() - started),
         }).catch(() => {});
@@ -277,6 +280,10 @@ export async function buildModelChain(
   db: DB,
   workspaceId: string,
   deps: Deps = {},
+  chainOptions: {
+    /** Offline model for the chain's "mock" slot (defaults to the offline director). */
+    mock?: () => DirectorLLM;
+  } = {},
 ): Promise<DirectorLLM[]> {
   const [settings, options, { data: connections }] = await Promise.all([
     getDirectorSettings(db, workspaceId),
@@ -298,7 +305,7 @@ export async function buildModelChain(
 
   return chain.flatMap((entry): DirectorLLM[] => {
     if (entry.connectionId === MOCK_MODEL_CONNECTION)
-      return isMockDirectorEnabled() ? [new MockDirectorLLM()] : [];
+      return isMockDirectorEnabled() ? [chainOptions.mock?.() ?? new MockDirectorLLM()] : [];
     const connection = byId.get(entry.connectionId);
     return connection ? [apiHubLLM(db, workspaceId, connection, entry.model, deps)] : [];
   });

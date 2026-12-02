@@ -5,3 +5,4 @@ dist
 pnpm-lock.yaml
 supabase/.temp
 *.sql
+apps/web/public/monaco

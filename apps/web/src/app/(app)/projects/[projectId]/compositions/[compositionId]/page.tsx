@@ -55,7 +55,8 @@ export default async function CompositionPage({
   );
 
   return (
-    <>
+    // Leaves room for the docked Code Mode drawer (it sets --code-drawer).
+    <div className="@container transition-[margin] duration-200 lg:mr-(--code-drawer)">
       <Link
         href={`/projects/${project.id}`}
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
@@ -103,11 +104,13 @@ export default async function CompositionPage({
           choose “Render MP4” when you&apos;re ready — nothing has been rendered yet.
         </div>
       )}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
+      <div className="grid gap-6 @5xl:grid-cols-3">
+        <div className="min-w-0 @5xl:col-span-2">
           <CompositionWorkspace
             compositionId={record.id}
             revision={record.revision}
+            lastChangeSource={record.lastChangeSource}
+            lastChangeSummary={record.lastChangeSummary}
             composition={c}
             specText={JSON.stringify(c ?? record.rawSpec, null, 2)}
             canEdit={canEdit}
@@ -149,6 +152,6 @@ export default async function CompositionPage({
           </Card>
         </div>
       </div>
-    </>
+    </div>
   );
 }

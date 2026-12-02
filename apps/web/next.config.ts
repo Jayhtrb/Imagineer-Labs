@@ -17,9 +17,21 @@ const nextConfig: NextConfig = {
     "@imagineer/video-react",
     "@imagineer/voice",
     "@imagineer/director",
+    "@imagineer/code-mode",
   ],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      // Everything except the script sandbox may never be framed.
+      { source: "/((?!sandbox/).*)", headers: securityHeaders },
+      {
+        // The sandbox runner sets its own CSP (frame-ancestors 'self') in the route.
+        source: "/sandbox/:path*",
+        headers: [
+          ...securityHeaders.filter((h) => h.key !== "X-Frame-Options"),
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+    ];
   },
 };
 
