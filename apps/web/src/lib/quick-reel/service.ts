@@ -175,6 +175,11 @@ export async function createQuickReel(
 export async function advanceConcepts(db: DB, id: string) {
   const row = await loadRow(db, id);
   if (!row.session_id) throw new QuickReelError("This reel has no director session.", "invalid");
+  // Idempotent/resumable: if this stage already ran, don't pay for it again.
+  if (row.status !== "concepts" && row.status !== "draft") {
+    const loaded = await loadSession(db, row.session_id);
+    return { sessionId: row.session_id, versionId: loaded?.current?.id ?? null, skipped: true };
+  }
   await assertWithinPlan(db, row.workspace_id, "maxAiGenerationsPerMonth");
 
   let loaded = await loadSession(db, row.session_id);
@@ -201,6 +206,16 @@ export async function advanceConcepts(db: DB, id: string) {
 export async function advanceStoryboard(db: DB, id: string) {
   const row = await loadRow(db, id);
   if (!row.session_id) throw new QuickReelError("This reel has no director session.", "invalid");
+  // Idempotent/resumable: only generate while this is the current stage.
+  if (row.status !== "storyboard") {
+    const loaded = await loadSession(db, row.session_id);
+    return {
+      sessionId: row.session_id,
+      versionId: loaded?.current?.id ?? null,
+      speakers: loaded?.current?.document.cast.map((c) => c.speaker) ?? [],
+      skipped: true,
+    };
+  }
   let loaded = await loadSession(db, row.session_id);
   if (!loaded?.current) throw new QuickReelError("That session no longer exists.", "not_found");
   await runOperation(db, row.session_id, loaded.current.id, { type: "generate_storyboard" });
@@ -248,6 +263,15 @@ export async function advanceStoryboard(db: DB, id: string) {
 
 export async function advanceApprove(db: DB, id: string) {
   const row = await loadRow(db, id);
+  // Idempotent/resumable: never build a second composition for the same reel.
+  if (row.composition_id) {
+    return {
+      compositionId: row.composition_id,
+      projectId: row.project_id ?? "",
+      narration: { planned: 0, generated: 0, skipped: [] as string[], failed: [] as string[] },
+      skipped: true,
+    };
+  }
   if (!row.session_id) throw new QuickReelError("This reel has no director session.", "invalid");
   const loaded = await loadSession(db, row.session_id);
   if (!loaded?.current) throw new QuickReelError("That session no longer exists.", "not_found");
@@ -387,6 +411,8 @@ export async function advanceImages(db: DB, id: string, limit = 2) {
 
 export async function startRender(db: DB, id: string) {
   const row = await loadRow(db, id);
+  // Idempotent/resumable: don't queue a second render for the same reel.
+  if (row.render_job_id) return { renderJobId: row.render_job_id, skipped: true };
   if (!row.composition_id) throw new QuickReelError("This reel has no composition yet.", "invalid");
   await assertWithinPlan(db, row.workspace_id, "maxRendersPerMonth");
   const renderJobId = await requestRender(db, row.composition_id);

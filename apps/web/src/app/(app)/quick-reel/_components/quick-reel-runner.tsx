@@ -10,6 +10,20 @@ import { advanceQuickReelAction, quickReelStatusAction, startQuickReelAction } f
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Retries transient network failures; stages are idempotent server-side. */
+async function withRetry<T>(fn: () => Promise<T>, attempts = 4): Promise<T> {
+  let last: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      last = error;
+      await sleep(1200 * (attempt + 1));
+    }
+  }
+  throw last;
+}
+
 const STAGES = [
   { key: "concepts", label: "Concepts & hooks", progress: 0.12 },
   { key: "storyboard", label: "Storyboard & pacing", progress: 0.3 },
@@ -60,15 +74,17 @@ export function QuickReelRunner() {
     setProgress(0.02);
     setResult({});
 
-    const start = await startQuickReelAction({
-      idea: String(form.get("idea") ?? ""),
-      platform: String(form.get("platform") ?? "tiktok"),
-      durationSeconds: String(form.get("duration") ?? "20"),
-      tone: String(form.get("tone") ?? ""),
-      audience: String(form.get("audience") ?? ""),
-      includeImages,
-      useSkills: form.get("useSkills") === "on",
-    });
+    const start = await withRetry(() =>
+      startQuickReelAction({
+        idea: String(form.get("idea") ?? ""),
+        platform: String(form.get("platform") ?? "tiktok"),
+        durationSeconds: String(form.get("duration") ?? "20"),
+        tone: String(form.get("tone") ?? ""),
+        audience: String(form.get("audience") ?? ""),
+        includeImages,
+        useSkills: form.get("useSkills") === "on",
+      }),
+    );
     if (!start.ok || !start.id) {
       setError(start.error ?? "Could not start the reel.");
       setPhase("error");
@@ -81,7 +97,7 @@ export function QuickReelRunner() {
       setActive(label);
       addLog(`${label}…`);
       setProgress((p) => Math.max(p, STAGES.find((s) => s.key === stage)!.progress - 0.05));
-      const response = await advanceQuickReelAction({ id, stage });
+      const response = await withRetry(() => advanceQuickReelAction({ id, stage }));
       if (!response.ok) throw new Error(response.error ?? `${label} failed.`);
       setProgress(STAGES.find((s) => s.key === stage)!.progress);
       return count(response.data);
@@ -120,7 +136,7 @@ export function QuickReelRunner() {
       setActive("Rendering MP4");
       addLog("Waiting for the render worker…");
       for (let poll = 0; poll < 150; poll++) {
-        const status = await quickReelStatusAction(id);
+        const status = await withRetry(() => quickReelStatusAction(id));
         if (!status.ok) throw new Error(status.error ?? "Could not read the reel status.");
         if (status.render) {
           addLog(`Render ${status.render.status} · ${Math.round(status.render.progress * 100)}%`);
