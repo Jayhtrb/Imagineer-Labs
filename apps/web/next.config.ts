@@ -10,6 +10,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Image uploads to the asset library (20 MB per file, plus form overhead).
+    serverActions: { bodySizeLimit: "21mb" },
+  },
   transpilePackages: [
     "@imagineer/shared",
     "@imagineer/providers",

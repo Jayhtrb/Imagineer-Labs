@@ -1081,6 +1081,7 @@ export type Database = {
           params: NonNullable<Json>;
           project_id: string;
           prompt: string;
+          proposed_prompt: string | null;
           provenance: NonNullable<Json>;
           provider: string | null;
           quality: string;
@@ -1118,6 +1119,7 @@ export type Database = {
           params?: NonNullable<Json>;
           project_id: string;
           prompt: string;
+          proposed_prompt?: string | null;
           provenance?: NonNullable<Json>;
           provider?: string | null;
           quality?: string;
@@ -1154,6 +1156,7 @@ export type Database = {
           params?: NonNullable<Json>;
           project_id?: string;
           prompt?: string;
+          proposed_prompt?: string | null;
           provenance?: NonNullable<Json>;
           provider?: string | null;
           quality?: string;
@@ -1794,6 +1797,7 @@ export type Database = {
           p_output_format?: string;
           p_params?: Json;
           p_project_id: string;
+          p_proposed_prompt?: string;
           p_prompt: string;
           p_quality?: string;
           p_source_scene_id?: string;

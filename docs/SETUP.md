@@ -19,19 +19,19 @@ pnpm install
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-| Variable                          | Where to find it                                                                                                     | Exposure                                  |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`            | Your app URL (`http://localhost:3000` locally)                                                                       | Public                                    |
-| `NEXT_PUBLIC_SUPABASE_URL`        | Supabase → Project Settings → API → Project URL                                                                      | Public                                    |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`   | Supabase → Project Settings → API → anon / publishable key                                                           | Public (RLS-protected)                    |
-| `CREDENTIALS_ENCRYPTION_KEYS`     | `pnpm generate:encryption-key` (API Hub key ring)                                                                    | **Server-only secret**                    |
-| `API_HUB_ALLOW_PRIVATE_ENDPOINTS` | `false` (set `true` only to test local LLM/voice servers)                                                            | Server-only                               |
-| `VOICE_MOCK_PROVIDER`             | unset = on in development, off in production; `true`/`false` to force                                                | Server-only                               |
-| `DIRECTOR_MOCK_PROVIDER`          | unset = on in development, off in production; `true`/`false` to force                                                | Server-only                               |
-| `IMAGES_MOCK_PROVIDER`            | unset = on in development, off in production; `true`/`false` to force                                                | Server-only                               |
-| `IMAGES_LIVE_PROVIDERS`           | unset = off; `openai`, `gemini` or `openai,gemini` to allow real image calls (keep off in production until reviewed) | Server-only                               |
-| `ASSET_INTEGRITY_KEYS`            | `pnpm asset-integrity-key` (register the same key in the database; `--apply-local` for dev)                          | **Server-only secret**                    |
-| `SUPABASE_SERVICE_ROLE_KEY`       | Supabase → Project Settings → API → service_role                                                                     | **Server-only — not used by the web app** |
+| Variable                          | Where to find it                                                                                                            | Exposure                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`            | Your app URL (`http://localhost:3000` locally)                                                                              | Public                                    |
+| `NEXT_PUBLIC_SUPABASE_URL`        | Supabase → Project Settings → API → Project URL                                                                             | Public                                    |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`   | Supabase → Project Settings → API → anon / publishable key                                                                  | Public (RLS-protected)                    |
+| `CREDENTIALS_ENCRYPTION_KEYS`     | `pnpm generate:encryption-key` (API Hub key ring)                                                                           | **Server-only secret**                    |
+| `API_HUB_ALLOW_PRIVATE_ENDPOINTS` | `false` (set `true` only to test local LLM/voice servers)                                                                   | Server-only                               |
+| `VOICE_MOCK_PROVIDER`             | unset = on in development, off in production; `true`/`false` to force                                                       | Server-only                               |
+| `DIRECTOR_MOCK_PROVIDER`          | unset = on in development, off in production; `true`/`false` to force                                                       | Server-only                               |
+| `IMAGES_MOCK_PROVIDER`            | unset = on in development, off in production; `true`/`false` to force                                                       | Server-only                               |
+| `IMAGES_LIVE_PROVIDERS`           | unset = every connected provider is live; `openai`, `gemini` (comma-separated) restricts; `none` turns real image calls off | Server-only                               |
+| `ASSET_INTEGRITY_KEYS`            | `pnpm asset-integrity-key` (register the same key in the database; `--apply-local` for dev)                                 | **Server-only secret**                    |
+| `SUPABASE_SERVICE_ROLE_KEY`       | Supabase → Project Settings → API → service_role                                                                            | **Server-only — not used by the web app** |
 
 Never commit `.env.local` (all `.env*` files except `.env.example` are git-ignored). Never prefix
 the service-role key with `NEXT_PUBLIC_`.

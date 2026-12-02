@@ -219,6 +219,21 @@ export const assetSchema = z.discriminatedUnion("kind", [
       ),
   }),
   z.object({
+    /**
+     * An image from the workspace asset library (`public.assets`). The spec
+     * stores only the immutable asset id and the SHA-256 of its bytes — never
+     * a URL or the bytes. Previews resolve it to a short-lived signed URL;
+     * renderers load it inside the composition's workspace and verify the hash.
+     */
+    kind: z.literal("library_image"),
+    libraryAssetId: z.uuid(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/, "Use the asset's lowercase hex SHA-256."),
+    width: z.number().int().min(1).max(20_000),
+    height: z.number().int().min(1).max(20_000),
+    /** Display-only snapshot. */
+    label: z.string().max(200).optional(),
+  }),
+  z.object({
     kind: z.literal("synth"),
     durationSeconds: z.number().min(0.1).max(600),
     waveform: z.enum(["sine", "triangle", "square", "sawtooth"]).default("triangle"),
@@ -382,7 +397,7 @@ export const compositionSchema = z
             path: ["scenes", i, "layers", j, "assetId"],
             message: `Unknown asset "${layer.assetId}".`,
           });
-        } else if (layer.type === "image" && c.assets[layer.assetId]?.kind !== "image") {
+        } else if (layer.type === "image" && !isImageAsset(c.assets[layer.assetId])) {
           ctx.addIssue({
             code: "custom",
             path: ["scenes", i, "layers", j, "assetId"],
@@ -394,7 +409,7 @@ export const compositionSchema = z
     const trackIds = new Set<string>();
     c.audio.forEach((track, i) => {
       const asset = c.assets[track.assetId];
-      if (!asset || asset.kind === "image") {
+      if (!asset || isImageAsset(asset)) {
         ctx.addIssue({
           code: "custom",
           path: ["audio", i, "assetId"],
@@ -441,6 +456,36 @@ export type Transition = z.output<typeof transitionSchema>;
 export type Asset = z.output<typeof assetSchema>;
 export type SynthAsset = Extract<Asset, { kind: "synth" }>;
 export type VoiceAsset = Extract<Asset, { kind: "voice" }>;
+export type LibraryImageAsset = Extract<Asset, { kind: "library_image" }>;
+
+/** Image assets: inline/remote (`image`) or from the workspace library (`library_image`). */
+export function isImageAsset(
+  asset: Asset | undefined,
+): asset is Extract<Asset, { kind: "image" | "library_image" }> {
+  return asset?.kind === "image" || asset?.kind === "library_image";
+}
+
+/**
+ * Preview-only: swaps library images for `image` assets pointing at resolved
+ * (signed) URLs. Never persist the result — signed URLs expire. Library images
+ * without a URL are left as-is and draw nothing.
+ */
+export function withResolvedImageSources(
+  c: Composition,
+  urls: Readonly<Record<string, string>> | undefined,
+): Composition {
+  if (!urls) return c;
+  let changed = false;
+  const assets: Record<string, Asset> = {};
+  for (const [id, asset] of Object.entries(c.assets)) {
+    const url = asset.kind === "library_image" ? urls[id] : undefined;
+    if (url) {
+      assets[id] = { kind: "image", src: url };
+      changed = true;
+    } else assets[id] = asset;
+  }
+  return changed ? { ...c, assets } : c;
+}
 export type AudioRole = (typeof AUDIO_ROLES)[number];
 export type AudioMix = z.output<typeof audioMixSchema>;
 export type AudioTrack = Composition["audio"][number];

@@ -8,6 +8,7 @@ import type { WorkerConfig } from "./config";
 
 export const RENDERS_BUCKET = "renders";
 export const VOICE_BUCKET = "voice";
+export const ASSETS_BUCKET = "assets";
 
 /**
  * Loads a voice take for a render job. The worker uses the service role, so
@@ -35,6 +36,50 @@ export function voiceResolverFor(db: SupabaseClient, workspaceId: string) {
       .download(data.storage_path);
     if (downloadError || !blob)
       throw new Error(`Could not download voice take: ${downloadError?.message ?? "empty"}`);
+    return Buffer.from(await blob.arrayBuffer());
+  };
+}
+
+/**
+ * Loads a library image for a render job. The worker uses the service role, so
+ * every rule is enforced here: the asset must belong to the job's workspace,
+ * be ready and integrity-verified, match the composition's pinned SHA-256, and
+ * be approved (an approved/attached generated candidate, or a member's upload).
+ * Bytes come only from the private bucket path recorded on the asset row —
+ * never from a URL in the composition. The renderer re-hashes the bytes.
+ */
+export function libraryImageResolverFor(db: SupabaseClient, workspaceId: string) {
+  return async (asset: { libraryAssetId: string; sha256: string }): Promise<Buffer> => {
+    const unavailable = (why: string) =>
+      new AssetError(`Library image ${asset.libraryAssetId} ${why}.`);
+    const { data, error } = await db
+      .from("assets")
+      .select("workspace_id, status, origin, sha256, storage_path, verified_at")
+      .eq("id", asset.libraryAssetId)
+      .maybeSingle();
+    if (error) throw new Error(`Could not look up library image: ${error.message}`);
+    if (!data || data.workspace_id !== workspaceId)
+      throw unavailable("is not available to this workspace");
+    if (data.status !== "ready" || !data.verified_at)
+      throw unavailable("is not ready or has not passed integrity verification");
+    if (data.sha256 !== asset.sha256)
+      throw unavailable("does not match the version this composition references");
+    if (data.origin === "generated") {
+      const { data: approved, error: approvalError } = await db
+        .from("visual_assets")
+        .select("id")
+        .eq("asset_id", asset.libraryAssetId)
+        .eq("workspace_id", workspaceId)
+        .in("status", ["approved", "attached"])
+        .limit(1);
+      if (approvalError) throw new Error(`Could not check approval: ${approvalError.message}`);
+      if (!approved?.length) throw unavailable("has not been approved");
+    }
+    const { data: blob, error: downloadError } = await db.storage
+      .from(ASSETS_BUCKET)
+      .download(data.storage_path);
+    if (downloadError || !blob)
+      throw unavailable(`could not be read from storage (${downloadError?.message ?? "empty"})`);
     return Buffer.from(await blob.arrayBuffer());
   };
 }
@@ -111,16 +156,18 @@ export async function processNextJob(
     const paths = outputPaths(job);
     const file = join(workDir, "output.mp4");
 
+    const assets = {
+      allowedHosts: config.assetHosts,
+      resolveVoiceAsset: voiceResolverFor(db, job.workspace_id),
+      resolveLibraryImage: libraryImageResolverFor(db, job.workspace_id),
+    };
     let lastBeat = 0;
     let beat: Promise<void> = Promise.resolve();
     const result = await renderVideo({
       composition,
       output: file,
       ffmpegPath: config.ffmpegPath,
-      assets: {
-        allowedHosts: config.assetHosts,
-        resolveVoiceAsset: voiceResolverFor(db, job.workspace_id),
-      },
+      assets,
       signal: controller.signal,
       onProgress: ({ progress }) => {
         const now = Date.now();
@@ -157,6 +204,7 @@ export async function processNextJob(
       await renderStill({
         composition,
         frame: Math.floor(getCompositionDuration(composition) * 0.15),
+        assets,
       }),
       "image/png",
     );

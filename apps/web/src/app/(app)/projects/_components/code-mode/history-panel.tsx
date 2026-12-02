@@ -19,6 +19,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   narration: "Narration",
   director: "AI Director",
   restore: "Restored",
+  visual_assets: "Visual Asset Studio",
 };
 
 export function sourceLabel(source: string): string {

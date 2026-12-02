@@ -34,6 +34,7 @@ import {
   generateCandidates,
   getAssetSignedUrl,
   listImageModels,
+  liveImageProviders,
   proposeFromScene,
   reviewCandidate,
   uploadImageAsset,
@@ -169,6 +170,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, nam
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
   vi.stubEnv("ASSET_INTEGRITY_KEYS", TEST_KEY);
   apiHub.unlockConnection.mockResolvedValue({
     apiKey: SECRET,
@@ -384,6 +386,7 @@ describe("generating candidates", () => {
   });
 
   it("refuses providers without live calls before starting an attempt or decrypting keys", async () => {
+    vi.stubEnv("IMAGES_LIVE_PROVIDERS", "none");
     const { db, rpcCalls } = fakeDb({
       rpc: generationRpc(),
       rows: { visual_assets: candidateRows() },
@@ -725,7 +728,7 @@ describe("access, review and proposals", () => {
     });
     const models = await listImageModels(db, WS);
     expect(models.map((m) => [m.provider, m.id, m.live])).toEqual([
-      ["openai", "gpt-image-2", false],
+      ["openai", "gpt-image-2", true],
       ["mock", "mock-image-1", true],
     ]);
     expect(models[0]!.connectionLabel).toBe("OpenAI prod");
@@ -783,7 +786,15 @@ describe("live provider adapters through the verified pipeline (mocked fetch)", 
     },
   });
 
-  it("keeps live calls off unless IMAGES_LIVE_PROVIDERS enables the provider", async () => {
+  it("makes connected providers live by default; IMAGES_LIVE_PROVIDERS restricts them", () => {
+    expect([...liveImageProviders({} as NodeJS.ProcessEnv)].sort()).toEqual(["gemini", "openai"]);
+    expect([...liveImageProviders({ IMAGES_LIVE_PROVIDERS: "none" } as never)]).toEqual([]);
+    expect([...liveImageProviders({ IMAGES_LIVE_PROVIDERS: "gemini" } as never)]).toEqual([
+      "gemini",
+    ]);
+  });
+
+  it("refuses providers IMAGES_LIVE_PROVIDERS excludes, before any attempt or key use", async () => {
     const net = providerFetch([openaiOk(1)]);
     vi.stubEnv("IMAGES_LIVE_PROVIDERS", "gemini");
     const { db, rpcCalls } = fakeDb({

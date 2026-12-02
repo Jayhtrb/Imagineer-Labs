@@ -34,9 +34,11 @@ export class VideoError extends Error {
   }
 }
 
-function fromDbError(error: { code?: string } | null): VideoError {
+function fromDbError(error: { code?: string; message?: string } | null): VideoError {
   switch (error?.code) {
     case "42501":
+      if (error.message?.startsWith("Library image "))
+        return new VideoError(error.message.slice(0, 300), "forbidden");
       return new VideoError("You don't have permission to do that in this workspace.", "forbidden");
     case "P0002":
     case "PGRST116":
@@ -54,6 +56,9 @@ function fromDbError(error: { code?: string } | null): VideoError {
     case "23503":
     case "23514":
     case "22023":
+      // The database's library-image checks explain exactly what is wrong.
+      if (error.message?.startsWith("Library image "))
+        return new VideoError(error.message.slice(0, 300), "invalid");
       return new VideoError("Some details were not valid.", "invalid");
     default:
       return new VideoError("Something went wrong. Please try again.", "unknown");
@@ -313,6 +318,7 @@ export const CHANGE_SOURCES = [
   "narration",
   "director",
   "restore",
+  "visual_assets",
 ] as const;
 export type ChangeSource = (typeof CHANGE_SOURCES)[number];
 

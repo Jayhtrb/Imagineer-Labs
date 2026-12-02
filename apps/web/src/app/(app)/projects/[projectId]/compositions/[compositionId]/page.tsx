@@ -10,10 +10,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 import { getComposition, getProject, listRenderJobs } from "@/lib/video/service";
 import { listSegments, listVoiceConnections, resolveVoiceAssetUrls } from "@/lib/voice/service";
+import { sceneLibraryImage } from "@/lib/visual-assets/placement";
+import { listLibrary, resolveLibraryImageUrls } from "@/lib/visual-assets/studio";
 import { CompositionWorkspace } from "../../../_components/composition-workspace";
 import { DeleteCompositionButton } from "../../../_components/delete-composition";
 import { NarrationPanel } from "../../../_components/narration-panel";
 import { RenderButton, RenderList } from "../../../_components/render-panel";
+import { SceneImages } from "../../../_components/scene-images";
 
 export const metadata: Metadata = { title: "Composition" };
 
@@ -41,12 +44,20 @@ export default async function CompositionPage({
     getComposition(db, compositionId),
   ]);
   if (!project || !record || record.projectId !== project.id) notFound();
-  const [jobs, segments, voiceConnections, assetUrls] = await Promise.all([
+  const [jobs, segments, voiceConnections, voiceUrls, imageUrls, library] = await Promise.all([
     listRenderJobs(db, { workspaceId: workspace.id, compositionId }, 10),
     listSegments(db, compositionId, record.composition),
     listVoiceConnections(db, workspace.id),
     resolveVoiceAssetUrls(db, workspace.id, record.composition),
+    resolveLibraryImageUrls(db, workspace.id, record.composition),
+    listLibrary(db, workspace.id),
   ]);
+  // Preview-only signed URLs, keyed by composition asset id (never saved in the spec).
+  const assetUrls = { ...voiceUrls, ...imageUrls };
+  const projectLibrary = library.filter(
+    (item) =>
+      item.projectId === project.id || (item.projectId === null && item.origin === "upload"),
+  );
 
   const canEdit = hasRoleAtLeast(workspace.role, "member");
   const c = record.composition;
@@ -131,6 +142,40 @@ export default async function CompositionPage({
               <RenderList jobs={jobs} canManage={canEdit} createdLabels={createdLabels} />
             </CardContent>
           </Card>
+          {c && (
+            <Card className="mt-6">
+              <CardHeader>
+                <CardTitle>Scene images</CardTitle>
+                <CardDescription>
+                  Approved images from the asset library, one per scene. Each change is a new
+                  revision you can undo.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <SceneImages
+                  projectId={project.id}
+                  compositionId={record.id}
+                  revision={record.revision}
+                  canEdit={canEdit}
+                  library={projectLibrary}
+                  scenes={c.scenes.map((s) => {
+                    const image = sceneLibraryImage(c, s.id);
+                    return {
+                      id: s.id,
+                      name: s.name ?? s.id,
+                      current: image
+                        ? {
+                            libraryAssetId: image.asset.libraryAssetId,
+                            url: imageUrls[image.key] ?? null,
+                            label: image.asset.label ?? null,
+                          }
+                        : null,
+                    };
+                  })}
+                />
+              </CardContent>
+            </Card>
+          )}
           <Card className="mt-6">
             <CardHeader>
               <CardTitle>Narration</CardTitle>

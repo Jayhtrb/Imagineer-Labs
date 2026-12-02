@@ -13,6 +13,8 @@ export {
   loadAudioAsset,
   AssetError,
   type AssetPolicy,
+  type LibraryImageResolver,
+  sniffImageMime,
   type VoiceAssetResolver,
 } from "./assets";
 export { BUNDLED_FONTS, resolveFontFiles } from "./fonts";

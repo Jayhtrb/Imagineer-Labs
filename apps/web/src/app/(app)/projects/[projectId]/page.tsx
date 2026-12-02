@@ -1,9 +1,10 @@
 import { hasRoleAtLeast } from "@imagineer/shared";
-import { ChevronLeft, Clapperboard } from "lucide-react";
+import { ChevronLeft, Clapperboard, Images } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/shell/empty-state";
+import { buttonClassName } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { formatRelativeTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -39,7 +40,18 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
       <PageHeader
         title={project.name}
         description={project.description ?? "Compositions in this project."}
-        actions={canEdit ? <NewCompositionButton projectId={project.id} /> : undefined}
+        actions={
+          <>
+            <Link
+              href={`/projects/${project.id}/studio`}
+              className={buttonClassName({ variant: "secondary" })}
+            >
+              <Images className="h-4 w-4" aria-hidden="true" />
+              Visual Asset Studio
+            </Link>
+            {canEdit && <NewCompositionButton projectId={project.id} />}
+          </>
+        }
       />
 
       {compositions.length === 0 ? (

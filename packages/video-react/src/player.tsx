@@ -8,6 +8,7 @@ import {
   getTrackGain,
   resolveAudioTracks,
   synthesizeWav,
+  withResolvedImageSources,
   type Composition,
 } from "@imagineer/video-core";
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
@@ -114,6 +115,11 @@ export function Player({
   const [playing, setPlaying] = useState(autoPlay);
   const [muted, setMuted] = useState(false);
   const audioSources = useAudioSources(composition, assetUrls);
+  // Library images draw from short-lived signed URLs; the spec itself keeps ids only.
+  const visual = useMemo(
+    () => withResolvedImageSources(composition, assetUrls),
+    [composition, assetUrls],
+  );
   const resolvedAudio = useMemo(() => resolveAudioTracks(composition), [composition]);
   const speechWindows = useMemo(() => getSpeechWindows(resolvedAudio), [resolvedAudio]);
   const audioRefs = useRef(new Map<string, HTMLAudioElement>());
@@ -214,7 +220,7 @@ export function Player({
     >
       <div className="relative w-full bg-black" style={{ aspectRatio: aspect }}>
         <CompositionFrame
-          composition={composition}
+          composition={visual}
           frame={currentFrame}
           idPrefix="preview"
           width="100%"

@@ -2,7 +2,7 @@ import { buildComposition, resolveFormat, reviewDocument } from "@imagineer/dire
 import { hasRoleAtLeast } from "@imagineer/shared";
 import { getSceneSpans } from "@imagineer/video-core";
 import { CompositionFrame } from "@imagineer/video-react";
-import { ArrowUpRight, ChevronLeft } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, Images } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -86,6 +86,25 @@ export default async function DirectorSessionPage({
     versions.map((v) => [v.id, formatRelativeTime(v.createdAt)]),
   );
   const speakers = doc.cast.map((c) => c.speaker);
+
+  // Scene visuals progress (Visual Asset Studio candidates made from this storyboard).
+  const { data: visualRows } = doc.storyboard
+    ? await db
+        .from("visual_assets")
+        .select("source_scene_id, status")
+        .eq("source_session_id", session.id)
+        .limit(2000)
+    : { data: [] };
+  const visuals = new Map<string, { total: number; review: number; approved: number }>();
+  for (const row of visualRows ?? []) {
+    if (!row.source_scene_id || row.status === "archived") continue;
+    const v = visuals.get(row.source_scene_id) ?? { total: 0, review: 0, approved: 0 };
+    v.total++;
+    if (row.status === "generated") v.review++;
+    if (row.status === "approved" || row.status === "attached") v.approved++;
+    visuals.set(row.source_scene_id, v);
+  }
+  const studioHref = `/projects/${session.projectId}/studio?session=${session.id}`;
 
   return (
     <>
@@ -225,6 +244,48 @@ export default async function DirectorSessionPage({
 
           <Step
             n={3}
+            id="step-visuals"
+            title="Scene visuals"
+            description="Turn each scene's visual direction into an image prompt, generate candidates, compare and approve them in the Visual Asset Studio. Nothing is inserted until you choose to."
+          >
+            {doc.storyboard ? (
+              <div className="flex flex-col gap-3">
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {doc.storyboard.scenes.map((scene, i) => {
+                    const v = visuals.get(scene.id);
+                    return (
+                      <li key={scene.id}>
+                        <Link
+                          href={`${studioHref}#scene-${scene.id}`}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm hover:border-border-strong"
+                        >
+                          <span className="min-w-0 truncate">
+                            <span className="text-subtle">{i + 1}.</span> {scene.title}
+                          </span>
+                          <span className="flex shrink-0 gap-1">
+                            {v?.approved ? (
+                              <Badge tone="success">{v.approved} approved</Badge>
+                            ) : null}
+                            {v?.review ? <Badge tone="purple">{v.review} to review</Badge> : null}
+                            {!v && <Badge tone="neutral">No images</Badge>}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Link href={studioHref} className={buttonClassName({ variant: "secondary" })}>
+                  <Images className="h-4 w-4" aria-hidden="true" />
+                  Open Visual Asset Studio
+                </Link>
+              </div>
+            ) : (
+              <p className="text-sm text-subtle">Generate a storyboard first.</p>
+            )}
+          </Step>
+
+          <Step
+            n={4}
             id="step-review"
             title="Review & approve"
             description="Check the preview and the checklist. Approval builds an editable composition — it never renders automatically."

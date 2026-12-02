@@ -39,7 +39,7 @@ import type { DB } from "@/lib/video/service";
 const asJson = (value: unknown): Json => JSON.parse(JSON.stringify(value ?? null)) as Json;
 
 /**
- * Visual Asset Studio data layer (Phase 5.5, Increment 1 — no UI yet).
+ * Visual Asset Studio data layer (generation, review, uploads, access).
  *
  * Every call uses the caller's Supabase session, so RLS and the lifecycle
  * RPCs' role checks are the authorization boundary. Provider keys come only
@@ -103,15 +103,18 @@ export function isMockImagesEnabled(env: NodeJS.ProcessEnv = process.env): boole
 }
 
 /**
- * Image providers allowed to make real (paid) calls, from server
- * configuration: IMAGES_LIVE_PROVIDERS="openai,gemini". Empty by default —
- * live generation stays off until explicitly enabled (keep it off in
- * production until the integration's security review is complete).
+ * Image providers allowed to make real (paid) calls. Every connected provider
+ * is live by default — credentials still come only from the API Hub, and a
+ * workspace generates only through connections it has added. Operators can
+ * restrict this with IMAGES_LIVE_PROVIDERS: a comma-separated allow-list
+ * ("openai", "gemini") or "none" to turn real calls off entirely.
  */
 export function liveImageProviders(env: NodeJS.ProcessEnv = process.env): Set<ImageProviderId> {
+  const raw = env.IMAGES_LIVE_PROVIDERS?.trim();
+  if (!raw) return new Set<ImageProviderId>(["openai", "gemini"]);
   const out = new Set<ImageProviderId>();
-  for (const raw of (env.IMAGES_LIVE_PROVIDERS ?? "").split(",")) {
-    const id = raw.trim().toLowerCase();
+  for (const part of raw.split(",")) {
+    const id = part.trim().toLowerCase();
     if (id === "openai" || id === "gemini") out.add(id);
   }
   return out;
@@ -224,7 +227,16 @@ export async function listImageModels(
 /** Proposes candidates from an AI Director storyboard scene's visual direction. */
 export async function proposeFromScene(
   db: DB,
-  input: { sessionId: string; sceneId: string; candidates: number; aspectRatio?: AspectRatio },
+  input: {
+    sessionId: string;
+    sceneId: string;
+    candidates: number;
+    aspectRatio?: AspectRatio;
+    /** The user's edit of the proposal; the AI proposal is kept as provenance. */
+    prompt?: string;
+    negativePrompt?: string;
+    quality?: ImageQuality;
+  },
 ): Promise<{
   ids: string[];
   prompt: string;
@@ -245,21 +257,28 @@ export async function proposeFromScene(
     palette: doc.storyboard.palette,
     aspectRatio: input.aspectRatio,
   });
+  const prompt = input.prompt?.trim() || proposal.prompt;
+  const negativePrompt =
+    input.negativePrompt !== undefined
+      ? input.negativePrompt.trim() || null
+      : proposal.negativePrompt;
   const { data, error } = await db.rpc("propose_visual_assets", {
     p_project_id: session.session.projectId,
-    p_prompt: proposal.prompt,
-    p_negative_prompt: proposal.negativePrompt ?? "",
+    p_prompt: prompt,
+    p_negative_prompt: negativePrompt ?? "",
     p_aspect_ratio: proposal.aspectRatio,
     p_candidates: input.candidates,
+    p_quality: input.quality ?? "standard",
     p_source_session_id: input.sessionId,
     p_source_version_id: session.current!.id,
     p_source_scene_id: scene.id,
+    p_proposed_prompt: proposal.prompt,
   });
   if (error) throw fromDbError(error);
   return {
     ids: (data as string[] | null) ?? [],
-    prompt: proposal.prompt,
-    negativePrompt: proposal.negativePrompt,
+    prompt,
+    negativePrompt,
     aspectRatio: proposal.aspectRatio,
   };
 }

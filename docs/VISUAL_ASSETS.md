@@ -10,15 +10,11 @@ Video Engine. The workflow is **hybrid**:
 4. Only approved assets can be inserted into a composition, and only by an explicit user action.
    Nothing is inserted, replaced or altered automatically.
 
-> **Status: Increments 1, 1.1 and 2.1.** Done so far:
->
-> - the architecture, schemas, asset lifecycle and storage;
-> - asset integrity;
-> - **production OpenAI and Gemini image adapters**.
->
-> There is **no UI** yet. **Live provider calls are off by default.** They run only for providers
-> listed in `IMAGES_LIVE_PROVIDERS`; keep that unset in production until the security review is
-> done. The offline mock provider exercises the whole lifecycle. Video generation is out of scope.
+> **Status: Phase 5.5 complete.** The Visual Asset Studio is usable end to end: storyboard →
+> visual prompt → generate candidates → compare → approve → insert into a scene → preview →
+> render. Real OpenAI and Gemini calls go through each workspace's API Hub connections
+> (`IMAGES_LIVE_PROVIDERS` can restrict them); the offline mock provider covers development and
+> tests. Video generation is out of scope.
 
 ```
 AI Director scene ──proposeScenePrompt──▶ prompt proposal (editable)
@@ -30,7 +26,7 @@ AI Director scene ──proposeScenePrompt──▶ prompt proposal (editable)
                                               ▼
        validate bytes (untrusted) ─▶ private bucket "assets" ─▶ complete_visual_candidate
                                               ▼
-                     generated ──review_visual_asset──▶ approved ─(explicit, Increment 2)─▶ attached
+                     generated ──review_visual_asset──▶ approved ─(user inserts into a scene)─▶ attached
                           │                                 │
                           └────────▶ rejected ◀─────────────┘     failed ─▶ retry · archived
 ```
@@ -163,9 +159,67 @@ offered. Discovery filters the model list the API Hub already holds for each con
 
 ### Live calls
 
-`IMAGES_LIVE_PROVIDERS=openai,gemini` (server-only) enables real calls per provider. When it is
-unset, adapters refuse with `not_enabled` before an attempt is started or a key is decrypted.
-Automated tests never make real calls; they mock `fetch`.
+Every provider a workspace has connected in the API Hub makes real calls. Operators can restrict
+this with `IMAGES_LIVE_PROVIDERS` (server-only): a comma-separated allow-list (`openai`,
+`gemini`) or `none`. Excluded providers are refused with `not_enabled` before an attempt starts or
+a key is decrypted. Automated tests never make real calls; they mock `fetch`.
+
+## The studio (user workflow)
+
+| Where                                                       | What the user does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AI Director** → step 3 "Scene visuals"                    | Sees per-scene progress (to review / approved) and opens the studio at a scene.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Project → Visual Asset Studio** (`/projects/[id]/studio`) | One section per storyboard scene. The AI-proposed prompt (from the scene's visual direction, palette and on-screen text) is pre-filled and **editable**; choose candidates, quality and model, then Generate. Candidates appear grouped by proposal with status, provider and model. Open any one full size with its prompt, the original AI proposal (kept when edited), negative prompt, settings, provider request id, revised prompt, file details, verified SHA-256 and lifecycle history. Tick 2–4 to **compare** side by side. **Approve**, **reject** (reconsider later), **archive**, **retry** failed ones, or generate **more alternatives** (a new proposal from the same source, optionally re-prompted). **Insert** an approved image into a scene of the chosen composition. Search, filter (needs review, approved & in use, rejected, failed, archived, full history), filter by provider and sort. Custom prompts and uploads live in the same page. |
+| **Assets** (`/assets`)                                      | The workspace library: generated and uploaded collections, project filter, "approved only", search and sort, full-size view with provenance, and uploads.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Composition → Scene images**                              | Choose / replace / remove the image of each scene from the project's approved images and uploads. The preview player draws it immediately.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Every write is an explicit user action. Nothing is generated, approved, inserted or replaced
+automatically; approving a new candidate never changes a composition that uses an older one.
+
+## Compositions and rendering
+
+**Reference format.** An inserted image is stored in `spec.assets` as
+
+```json
+{
+  "kind": "library_image",
+  "libraryAssetId": "<assets.id>",
+  "sha256": "<hex>",
+  "width": 1536,
+  "height": 864,
+  "label": "…"
+}
+```
+
+and drawn by an ordinary `image` layer. The spec never holds a signed URL or image bytes.
+Insertion (`insertImageIntoScene`, `apps/web/src/lib/visual-assets/studio.ts`) adds a
+full-frame `cover` layer (`studio-image`) beneath the scene's other layers plus a 35 % scrim
+(`studio-scrim`) for text legibility; replacing swaps only the asset and keeps any edits made to
+the layer. Each insertion, replacement or removal is a normal `save_composition` revision
+(source `visual_assets`), so the previous revision is a checkpoint and can be restored from
+Code Mode → History. Uploads are insertable too: an upload is approved by the member who adds it.
+
+**Database guard** (`20261211000000_visual_asset_composition.sql`). Whatever writes the spec
+(Creative Mode, Code Mode, checkpoint restore, the Director), a trigger checks every
+`library_image` reference before the write: the asset must be in the composition's workspace
+(else `42501`), `ready` with integrity verification, match the pinned SHA-256, and be approved
+(an `approved`/`attached` candidate, or an upload). A second trigger then moves newly referenced
+candidates `approved → attached` with the composition and revision. `attached` is terminal, so a
+candidate in use can't be rejected or archived; with no client delete path for assets or files
+(and `on delete restrict` from candidates), every revision, checkpoint and queued render job
+that references an image keeps working.
+
+**Preview.** The composition page resolves `library_image` references to 15-minute signed
+URLs (only for the composition's own workspace and only when the stored hash matches) and passes
+them to the player, which substitutes them at draw time (`withResolvedImageSources`).
+
+**Render** (`services/render-worker`, `libraryImageResolverFor`). The worker uses the service
+role, so it enforces the rules itself: the asset must belong to the job's workspace, be `ready`
+and verified, match the pinned hash, and be approved; the bytes are read only from the private
+path on the asset row — never from anything in the composition. The renderer then re-hashes the
+bytes against the pinned SHA-256 and sniffs the real format before inlining them. Any failure is
+a permanent, clearly worded job failure (e.g. `Library image "lib-…" failed its integrity check`).
+The poster frame uses the same resolver.
 
 ## Asset lifecycle
 
@@ -180,7 +234,7 @@ Automated tests never make real calls; they mock `fetch`.
 | `failed`     | Provider error, invalid image, or no image returned (`error_code`)                  | generating (retry), archived    |
 | `approved`   | A member explicitly approved it; now **insertable**                                 | attached, rejected, archived    |
 | `rejected`   | A member explicitly rejected it                                                     | approved (reconsider), archived |
-| `attached`   | Recorded as inserted into a composition revision by the user                        | — (detach comes later)          |
+| `attached`   | Referenced by a composition (set by the database when the user inserts it)          | — (terminal: kept for renders)  |
 | `archived`   | Hidden from the studio                                                              | —                               |
 
 - The database enforces transitions. A trigger checks `private.visual_asset_transitions` on every
@@ -206,11 +260,10 @@ Automated tests never make real calls; they mock `fetch`.
   everything, including history, but can't change anything. Every RPC checks the role on the row's
   workspace.
 - Approval requires a stored, ready image (`asset_id`). Generation never approves anything.
-- `record_visual_asset_attachment` only _records_ that a user inserted an approved asset into a
-  specific, existing composition revision. It never edits a composition, and the composition
-  must be in the same workspace. The insertion itself is Increment 2's explicit user action. It
-  will go through the normal `save_composition` path, so it creates a checkpointed revision and
-  can be undone.
+- Insertion is the user's explicit action and goes through the normal `save_composition` path,
+  so it creates a checkpointed revision that can be undone. The database marks the candidate
+  `attached` when a saved spec first references it. (`record_visual_asset_attachment` remains for
+  recording an attachment explicitly; it never edits a composition.)
 
 ## Storage and security boundaries
 
@@ -243,8 +296,9 @@ Automated tests never make real calls; they mock `fetch`.
   - Files are capped at 20 MB; SHA-256 and MD5 are recorded.
 - **Integrity before "ready":** see [Asset integrity](#asset-integrity) below.
 - **No server-side URL fetching:** the server never fetches user-supplied URLs. Image bytes arrive
-  only from the provider's API response or from an upload body. If a provider can return image
-  URLs, Increment 2 must request inline data, or fetch only from that provider's own fixed hosts.
+  only from the provider's API response (inline base64; URL-only responses are rejected) or from
+  an upload body. Compositions never carry URLs for library images, so renders can't be pointed
+  at arbitrary hosts either.
 - **Prompts as data:** Director scene text is cleaned before going into a prompt (control
   characters and `<>{}` removed). Prompts are data sent to a provider. They are never executed,
   and never mixed with credentials.
@@ -362,16 +416,16 @@ private data.
   object a member stored deliberately, stay in that workspace's folder as unregistered junk.
   They are never `ready`, never signed and never listed as assets. Cleanup needs a service-role
   job (future work).
-- **Re-validation on use.** Any consumer of an asset, such as composition insertion and rendering
-  in Increment 2, should check that `status = 'ready'` and verify the bytes' SHA-256 against the
-  row before use.
+- **Re-validation on use.** Insertion and rendering re-check `status = 'ready'`, verification,
+  approval and the pinned SHA-256; the renderer re-hashes the actual bytes.
 
 ### Other limitations
 
-- The renderer can't yet read library assets: composition image assets are `data:` URIs or
-  allow-listed `https://` URLs. Increment 2 must choose how an approved library asset is
-  referenced at render time, e.g. a workspace-checked reference resolved like voice takes. That
-  is where the SHA-256 re-check belongs.
+- Scene images are full-frame backgrounds. Other placements (picture-in-picture, several images
+  per scene) can be made in Code Mode with the same `library_image` reference.
+- Signed gallery URLs last 15 minutes; an expired one refreshes the page data on load error.
+- The Director's own preview (before approval) doesn't show library images; they belong to
+  compositions.
 
 ## Provenance and licensing
 
@@ -407,9 +461,11 @@ private data.
 
 ## Data model
 
-Migrations `supabase/migrations/20261207000000_visual_assets.sql` and
+Migrations `supabase/migrations/20261207000000_visual_assets.sql`,
 `20261208000000_asset_integrity.sql` (integrity keys, verification columns, fail-closed
-completion):
+completion), `20261209000000_image_usage_details.sql` and
+`20261211000000_visual_asset_composition.sql` (composition reference guard, `attached` pinning,
+`proposed_prompt`):
 
 - **Types:** `visual_asset_status`, `asset_origin` (upload/generated), `asset_status`
   (pending/ready/archived).
@@ -428,10 +484,29 @@ completion):
 - **Storage:** the `assets` bucket and its policies. The usage `unit` checks gain `images`.
 - **Limits:** 8 candidates per proposal and attempt; 4 running attempts per workspace.
 
-Server layer: `apps/web/src/lib/visual-assets/service.ts`. It covers model listing, proposals
-(from a scene or custom), generation, review, archive, uploads, signed URLs, listings and history.
+Server layer: `apps/web/src/lib/visual-assets/service.ts` (model listing, proposals from a scene
+or custom, generation, review, archive, uploads, signed URLs), `studio.ts` (read models,
+alternatives, scene proposals, insertion, preview URLs) and `placement.ts` (pure composition
+edits). UI: `apps/web/src/app/(app)/assets/` (actions, library, studio components),
+`projects/[projectId]/studio`, the composition page's Scene images card and the Director's
+Scene visuals step.
 
 ## Testing
+
+- `e2e/visual-assets.e2e.cjs` (`pnpm e2e:visual-assets`, offline Director and image providers):
+  storyboard → edited prompt → 2 candidates (original prompt kept) → signed-URL gallery →
+  compare → full-size provenance → reject one, approve one → insert (new revision, previous
+  checkpoint, spec holds only id + hash, candidate pinned) → alternatives → history filter →
+  composition preview draws the image → **render worker produces an MP4 containing it** →
+  overwriting the stored bytes makes the next render fail its integrity check → library and
+  Director views.
+- `supabase/rls-tests/visual_asset_composition_rls.sql`: cross-workspace, unapproved, pending,
+  wrong-hash and unknown references refused with nothing written; pinning and audit; attached
+  candidates can't be rejected or archived; replacement keeps the previous checkpoint; restore;
+  viewers can't write; isolation; the checks aren't client-callable.
+- Unit: `library_image` schema and preview substitution (`video-core`); resolution, hash and
+  format checks in the renderer; the worker's resolver (workspace, readiness, verification,
+  hash, approval, storage failure); `placement.test.ts`.
 
 - `packages/images` (70 tests, incl. metadata stripping and 35 provider contract tests in
   `adapters.contract.test.ts` — mocked `fetch`, no paid calls):

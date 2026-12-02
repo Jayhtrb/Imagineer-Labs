@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +151,55 @@ describe("asset policy", () => {
     await expect(inlineImageAssets(assertComposition(tiny()), { maxBytes: 10 })).rejects.toThrow(
       /too large/,
     );
+  });
+
+  describe("library images", () => {
+    const png = Buffer.from(PNG_1PX.split(",")[1]!, "base64");
+    const sha = createHash("sha256").update(png).digest("hex");
+    const withLibrary = (sha256 = sha) =>
+      assertComposition(
+        tiny({
+          assets: {
+            dot: {
+              kind: "library_image",
+              libraryAssetId: "0f0e0d0c-0b0a-4908-8706-050403020100",
+              sha256,
+              width: 1,
+              height: 1,
+            },
+          },
+          audio: [],
+        }),
+      );
+
+    it("inlines resolved bytes after verifying the pinned SHA-256 and real format", async () => {
+      const resolve = vi.fn(async () => png);
+      const inlined = await inlineImageAssets(withLibrary(), { resolveLibraryImage: resolve });
+      expect(resolve).toHaveBeenCalledWith(
+        expect.objectContaining({ libraryAssetId: "0f0e0d0c-0b0a-4908-8706-050403020100" }),
+      );
+      expect(inlined.assets.dot).toEqual({ kind: "image", src: PNG_1PX });
+      expect(
+        await renderStill({
+          composition: withLibrary(),
+          frame: 0,
+          assets: { resolveLibraryImage: resolve },
+        }),
+      ).toBeInstanceOf(Buffer);
+    });
+
+    it("fails clearly without a resolver, on a hash mismatch, or on non-image bytes", async () => {
+      await expect(inlineImageAssets(withLibrary())).rejects.toThrow(/no library resolver/);
+      await expect(
+        inlineImageAssets(withLibrary("b".repeat(64)), { resolveLibraryImage: async () => png }),
+      ).rejects.toThrow(/integrity check/);
+      const html = Buffer.from("<html>");
+      await expect(
+        inlineImageAssets(withLibrary(createHash("sha256").update(html).digest("hex")), {
+          resolveLibraryImage: async () => html,
+        }),
+      ).rejects.toThrow(/not a PNG, JPEG or WebP/);
+    });
   });
 
   it("synthesizes WAV audio for synth assets", async () => {
