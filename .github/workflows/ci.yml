@@ -44,3 +44,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql
       - name: Run migration tests
         run: bash scripts/test-migrations.sh
+
+  worker-image:
+    name: Render worker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Validates the deployable render-worker artifact (ffmpeg + pnpm's
+      # filtered install) exactly as it would be built for production.
+      - name: Build render-worker image
+        run: docker build -f services/render-worker/Dockerfile -t imagineer-render-worker:ci .

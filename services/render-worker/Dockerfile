@@ -5,7 +5,7 @@
 # with ffmpeg and uploads them to the private `renders` bucket. It must run
 # somewhere with ffmpeg and the service-role key — NOT inside the Vercel web app.
 #
-# Build (from the repo root, with services/render-worker/.dockerignore active):
+# Build (from the repo root; the root .dockerignore keeps node_modules/.git out):
 #   docker build -f services/render-worker/Dockerfile -t imagineer-render-worker .
 #
 # Run:
