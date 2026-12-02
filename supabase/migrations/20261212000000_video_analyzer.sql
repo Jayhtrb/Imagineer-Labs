@@ -48,6 +48,31 @@ create trigger reference_videos_set_updated_at
   before update on public.reference_videos
   for each row execute function private.set_updated_at();
 
+-- A reference video may only be attached to a project in its own workspace
+-- (mirrors the composite-FK invariant used by video_compositions). Raised as
+-- foreign_key_violation so callers see it as a bad project reference.
+create or replace function private.enforce_reference_project_workspace()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.project_id is not null and not exists (
+    select 1 from public.projects p
+    where p.id = new.project_id and p.workspace_id = new.workspace_id
+  ) then
+    raise exception 'reference video project must belong to the same workspace'
+      using errcode = '23503';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger reference_videos_project_ws
+  before insert or update of project_id, workspace_id on public.reference_videos
+  for each row execute function private.enforce_reference_project_workspace();
+
 -- ─── RLS ────────────────────────────────────────────────────────────────────
 alter table public.reference_videos enable row level security;
 
