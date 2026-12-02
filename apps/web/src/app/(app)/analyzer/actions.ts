@@ -19,6 +19,7 @@ import { createReferenceUploadSchema } from "@/lib/analyzer/schemas";
 import { createSession } from "@/lib/director/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { assertWithinPlan, UsageLimitError } from "@/lib/usage/service";
 
 /**
  * Video Analyzer actions. Every mutation re-authenticates and takes the
@@ -60,6 +61,8 @@ async function requireRole(role: WorkspaceRole) {
 }
 
 function failure(error: unknown): AnalyzerActionState {
+  if (error instanceof UsageLimitError)
+    return { ok: false, error: error.message, nonce: Date.now() };
   if (error instanceof AnalyzerError) return { ok: false, error: error.message, nonce: Date.now() };
   if (
     error &&
@@ -125,11 +128,13 @@ export async function runAnalysisAction(
   formData: FormData,
 ): Promise<AnalyzerActionState> {
   try {
-    await requireRole("member");
+    const workspace = await requireRole("member");
+    const db = await createClient();
+    await assertWithinPlan(db, workspace.id, "maxAiGenerationsPerMonth");
     const videoId = text(formData, "videoId");
     if (!z.uuid().safeParse(videoId).success)
       return { ok: false, error: "Unknown video.", nonce: Date.now() };
-    const { model } = await runAnalysis(await createClient(), videoId);
+    const { model } = await runAnalysis(db, videoId);
     revalidatePath(`/analyzer/${videoId}`);
     return { ok: true, message: `Analysis complete using ${model}.`, nonce: Date.now() };
   } catch (error) {
@@ -183,6 +188,8 @@ export async function useInDirectorAction(
       tone: video.insights?.narration.tone ?? undefined,
       hook: video.insights?.hooks[0]?.description ?? undefined,
     });
+    // Creating a session without a project creates one — enforce the project limit.
+    if (!video.projectId) await assertWithinPlan(db, workspace.id, "maxProjects");
     sessionId = await createSession(db, workspace.id, {
       brief: {
         idea: seed.idea,

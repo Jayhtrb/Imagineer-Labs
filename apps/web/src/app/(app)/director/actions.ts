@@ -103,6 +103,8 @@ export async function createSessionAction(
     const projectId = optional(formData, "projectId");
     if (projectId && !z.uuid().safeParse(projectId).success)
       return { ok: false, error: "Unknown project.", nonce: Date.now() };
+    // A session without a project creates one, so it counts against the project limit.
+    if (!projectId) await assertWithinPlan(await createClient(), workspace.id, "maxProjects");
     const title = (optional(formData, "title") ?? brief.data.idea.split(/[.!?\n]/)[0]!).slice(
       0,
       120,

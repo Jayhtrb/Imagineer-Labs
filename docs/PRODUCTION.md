@@ -99,9 +99,10 @@ Plan limits are defined in `apps/web/src/lib/usage/plans.ts` and enforced by
 | Pro   | 20        | 100             | 1000                   |
 | Scale | unlimited | unlimited       | unlimited              |
 
-Enforcement is in the application layer (render requests and model-generating
-Director operations) and is mirrored by the database's hard backstops (e.g. the
-max active render jobs check). Limits read the workspace's tier from the
+Enforcement is in the application layer (render requests, project creation, and
+every model-generating entry point — Director operations, the Video Analyzer and
+the Virality Lab) and is mirrored by the database's hard backstops (e.g. the max
+active render jobs check). Limits read the workspace's tier from the
 `get_workspace_plan` RPC, which defaults to `free` when no `workspace_plans` row
 exists.
 

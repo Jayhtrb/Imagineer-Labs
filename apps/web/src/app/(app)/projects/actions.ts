@@ -98,6 +98,7 @@ export async function createProjectAction(
   let projectId: string;
   try {
     const workspace = await requireMember();
+    await assertWithinPlan(await createClient(), workspace.id, "maxProjects");
     const parsed = projectInputSchema.safeParse({
       name: text(formData, "name"),
       description: text(formData, "description"),

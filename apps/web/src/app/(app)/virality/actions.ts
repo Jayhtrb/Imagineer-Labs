@@ -15,6 +15,7 @@ import {
 } from "@/lib/skills/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { assertWithinPlan, UsageLimitError } from "@/lib/usage/service";
 
 /**
  * Virality Lab actions. `runReviewAction` is the explicit, user-initiated
@@ -53,6 +54,8 @@ async function requireAdmin() {
 }
 
 function failure(error: unknown): ReviewActionState {
+  if (error instanceof UsageLimitError)
+    return { ok: false, error: error.message, nonce: Date.now() };
   if (error instanceof SkillsError) return { ok: false, error: error.message, nonce: Date.now() };
   if (
     error &&
@@ -76,6 +79,8 @@ export async function runReviewAction(
 ): Promise<ReviewActionState> {
   try {
     const workspace = await requireMember();
+    const db = await createClient();
+    await assertWithinPlan(db, workspace.id, "maxAiGenerationsPerMonth");
     const contentText = text(formData, "content").trim();
     if (!contentText)
       return {
@@ -97,7 +102,6 @@ export async function runReviewAction(
         nonce: Date.now(),
       };
 
-    const db = await createClient();
     const { id } = await runReview(db, workspace.id, parsed.data);
     const review = await loadReview(db, id);
     revalidatePath("/virality");
