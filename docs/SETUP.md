@@ -71,6 +71,10 @@ Email confirmation is disabled locally (`supabase/config.toml`), so sign-up logs
 pnpm dev          # http://localhost:3000
 ```
 
+`pnpm dev` and `pnpm build` first copy the pinned Monaco editor into `apps/web/public/monaco/`
+(git-ignored), so Code Mode never loads code from a CDN. `DIRECTOR_MOCK_PROVIDER` also controls
+the offline Code Mode assistant.
+
 ## Video rendering (optional)
 
 ```bash
@@ -90,6 +94,13 @@ pnpm build        # production build
 pnpm db:test      # migrations + RLS tenant-isolation tests on a throwaway Postgres
 ```
 
+End-to-end check of Code Mode (real Chromium; needs Playwright, `psql`, the local Supabase stack and
+the app running with `DIRECTOR_MOCK_PROVIDER=true`):
+
+```bash
+pnpm e2e:code-mode
+```
+
 `pnpm db:test` needs PostgreSQL server binaries (`initdb`, `pg_ctl`). It uses a minimal stub of
 Supabase's `auth` schema; for full fidelity use `supabase db reset` against the local stack.
 
@@ -107,3 +118,8 @@ pnpm dlx supabase gen types typescript --local > apps/web/src/lib/supabase/datab
   environment variables in the host's settings — `NEXT_PUBLIC_*` values are inlined at build
   time, so they must be present when building.
 - Apply migrations with `supabase db push` (or in CI) before deploying code that depends on them.
+- Keep the security headers in `next.config.ts`: every route except `/sandbox/*` sends
+  `X-Frame-Options: DENY`. The sandbox runner sets its own CSP (`frame-ancestors 'self'`, no
+  network) and must stay excluded from the auth proxy (`src/proxy.ts`). If you add a site-wide CSP,
+  exclude `/sandbox/runner` from it and allow `/monaco/` scripts and workers (`blob:`) for the
+  editor.

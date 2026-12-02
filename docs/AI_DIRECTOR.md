@@ -155,7 +155,7 @@ has been rendered yet, and renders with the normal **Render MP4** button.
 - Extends scenes whose narration is longer than the scene and adds estimated subtitles.
 
 Because compiled output is ordinary composition JSON, it remains editable afterwards in the
-composition editor (Creative Mode). A full Code Mode is not part of this phase.
+composition editor (Creative Mode or [Code Mode](CODE_MODE.md)).
 
 ## Security and tenancy
 
@@ -186,6 +186,6 @@ through the three steps.
   but no image model is called. Stock or uploaded media must be added in the composition editor.
 - Narration length is estimated from word count before audio exists; the real take length is
   applied when placed on the timeline.
-- Code Mode (editing the composition as code) is not implemented; Creative Mode editing is.
+- Approved compositions are edited afterwards in Creative Mode or [Code Mode](CODE_MODE.md).
 - Prompt quality was tuned against the offline director and schema tests; real-model output
   quality depends on the model chosen.

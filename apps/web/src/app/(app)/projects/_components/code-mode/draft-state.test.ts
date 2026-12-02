@@ -112,12 +112,26 @@ describe("Creative Mode ↔ Code Mode synchronisation", () => {
     expect(isDirty(discarded, analyze(discarded))).toBe(false);
   });
 
+  it("keeps edits typed while a save was in flight as unsaved", () => {
+    const base = demo();
+    let state = edit(initDraft(saved(1, base)), (c) => {
+      c.name = "Sent";
+    });
+    const sent = analyze(state).composition!;
+    state = edit(state, (c) => {
+      c.name = "Typed during save";
+    });
+    state = markSaved(state, sent, 2);
+    expect(state.base?.name).toBe("Sent");
+    expect(isDirty(state, analyze(state))).toBe(true);
+  });
+
   it("ignores its own save arriving back from the server", () => {
     const base = demo();
     let state = edit(initDraft(saved(1, base)), (c) => {
       c.name = "Saved from code";
     });
-    state = markSaved(state, analyze(state), 2);
+    state = markSaved(state, analyze(state).composition!, 2);
     const echoed = analyze(state).composition!;
     const after = receiveSaved(state, saved(2, echoed), analyze(state));
     expect(after).toBe(state);

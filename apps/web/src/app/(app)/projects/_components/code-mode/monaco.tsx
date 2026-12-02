@@ -29,6 +29,8 @@ type MonacoApi = Parameters<BeforeMount>[0];
 type CodeEditorInstance = Parameters<OnMount>[0];
 
 export interface EditorApi {
+  /** The editor's current text (authoritative, even before React re-renders). */
+  getValue(): string;
   /** Replaces the whole text as one undoable edit (Ctrl/⌘+Z restores). */
   replaceAll(text: string): void;
   format(): void;
@@ -182,9 +184,13 @@ export function CodeEditor({
   const editorRef = useRef<CodeEditorInstance | null>(null);
   const monacoRef = useRef<MonacoApi | null>(null);
   const saveRef = useRef(onSave);
+  const changeRef = useRef(onChange);
+  const valueRef = useRef(value);
   useEffect(() => {
     saveRef.current = onSave;
-  }, [onSave]);
+    changeRef.current = onChange;
+    valueRef.current = value;
+  }, [onSave, onChange, value]);
 
   // Diagnostics → markers.
   useEffect(() => {
@@ -245,12 +251,21 @@ export function CodeEditor({
       theme="imagineer"
       loading={loading}
       beforeMount={configure}
-      onChange={(v) => onChange(v ?? "")}
       onMount={(editor, monaco) => {
         editorRef.current = editor;
         monacoRef.current = monaco;
+        // Subscribe here rather than via the wrapper's onChange (attached in a
+        // later effect) so no edit made right after mount is ever missed.
+        const subscription = editor.onDidChangeModelContent(() => {
+          changeRef.current(editor.getValue());
+        });
+        editor.onDidDispose(() => subscription.dispose());
+        // The editor exists slightly before onMount runs; report anything typed
+        // (or pasted) in that window so React's draft never diverges from it.
+        if (editor.getValue() !== valueRef.current) changeRef.current(editor.getValue());
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current?.());
         onReady?.({
+          getValue: () => editor.getValue(),
           replaceAll(text) {
             const model = editor.getModel();
             if (!model) return;

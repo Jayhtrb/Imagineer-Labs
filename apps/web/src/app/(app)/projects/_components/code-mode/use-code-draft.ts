@@ -131,6 +131,8 @@ export function useCodeDraft(compositionId: string, saved: SavedVersion) {
     analysis,
     dirty,
     lastValid,
+    /** Analysis of the live (not deferred) draft — use for saving and requests. */
+    current: now,
     /** What the preview should show. */
     preview: analysis.ok ? analysis.composition : lastValid,
     recovery,
@@ -165,8 +167,8 @@ export function useCodeDraft(compositionId: string, saved: SavedVersion) {
       if (result.ok) setState(result.state);
       return result;
     },
-    markSaved(revision: number) {
-      setState((s) => markSaved(s, analyze(s), revision));
+    markSaved(revision: number, savedComposition: Composition) {
+      setState((s) => markSaved(s, savedComposition, revision));
       writeRecovery(compositionId, null);
     },
     restoreRecovery() {

@@ -92,6 +92,14 @@ Migration `supabase/migrations/20261203000000_video_engine.sql`:
   `/renders/<jobId>/download?kind=mp4|poster|subtitles`, which signs a 60-second URL under the
   user's session.
 
+### Revisions and history (Phase 5)
+
+Migration `20261206000000_code_mode.sql` adds `video_compositions.revision`, the
+`save_composition` RPC (rejects stale revisions with `40001`), immutable
+`composition_checkpoints` written by a trigger before every content change, and
+`restore_composition_checkpoint` (rollback as a new revision). Render jobs record
+`composition_revision`. See [CODE_MODE.md](CODE_MODE.md#versioning-and-recovery).
+
 ## Render worker
 
 `services/render-worker` — see its [README](../services/render-worker/README.md).

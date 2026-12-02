@@ -25,34 +25,37 @@ Browser ─▶│ apps/web (Next.js)   │───────▶│ Supabase  
           └──────────────────────┘           └──────────────────────────┘
 ```
 
-| Module                    | Responsibility                                                                            |
-| ------------------------- | ----------------------------------------------------------------------------------------- |
-| `apps/web`                | UI, session handling, server-side data access under user JWT                              |
-| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                                |
-| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))             |
-| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md))           |
-| `packages/video-react`    | React SVG frame components + preview Player                                               |
-| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                            |
-| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))              |
-| `packages/director`       | AI Director schemas, prompts, operations, compiler (see [AI_DIRECTOR.md](AI_DIRECTOR.md)) |
-| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                                  |
-| `services/api`            | (future) Long-running / heavy business logic, webhooks                                    |
-| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                                         |
+| Module                    | Responsibility                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `apps/web`                | UI, session handling, server-side data access under user JWT                                          |
+| `packages/shared`         | Roles, validation schemas, domain constants (no framework)                                            |
+| `packages/providers`      | AI provider catalog, adapters, pricing helpers (see [API_HUB.md](API_HUB.md))                         |
+| `packages/video-core`     | Renderer-independent composition model (see [VIDEO_ENGINE.md](VIDEO_ENGINE.md))                       |
+| `packages/video-react`    | React SVG frame components + preview Player                                                           |
+| `packages/video-renderer` | Server-side MP4/PNG rendering (resvg + ffmpeg)                                                        |
+| `packages/voice`          | Voice provider interface + adapters (see [VOICE_ENGINE.md](VOICE_ENGINE.md))                          |
+| `packages/director`       | AI Director schemas, prompts, operations, compiler (see [AI_DIRECTOR.md](AI_DIRECTOR.md))             |
+| `packages/code-mode`      | Code Mode: diagnostics, diff/merge, AI proposals, sandbox protocol (see [CODE_MODE.md](CODE_MODE.md)) |
+| `supabase/migrations`     | Schema, RLS policies, DB functions — the source of truth                                              |
+| `services/api`            | (future) Long-running / heavy business logic, webhooks                                                |
+| `services/render-worker`  | (future) Video rendering jobs pulled from a queue                                                     |
 
 ### Web app internals (`apps/web/src`)
 
-| Path               | Purpose                                                                      |
-| ------------------ | ---------------------------------------------------------------------------- |
-| `proxy.ts`         | Next.js 16 proxy (formerly middleware): refreshes the session, guards routes |
-| `app/(auth)`       | Login / signup pages + Server Actions                                        |
-| `app/(app)`        | Authenticated app, wrapped in `AppShell`                                     |
-| `app/auth/*`       | Auth callback (code exchange) and sign-out route handlers                    |
-| `components/ui`    | Design-system primitives (Button, Card, Badge, Input, Logo)                  |
-| `components/shell` | Sidebar, mobile drawer, top bar, page header, empty state                    |
-| `config/`          | Navigation and route-guard configuration                                     |
-| `lib/supabase/`    | Browser, server and proxy Supabase clients + DB types                        |
-| `lib/tenant.ts`    | Resolves the viewer, their workspaces and the active tenant                  |
-| `lib/env.ts`       | Validated environment access                                                 |
+| Path                 | Purpose                                                                      |
+| -------------------- | ---------------------------------------------------------------------------- |
+| `proxy.ts`           | Next.js 16 proxy (formerly middleware): refreshes the session, guards routes |
+| `app/(auth)`         | Login / signup pages + Server Actions                                        |
+| `app/(app)`          | Authenticated app, wrapped in `AppShell`                                     |
+| `app/auth/*`         | Auth callback (code exchange) and sign-out route handlers                    |
+| `components/ui`      | Design-system primitives (Button, Card, Badge, Input, Logo)                  |
+| `components/shell`   | Sidebar, mobile drawer, top bar, page header, empty state                    |
+| `config/`            | Navigation and route-guard configuration                                     |
+| `lib/supabase/`      | Browser, server and proxy Supabase clients + DB types                        |
+| `lib/tenant.ts`      | Resolves the viewer, their workspaces and the active tenant                  |
+| `lib/env.ts`         | Validated environment access                                                 |
+| `app/sandbox/runner` | Account-free, network-less runner for sandboxed transform scripts (own CSP)  |
+| `public/monaco/`     | Self-hosted Monaco editor, copied from `node_modules` at build (git-ignored) |
 
 ## Tenancy model
 
@@ -66,6 +69,7 @@ workspaces ─1:N─ api_usage_events · api_hub_settings
 projects   ─1:N─ video_compositions ─1:N─ render_jobs (spec snapshot) → storage renders/<ws>/…
 projects   ─1:N─ voice_characters · narration_segments ─1:N─ voice_generations → storage voice/<ws>/…
 projects   ─1:N─ director_sessions ─1:N─ director_versions (immutable) ; approved → video_compositions
+video_compositions (revision) ─1:N─ composition_checkpoints (immutable snapshot of each replaced revision)
 ```
 
 - **Sign-up** fires `private.handle_new_user()`, which creates the profile and a personal
@@ -106,3 +110,12 @@ public.workspaces(id) on delete cascade` column and an index on it.
   writes outputs to Supabase Storage under `workspace_id/`-prefixed paths, and reports progress.
 - Both read the same `supabase/migrations` schema; Python domain models should mirror
   `packages/shared` (roles, slug rules).
+
+## Code execution policy
+
+Compositions are declarative data that renderers interpret; nothing in them is evaluated. User
+and AI-generated **code** never runs on the application server or render workers. Optional
+transform scripts in Code Mode run only in the browser, inside an opaque-origin sandboxed iframe
+and worker with a no-network CSP and time and size limits. Their JSON output is validated like any
+other untrusted input. See [CODE_MODE.md](CODE_MODE.md#security-boundaries) for the boundaries,
+threat model and the isolation design required for any future server-side execution.

@@ -36,10 +36,7 @@ function byteLength(text: string): number {
 }
 
 /** Checks an already-parsed value (e.g. sandbox output, model output). */
-export function inspectUntrusted(
-  value: unknown,
-  limits: GuardLimits = {},
-): GuardError | null {
+export function inspectUntrusted(value: unknown, limits: GuardLimits = {}): GuardError | null {
   const maxDepth = limits.maxDepth ?? GUARD_LIMITS.maxDepth;
   const maxNodes = limits.maxNodes ?? GUARD_LIMITS.maxNodes;
   let nodes = 0;
@@ -79,10 +76,7 @@ export function inspectUntrusted(
 }
 
 /** Parses untrusted JSON text with size, depth, node and key checks. */
-export function parseUntrustedJson(
-  text: string,
-  limits: GuardLimits = {},
-): GuardResult {
+export function parseUntrustedJson(text: string, limits: GuardLimits = {}): GuardResult {
   const maxBytes = limits.maxBytes ?? GUARD_LIMITS.maxBytes;
   if (text.length > maxBytes || byteLength(text) > maxBytes) {
     return { ok: false, error: { message: `This is larger than ${maxBytes / 1_000_000} MB.` } };

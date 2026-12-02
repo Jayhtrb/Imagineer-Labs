@@ -5,9 +5,11 @@ Next.js web app ships today; a Python FastAPI backend and video-rendering worker
 alongside it later.
 
 > **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine, the Voice
-> Engine and the AI Director. An idea becomes concepts, hooks, a storyboard and narration (any LLM
-> connected through the API Hub, or the offline director), is reviewed and approved, and compiles to
-> a validated composition that is rendered to MP4 by workers — only when a person asks for it.
+> Engine, the AI Director and the Code Mode foundation. An idea becomes concepts, hooks, a
+> storyboard and narration (any LLM connected through the API Hub, or the offline director), is
+> reviewed and approved, and compiles to a validated composition that is rendered to MP4 by workers
+> — only when a person asks for it. Compositions are edited in Creative Mode or Code Mode (Monaco,
+> AI-proposed diffs, sandboxed scripts) with revision history and rollback.
 
 ## Stack
 
@@ -33,6 +35,7 @@ packages/
   video-renderer/         Server MP4/PNG renderer (resvg + ffmpeg), bundled Inter font
   voice/                  Provider-agnostic TTS: ElevenLabs, OpenAI-compatible/self-hosted, mock
   director/               AI Director: briefs, concepts, storyboards, review, compiler → composition JSON
+  code-mode/              Code Mode: diagnostics, diff/merge, AI change proposals, browser sandbox protocol
 services/
   api/                    Placeholder — future FastAPI backend
   render-worker/          Node worker: claims render jobs, renders MP4, uploads to Storage
@@ -41,6 +44,7 @@ supabase/
   migrations/             SQL migrations (source of truth for the schema)
   rls-tests/              Tenant-isolation tests run against a throwaway Postgres
 docs/                     Architecture, setup and design-system docs
+e2e/                      End-to-end scenarios (Playwright, against the running app)
 scripts/                  Repo tooling (migration test runner)
 ```
 
@@ -57,17 +61,18 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 
 ## Scripts
 
-| Command              | What it does                                                |
-| -------------------- | ----------------------------------------------------------- |
-| `pnpm dev`           | Start the web app in development mode                       |
-| `pnpm build`         | Production build of all packages                            |
-| `pnpm lint`          | ESLint across the workspace                                 |
-| `pnpm typecheck`     | TypeScript `--noEmit` across the workspace                  |
-| `pnpm test`          | Vitest unit/component tests                                 |
-| `pnpm format`        | Prettier write (`format:check` to verify)                   |
-| `pnpm check`         | Format check + lint + typecheck + tests                     |
-| `pnpm db:test`       | Apply migrations to a temp Postgres and run RLS tests       |
-| `pnpm director:demo` | Offline idea → storyboard → narrated MP4 (writes to `out/`) |
+| Command              | What it does                                                   |
+| -------------------- | -------------------------------------------------------------- |
+| `pnpm dev`           | Start the web app in development mode                          |
+| `pnpm build`         | Production build of all packages                               |
+| `pnpm lint`          | ESLint across the workspace                                    |
+| `pnpm typecheck`     | TypeScript `--noEmit` across the workspace                     |
+| `pnpm test`          | Vitest unit/component tests                                    |
+| `pnpm format`        | Prettier write (`format:check` to verify)                      |
+| `pnpm check`         | Format check + lint + typecheck + tests                        |
+| `pnpm db:test`       | Apply migrations to a temp Postgres and run RLS tests          |
+| `pnpm director:demo` | Offline idea → storyboard → narrated MP4 (writes to `out/`)    |
+| `pnpm e2e:code-mode` | Code Mode end-to-end scenario (needs the app + local Supabase) |
 
 ## Documentation
 
@@ -78,6 +83,7 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Video engine](docs/VIDEO_ENGINE.md) — schema, rendering pipeline, render queue, worker
 - [Voice engine](docs/VOICE_ENGINE.md) — providers, takes, timeline audio, ducking
 - [AI Director](docs/AI_DIRECTOR.md) — workflow, model fallback, versions, approval, compiler
+- [Code Mode](docs/CODE_MODE.md) — editor, AI assistant, sandbox, revisions, security & threat model
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security
@@ -89,3 +95,6 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - Only the Supabase **anon/publishable** key is used by the web app. The **service-role** key is
   reserved for trusted backend services and must never be exposed to the browser.
 - Tenant isolation is enforced in PostgreSQL via RLS, not only in application code.
+- User and AI-generated code never runs on the server: compositions are data, and optional
+  transform scripts run only in an isolated, network-less browser sandbox — see
+  [docs/CODE_MODE.md](docs/CODE_MODE.md#security-boundaries).

@@ -37,7 +37,7 @@ import {
   restoreCheckpointAction,
   saveCodeAction,
 } from "../../code-actions";
-import { saveLabel, type SavedVersion } from "./draft-state";
+import { isDirty, saveLabel, type SavedVersion } from "./draft-state";
 import { HistoryPanel, sourceLabel } from "./history-panel";
 import type { EditorApi } from "./monaco";
 import { ReviewPanel, type ReviewItem } from "./review-panel";
@@ -112,20 +112,22 @@ export function CodeModeDrawer({
   }, [review, expanded, onExpandedChange]);
 
   const save = async () => {
-    if (!canEdit || !analysis.ok || !dirty || saving) return;
+    // Analyse the live draft: the deferred one can lag a keystroke behind.
+    const live = draft.current();
+    if (!canEdit || !live.ok || !isDirty(state, live) || saving) return;
     setSaving(true);
     setNotice(null);
     const label = saveLabel(state);
     const result = await saveCodeAction({
       compositionId,
-      spec: JSON.stringify(analysis.composition),
+      spec: JSON.stringify(live.composition),
       expectedRevision: state.baseRevision,
       source: label.source,
       summary: label.summary,
     });
     setSaving(false);
     if (result.ok) {
-      draft.markSaved(result.revision);
+      draft.markSaved(result.revision, live.composition);
       setNotice({ tone: "ok", text: `Saved as revision ${result.revision}.` });
       router.refresh();
       return;
@@ -143,8 +145,9 @@ export function CodeModeDrawer({
 
   const ask = async (e: FormEvent) => {
     e.preventDefault();
-    if (!analysis.ok || !instruction.trim() || asking) return;
-    const requestedFrom = analysis.composition;
+    const live = draft.current();
+    if (!live.ok || !instruction.trim() || asking) return;
+    const requestedFrom = live.composition;
     setAsking(true);
     setNotice(null);
     const result = await proposeCodeChangeAction({

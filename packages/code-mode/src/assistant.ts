@@ -109,7 +109,7 @@ export function assessRisk(before: Composition, after: Composition): RiskWarning
     if (!known.has(url)) {
       warnings.push({
         kind: "external_url",
-        message: `Adds an external file: ${url.slice(0, 80)}. It will be fetched when rendering.`,
+        message: `Adds an external file: ${url.slice(0, 80)}. Renders fetch remote files only from allow-listed hosts.`,
       });
     }
   }

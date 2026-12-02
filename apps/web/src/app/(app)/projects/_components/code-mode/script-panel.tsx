@@ -12,9 +12,10 @@ import {
 import type { Composition } from "@imagineer/video-core";
 import { Play, ShieldCheck } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { runInSandbox } from "@/lib/code-mode/sandbox-client";
+import type { EditorApi } from "./monaco";
 import type { ReviewItem } from "./review-panel";
 
 const CodeEditor = dynamic(() => import("./monaco").then((m) => m.CodeEditor), { ssr: false });
@@ -38,7 +39,14 @@ export function ScriptPanel({
     apply: { composition: Composition; requestedFrom: Composition },
   ) => void;
 }) {
-  const [code, setCode] = useState(EXAMPLE_SCRIPT);
+  const [code, setCodeState] = useState(EXAMPLE_SCRIPT);
+  // The latest text, even if React hasn't re-rendered since the last keystroke.
+  const codeRef = useRef(EXAMPLE_SCRIPT);
+  const apiRef = useRef<EditorApi | null>(null);
+  const setCode = (value: string) => {
+    codeRef.current = value;
+    setCodeState(value);
+  };
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<{ error?: string; logs: string[]; ms?: number } | null>(
     null,
@@ -48,7 +56,10 @@ export function ScriptPanel({
     if (!draft) return;
     setRunning(true);
     setResult(null);
-    const out = await runInSandbox(code, JSON.stringify(draft));
+    const out = await runInSandbox(
+      apiRef.current?.getValue() ?? codeRef.current,
+      JSON.stringify(draft),
+    );
     setRunning(false);
     if (!out.ok) {
       setResult({ error: out.error, logs: out.logs, ms: out.durationMs });
@@ -103,6 +114,7 @@ export function ScriptPanel({
           value={code}
           onChange={setCode}
           onSave={() => void run()}
+          onReady={(api) => (apiRef.current = api)}
           ariaLabel="Transform script"
         />
       </div>

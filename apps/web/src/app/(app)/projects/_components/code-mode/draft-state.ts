@@ -94,8 +94,8 @@ export function isDirty(state: DraftState, analysis: DraftAnalysis): boolean {
 }
 
 export function setText(state: DraftState, text: string): DraftState {
-  // Typing after an AI/script change makes it a manual code change again.
-  return { ...state, text };
+  // Unchanged text keeps the same state object (no re-render, no re-analysis).
+  return state.text === text ? state : { ...state, text };
 }
 
 /** A saved revision arrived (page refresh after any save). */
@@ -267,20 +267,18 @@ export function applyProposal(
   };
 }
 
-/** After a successful save of the current draft. */
-export function markSaved(
-  state: DraftState,
-  analysis: DraftAnalysis,
-  revision: number,
-): DraftState {
-  if (!analysis.ok) return state;
+/**
+ * After a successful save. `saved` is exactly what was sent — the user may have
+ * kept typing while it was in flight, and those edits must stay unsaved.
+ */
+export function markSaved(state: DraftState, saved: Composition, revision: number): DraftState {
   return {
     ...state,
     baseRevision: revision,
-    base: analysis.composition,
-    baseText: formatJson(analysis.composition),
-    origin: null,
-    incoming: null,
+    base: saved,
+    baseText: formatJson(saved),
+    origin: state.origin && deepEqual(analyze(state).composition, saved) ? null : state.origin,
+    incoming: state.incoming && state.incoming.revision > revision ? state.incoming : null,
     conflicts: [],
   };
 }
