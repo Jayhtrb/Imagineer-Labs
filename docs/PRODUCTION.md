@@ -136,3 +136,59 @@ client SDK and is safe to expose.
   message.
 - Render worker logs are JSON lines (`render.claimed`, `render.succeeded`,
   `render.failed`, …) — ship them to your log aggregator.
+
+## 9. Deploy from scratch
+
+These steps require accounts/credentials that must be supplied by the owner of the
+deployment. Nothing here is automated in the repository.
+
+### Credentials required
+
+| Purpose              | What to supply                                              |
+| -------------------- | ----------------------------------------------------------- |
+| Supabase project     | Project URL, anon/publishable key, service-role key, project ref |
+| Vercel (web host)    | A Vercel account linked to the GitHub repo (or a `VERCEL_TOKEN`) |
+| Render worker host   | Any Docker/Node host with ffmpeg (Fly, Railway, Render, a VM…) |
+| Billing (optional)   | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                 |
+
+### 1. Database
+
+```bash
+pnpm dlx supabase link --project-ref <ref>
+pnpm dlx supabase db push            # applies all migrations
+```
+
+Register the asset-integrity key in the DB (the same id/secret you set as
+`ASSET_INTEGRITY_KEYS`):
+
+```bash
+pnpm asset-integrity-key --apply-remote <connection-string>
+```
+
+### 2. Auth redirects
+
+In Supabase → Authentication → URL Configuration set the Site URL and add
+`https://<your-domain>/auth/callback` to the redirect allow-list (§3).
+
+### 3. Web app (Vercel)
+
+1. Import `Jayhtrb/Imagineer-Labs` into Vercel; Vercel reads `vercel.json`.
+2. Set every variable from §1 (server-only secrets included) in the project's
+   environment settings — `NEXT_PUBLIC_*` values must exist at build time.
+3. Deploy. Confirm `https://<your-domain>/api/health` returns `{ "ok": true }`.
+
+### 4. Render worker
+
+```bash
+docker build -f services/render-worker/Dockerfile -t imagineer-render-worker .
+docker run --env-file services/render-worker/.env imagineer-render-worker
+```
+
+Deploy that image to any always-on host with ffmpeg (§5). It needs only
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+### 5. Verify
+
+Register a user, create a project, run the AI Director to a storyboard, generate
+narration and an image, render an MP4, and download it. Projects and assets must
+stay private to their workspace.
