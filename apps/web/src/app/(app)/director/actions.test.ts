@@ -47,6 +47,10 @@ vi.mock("@/lib/director/service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/director/service")>()),
   ...service,
 }));
+vi.mock("@/lib/usage/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/usage/service")>()),
+  assertWithinPlan: vi.fn(async () => {}),
+}));
 
 import {
   approveAction,

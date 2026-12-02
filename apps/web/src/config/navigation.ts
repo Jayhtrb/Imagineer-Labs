@@ -1,9 +1,12 @@
 import {
   Clapperboard,
+  Flame,
   FolderKanban,
   Images,
   LayoutDashboard,
+  Library,
   PlugZap,
+  ScanSearch,
   Settings,
   Sparkles,
   Users,
@@ -32,6 +35,9 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Assets", href: "/assets", icon: Images },
       { label: "Renders", href: "/renders", icon: Clapperboard },
       { label: "AI Director", href: "/director", icon: Sparkles },
+      { label: "Video Analyzer", href: "/analyzer", icon: ScanSearch },
+      { label: "Skills", href: "/skills", icon: Library },
+      { label: "Virality Lab", href: "/virality", icon: Flame },
     ],
   },
   {

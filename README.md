@@ -5,13 +5,14 @@ Next.js web app ships today; a Python FastAPI backend and video-rendering worker
 alongside it later.
 
 > **Status:** platform foundation, Universal API Hub, the Programmatic Video Engine, the Voice
-> Engine, the AI Director, Code Mode and the Visual Asset Studio foundation (Phase 5.5, Increment
-> 1). An idea becomes concepts, hooks, a storyboard and narration (any LLM connected through the
-> API Hub, or the offline director), is reviewed and approved, and compiles to a validated
-> composition that is rendered to MP4 by workers — only when a person asks for it. Compositions
-> are edited in Creative Mode or Code Mode with revision history and rollback. The Visual Asset
-> Studio's provider-agnostic image pipeline, asset library and approval lifecycle are in place
-> with OpenAI and Gemini adapters (no UI yet; live image calls are off unless explicitly enabled).
+> Engine, the AI Director, Code Mode, the Visual Asset Studio, the Video Analyzer, and the Skill
+> Library & Virality Lab. An idea becomes concepts, hooks, a storyboard and narration (any LLM
+> connected through the API Hub, or the offline director), is reviewed and approved, and compiles
+> to a validated composition that is rendered to MP4 by workers — only when a person asks for it.
+> Reference videos can be imported and analyzed into production guidance; hooks, scripts and
+> storyboards can be scored in the Virality Lab; reusable skills and templates live in the Skill
+> Library. Compositions are edited in Creative Mode or Code Mode with revision history and
+> rollback.
 
 ## Stack
 
@@ -89,6 +90,10 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Visual Asset Studio](docs/VISUAL_ASSETS.md) — image providers, asset lifecycle, approvals,
   storage security, provenance, usage
 - [Code Mode](docs/CODE_MODE.md) — editor, AI assistant, sandbox, revisions, security & threat model
+- [Video Analyzer](docs/VIDEO_ANALYZER.md) — reference import, structural probe, creative insights,
+  production guidance
+- [Skills & Virality Lab](docs/SKILLS_VIRALITY.md) — reusable skills, templates, virality scoring
+- [Production](docs/PRODUCTION.md) — deployment runbook, billing, plan limits, monitoring
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security

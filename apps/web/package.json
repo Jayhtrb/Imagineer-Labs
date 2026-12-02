@@ -15,11 +15,13 @@
   },
   "dependencies": {
     "@fontsource/inter": "5.3.0",
+    "@imagineer/analyzer": "workspace:*",
     "@imagineer/code-mode": "workspace:*",
     "@imagineer/director": "workspace:*",
     "@imagineer/images": "workspace:*",
     "@imagineer/providers": "workspace:*",
     "@imagineer/shared": "workspace:*",
+    "@imagineer/skills": "workspace:*",
     "@imagineer/video-core": "workspace:*",
     "@imagineer/video-react": "workspace:*",
     "@imagineer/voice": "workspace:*",

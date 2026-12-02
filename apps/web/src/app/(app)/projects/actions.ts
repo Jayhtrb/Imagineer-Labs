@@ -23,6 +23,7 @@ import {
 } from "@/lib/video/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { assertWithinPlan, UsageLimitError } from "@/lib/usage/service";
 
 /**
  * Video engine mutations. Each action re-authenticates and validates input;
@@ -56,6 +57,8 @@ async function requireMember() {
 }
 
 function failure(error: unknown): VideoActionState {
+  if (error instanceof UsageLimitError)
+    return { ok: false, error: error.message, nonce: Date.now() };
   if (error instanceof VideoError) {
     return {
       ok: false,
@@ -217,7 +220,8 @@ export async function requestRenderAction(
   formData: FormData,
 ): Promise<VideoActionState> {
   try {
-    await requireMember();
+    const workspace = await requireMember();
+    await assertWithinPlan(await createClient(), workspace.id, "maxRendersPerMonth");
     await requestRender(await createClient(), text(formData, "compositionId"));
     revalidatePath("/renders");
     revalidatePath("/projects", "layout");

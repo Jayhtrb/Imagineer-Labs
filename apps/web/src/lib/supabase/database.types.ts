@@ -836,6 +836,292 @@ export type Database = {
           },
         ];
       };
+      reference_videos: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          duration_seconds: number | null;
+          error: string | null;
+          fps: number | null;
+          guidance: Json | null;
+          height: number | null;
+          id: string;
+          insights: Json | null;
+          mime_type: string;
+          name: string;
+          probe: Json | null;
+          project_id: string | null;
+          size_bytes: number;
+          status: Database["public"]["Enums"]["reference_video_status"];
+          storage_path: string;
+          upload_finalized_at: string | null;
+          updated_at: string;
+          width: number | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          duration_seconds?: number | null;
+          error?: string | null;
+          fps?: number | null;
+          guidance?: Json | null;
+          height?: number | null;
+          id?: string;
+          insights?: Json | null;
+          mime_type: string;
+          name: string;
+          probe?: Json | null;
+          project_id?: string | null;
+          size_bytes: number;
+          status?: Database["public"]["Enums"]["reference_video_status"];
+          storage_path: string;
+          upload_finalized_at?: string | null;
+          updated_at?: string;
+          width?: number | null;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          duration_seconds?: number | null;
+          error?: string | null;
+          fps?: number | null;
+          guidance?: Json | null;
+          height?: number | null;
+          id?: string;
+          insights?: Json | null;
+          mime_type?: string;
+          name?: string;
+          probe?: Json | null;
+          project_id?: string | null;
+          size_bytes?: number;
+          status?: Database["public"]["Enums"]["reference_video_status"];
+          storage_path?: string;
+          upload_finalized_at?: string | null;
+          updated_at?: string;
+          width?: number | null;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reference_videos_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reference_videos_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      skills: {
+        Row: {
+          content: NonNullable<Json>;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["skill_kind"];
+          name: string;
+          platform: string | null;
+          source: Database["public"]["Enums"]["skill_source"];
+          tags: string[];
+          updated_at: string;
+          workspace_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["skill_kind"];
+          name: string;
+          platform?: string | null;
+          source?: Database["public"]["Enums"]["skill_source"];
+          tags?: string[];
+          updated_at?: string;
+          workspace_id?: string | null;
+        };
+        Update: {
+          content?: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["skill_kind"];
+          name?: string;
+          platform?: string | null;
+          source?: Database["public"]["Enums"]["skill_source"];
+          tags?: string[];
+          updated_at?: string;
+          workspace_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "skills_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      virality_reviews: {
+        Row: {
+          content: NonNullable<Json>;
+          created_at: string;
+          created_by: string | null;
+          error: string | null;
+          feedback: Json | null;
+          id: string;
+          model: string | null;
+          platform: string | null;
+          scores: Json | null;
+          status: Database["public"]["Enums"]["virality_status"];
+          target_type: Database["public"]["Enums"]["virality_target"];
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          feedback?: Json | null;
+          id?: string;
+          model?: string | null;
+          platform?: string | null;
+          scores?: Json | null;
+          status?: Database["public"]["Enums"]["virality_status"];
+          target_type: Database["public"]["Enums"]["virality_target"];
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          content?: NonNullable<Json>;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          feedback?: Json | null;
+          id?: string;
+          model?: string | null;
+          platform?: string | null;
+          scores?: Json | null;
+          status?: Database["public"]["Enums"]["virality_status"];
+          target_type?: Database["public"]["Enums"]["virality_target"];
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "virality_reviews_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      workspace_invites: {
+        Row: {
+          accepted_at: string | null;
+          created_at: string;
+          email: string;
+          expires_at: string;
+          id: string;
+          invited_by: string | null;
+          role: Database["public"]["Enums"]["workspace_role"];
+          token: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email: string;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          role?: Database["public"]["Enums"]["workspace_role"];
+          token: string;
+          workspace_id: string;
+        };
+        Update: {
+          accepted_at?: string | null;
+          created_at?: string;
+          email?: string;
+          expires_at?: string;
+          id?: string;
+          invited_by?: string | null;
+          role?: Database["public"]["Enums"]["workspace_role"];
+          token?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invites_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      workspace_plans: {
+        Row: {
+          created_at: string;
+          status: Database["public"]["Enums"]["plan_status"];
+          stripe_customer_id: string | null;
+          stripe_subscription_id: string | null;
+          tier: Database["public"]["Enums"]["plan_tier"];
+          trial_ends_at: string | null;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          status?: Database["public"]["Enums"]["plan_status"];
+          stripe_customer_id?: string | null;
+          stripe_subscription_id?: string | null;
+          tier?: Database["public"]["Enums"]["plan_tier"];
+          trial_ends_at?: string | null;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          status?: Database["public"]["Enums"]["plan_status"];
+          stripe_customer_id?: string | null;
+          stripe_subscription_id?: string | null;
+          tier?: Database["public"]["Enums"]["plan_tier"];
+          trial_ends_at?: string | null;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "workspace_plans_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       render_jobs: {
         Row: {
           attempts: number;
@@ -1623,6 +1909,10 @@ export type Database = {
         Returns: undefined;
       };
       cancel_render_job: { Args: { p_job_id: string }; Returns: boolean };
+      accept_workspace_invite: {
+        Args: { p_token: string };
+        Returns: string;
+      };
       claim_render_job: {
         Args: { p_stale_seconds?: number; p_worker_id: string };
         Returns: {
@@ -1656,6 +1946,50 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      claim_reference_video: {
+        Args: { p_worker_id: string };
+        Returns: {
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          duration_seconds: number | null;
+          error: string | null;
+          fps: number | null;
+          guidance: Json | null;
+          height: number | null;
+          id: string;
+          insights: Json | null;
+          mime_type: string;
+          name: string;
+          probe: Json | null;
+          project_id: string | null;
+          size_bytes: number;
+          status: Database["public"]["Enums"]["reference_video_status"];
+          storage_path: string;
+          upload_finalized_at: string | null;
+          updated_at: string;
+          width: number | null;
+          workspace_id: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "reference_videos";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      complete_reference_video_probe: {
+        Args: {
+          p_duration_seconds: number;
+          p_fps: number;
+          p_height: number;
+          p_probe: Json;
+          p_video_id: string;
+          p_width: number;
+          p_worker_id: string;
+        };
+        Returns: boolean;
       };
       complete_asset_upload: {
         Args: { p_asset_id: string; p_attestation: string };
@@ -1764,6 +2098,14 @@ export type Database = {
           p_provider_request_id?: string;
         };
         Returns: boolean;
+      };
+      fail_reference_video: {
+        Args: { p_error: string; p_video_id: string };
+        Returns: boolean;
+      };
+      get_workspace_plan: {
+        Args: { p_workspace_id: string };
+        Returns: Database["public"]["Enums"]["plan_tier"];
       };
       finish_visual_attempt: {
         Args: {
@@ -1915,8 +2257,15 @@ export type Database = {
       asset_origin: "upload" | "generated";
       asset_status: "pending" | "ready" | "archived";
       director_session_status: "draft" | "approved" | "archived";
+      plan_status: "active" | "trialing" | "past_due" | "canceled";
+      plan_tier: "free" | "pro" | "scale";
       project_status: "draft" | "active" | "archived";
+      reference_video_status: "uploaded" | "probing" | "probed" | "analyzed" | "failed";
       render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";
+      skill_kind: "hook" | "template" | "framework" | "technique";
+      skill_source: "builtin" | "user" | "analysis";
+      virality_status: "queued" | "completed" | "failed";
+      virality_target: "hook" | "script" | "storyboard";
       visual_asset_status:
         | "proposed"
         | "generating"

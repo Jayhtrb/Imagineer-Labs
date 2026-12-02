@@ -5,7 +5,10 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { getUsageCounts } from "@/lib/usage/service";
+import { Onboarding } from "./_components/onboarding";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -23,6 +26,22 @@ const quickLinks = [
 export default async function DashboardPage() {
   const viewer = await getViewerContext();
   const firstName = viewer.user?.name.split(" ")[0];
+  const ws = viewer.activeWorkspace;
+
+  let projects = 0;
+  let renders = 0;
+  let hasProvider = false;
+  if (ws) {
+    const db = await createClient();
+    const usage = await getUsageCounts(db, ws.id);
+    const { count } = await db
+      .from("api_credentials")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", ws.id);
+    projects = usage.projects;
+    renders = usage.rendersThisMonth;
+    hasProvider = (count ?? 0) > 0;
+  }
 
   return (
     <>
@@ -40,7 +59,35 @@ export default async function DashboardPage() {
         }
       />
 
-      <section aria-labelledby="quick-links" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {projects === 0 ? (
+        <Onboarding hasProvider={hasProvider} hasProject={false} hasRender={renders > 0} />
+      ) : (
+        <Card className="overflow-hidden">
+          <CardHeader>
+            <CardTitle>Continue where you left off</CardTitle>
+            <CardDescription>
+              You have {projects} {projects === 1 ? "project" : "projects"} and {renders}{" "}
+              {renders === 1 ? "render" : "renders"} this month.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/projects"
+              className={buttonClassName({ variant: "secondary", size: "sm" })}
+            >
+              Open projects
+            </Link>
+            <Link href="/director" className={buttonClassName({ variant: "ghost", size: "sm" })}>
+              Continue in the AI Director
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      <section
+        aria-labelledby="quick-links"
+        className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      >
         <h2 id="quick-links" className="sr-only">
           Quick links
         </h2>

@@ -1,25 +1,32 @@
 import type { Metadata } from "next";
 import { Users } from "lucide-react";
-import { ROLE_LABELS, isWorkspaceRole } from "@imagineer/shared";
+import { hasRoleAtLeast } from "@imagineer/shared";
 import { EmptyState } from "@/components/shell/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { listInvites } from "@/lib/workspace/service";
+import { InviteForm } from "./_components/invite-form";
+import { InvitesList } from "./_components/invites-list";
+import { MemberRow } from "./_components/member-row";
 
 export const metadata: Metadata = { title: "Team" };
 
 export default async function TeamPage() {
   const viewer = await getViewerContext();
-  let members: { user_id: string; role: string; name: string }[] = [];
+  const ws = viewer.activeWorkspace;
+  const canManage = ws ? hasRoleAtLeast(ws.role, "admin") : false;
 
-  if (viewer.activeWorkspace) {
+  let members: { user_id: string; role: string; name: string }[] = [];
+  let invites: Awaited<ReturnType<typeof listInvites>> = [];
+
+  if (ws) {
     const supabase = await createClient();
     const { data: rows } = await supabase
       .from("workspace_members")
       .select("user_id, role")
-      .eq("workspace_id", viewer.activeWorkspace.id)
+      .eq("workspace_id", ws.id)
       .order("created_at", { ascending: true });
 
     const ids = (rows ?? []).map((row) => row.user_id);
@@ -33,6 +40,8 @@ export default async function TeamPage() {
       role: row.role,
       name: names.get(row.user_id) || "Unnamed member",
     }));
+
+    invites = await listInvites(supabase, ws.id);
   }
 
   return (
@@ -45,26 +54,42 @@ export default async function TeamPage() {
           description="Sign in with Supabase configured to see your workspace roster."
         />
       ) : (
-        <Card>
-          <ul className="divide-y divide-border">
-            {members.map((member) => (
-              <li
-                key={member.user_id}
-                className="flex items-center justify-between gap-4 px-5 py-4"
-              >
-                <span className="truncate font-medium">
-                  {member.name}
-                  {member.user_id === viewer.user?.id && (
-                    <span className="ml-2 text-xs text-subtle">(you)</span>
-                  )}
-                </span>
-                <Badge tone={member.role === "owner" ? "orange" : "purple"}>
-                  {isWorkspaceRole(member.role) ? ROLE_LABELS[member.role] : member.role}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="flex flex-col gap-6">
+          {canManage && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Invite teammates</CardTitle>
+                <CardDescription>Invitations expire after 7 days.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <InviteForm />
+              </CardContent>
+            </Card>
+          )}
+
+          {invites.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Pending invites</CardTitle>
+                <CardDescription>Share the link, or revoke an invitation.</CardDescription>
+              </CardHeader>
+              <InvitesList invites={invites} canManage={canManage} />
+            </Card>
+          )}
+
+          <Card>
+            <ul className="divide-y divide-border">
+              {members.map((member) => (
+                <MemberRow
+                  key={member.user_id}
+                  member={member}
+                  canManage={canManage}
+                  isSelf={member.user_id === viewer.user?.id}
+                />
+              ))}
+            </ul>
+          </Card>
+        </div>
       )}
     </>
   );

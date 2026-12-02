@@ -11,6 +11,10 @@ const schema = z.object({
   RENDER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(60_000).default(3000),
   RENDER_STALE_SECONDS: z.coerce.number().int().min(30).max(86_400).default(900),
   RENDER_ASSET_HOSTS: z.string().optional(),
+  RENDER_PROBE_REFERENCES: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
   FFMPEG_PATH: z.string().optional(),
 });
 
@@ -21,6 +25,7 @@ export interface WorkerConfig {
   pollIntervalMs: number;
   staleSeconds: number;
   assetHosts: string[];
+  probeReferences: boolean;
   ffmpegPath?: string;
 }
 
@@ -47,6 +52,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
       .split(",")
       .map((h) => h.trim())
       .filter(Boolean),
+    probeReferences: e.RENDER_PROBE_REFERENCES,
     ffmpegPath: e.FFMPEG_PATH,
   };
 }

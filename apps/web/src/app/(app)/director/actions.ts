@@ -19,6 +19,7 @@ import {
 } from "@/lib/director/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
+import { assertWithinPlan, UsageLimitError } from "@/lib/usage/service";
 import { VideoError } from "@/lib/video/service";
 
 /**
@@ -51,6 +52,8 @@ async function requireRole(role: WorkspaceRole) {
 }
 
 function failure(error: unknown): DirectorActionState {
+  if (error instanceof UsageLimitError)
+    return { ok: false, error: error.message, nonce: Date.now() };
   if (error instanceof DirectorServiceError || error instanceof VideoError)
     return { ok: false, error: error.message, nonce: Date.now() };
   if (
@@ -117,13 +120,23 @@ export async function createSessionAction(
   redirect(`/director/${sessionId}`);
 }
 
+/** Operations that call a model and therefore count against the AI generation limit. */
+const MODEL_OPERATIONS = new Set<string>([
+  "generate_concepts",
+  "regenerate_hook",
+  "generate_variations",
+  "generate_storyboard",
+  "regenerate_scene",
+  "regenerate_narration",
+]);
+
 /** Single entry point for all creative operations (generation, edits, history). */
 export async function directorOperationAction(
   _prev: DirectorActionState,
   formData: FormData,
 ): Promise<DirectorActionState> {
   try {
-    await requireRole("member");
+    const workspace = await requireRole("member");
     const sessionId = text(formData, "sessionId");
     const versionId = text(formData, "versionId");
     if (!z.uuid().safeParse(sessionId).success || !z.uuid().safeParse(versionId).success) {
@@ -131,6 +144,9 @@ export async function directorOperationAction(
     }
     const op = parseOperation(formData);
     if ("error" in op) return { ok: false, error: op.error, nonce: Date.now() };
+    if (MODEL_OPERATIONS.has(op.type)) {
+      await assertWithinPlan(await createClient(), workspace.id, "maxAiGenerationsPerMonth");
+    }
     const outcome = await runOperation(await createClient(), sessionId, versionId, op);
     revalidatePath(`/director/${sessionId}`);
     return { ok: true, message: describe(outcome), nonce: Date.now() };
