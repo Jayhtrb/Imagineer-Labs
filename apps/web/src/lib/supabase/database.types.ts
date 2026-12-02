@@ -836,6 +836,115 @@ export type Database = {
           },
         ];
       };
+      quick_reels: {
+        Row: {
+          audience: string | null;
+          composition_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          duration_seconds: number;
+          error: string | null;
+          id: string;
+          idea: string;
+          include_images: boolean;
+          platform: string;
+          progress: number;
+          project_id: string | null;
+          render_job_id: string | null;
+          session_id: string | null;
+          status: Database["public"]["Enums"]["quick_reel_status"];
+          step: number;
+          title: string;
+          tone: string | null;
+          updated_at: string;
+          use_skills: boolean;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          audience?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          duration_seconds: number;
+          error?: string | null;
+          id?: string;
+          idea: string;
+          include_images?: boolean;
+          platform: string;
+          progress?: number;
+          project_id?: string | null;
+          render_job_id?: string | null;
+          session_id?: string | null;
+          status?: Database["public"]["Enums"]["quick_reel_status"];
+          step?: number;
+          title: string;
+          tone?: string | null;
+          updated_at?: string;
+          use_skills?: boolean;
+          workspace_id: string;
+        };
+        Update: {
+          audience?: string | null;
+          composition_id?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          duration_seconds?: number;
+          error?: string | null;
+          id?: string;
+          idea?: string;
+          include_images?: boolean;
+          platform?: string;
+          progress?: number;
+          project_id?: string | null;
+          render_job_id?: string | null;
+          session_id?: string | null;
+          status?: Database["public"]["Enums"]["quick_reel_status"];
+          step?: number;
+          title?: string;
+          tone?: string | null;
+          updated_at?: string;
+          use_skills?: boolean;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quick_reels_composition_id_fkey";
+            columns: ["composition_id"];
+            isOneToOne: false;
+            referencedRelation: "video_compositions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quick_reels_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quick_reels_render_job_id_fkey";
+            columns: ["render_job_id"];
+            isOneToOne: false;
+            referencedRelation: "render_jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quick_reels_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "director_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quick_reels_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       reference_videos: {
         Row: {
           created_at: string;
@@ -2259,6 +2368,15 @@ export type Database = {
       director_session_status: "draft" | "approved" | "archived";
       plan_status: "active" | "trialing" | "past_due" | "canceled";
       plan_tier: "free" | "pro" | "scale";
+      quick_reel_status:
+        | "draft"
+        | "concepts"
+        | "storyboard"
+        | "narration"
+        | "images"
+        | "rendering"
+        | "ready"
+        | "failed";
       project_status: "draft" | "active" | "archived";
       reference_video_status: "uploaded" | "probing" | "probed" | "analyzed" | "failed";
       render_job_status: "queued" | "rendering" | "succeeded" | "failed" | "canceled";

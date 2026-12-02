@@ -10,6 +10,7 @@ import {
   Settings,
   Sparkles,
   Users,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Studio",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Quick Reel", href: "/quick-reel", icon: Zap },
       { label: "Projects", href: "/projects", icon: FolderKanban },
       { label: "Assets", href: "/assets", icon: Images },
       { label: "Renders", href: "/renders", icon: Clapperboard },

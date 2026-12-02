@@ -1,6 +1,7 @@
 /** Route prefixes that require an authenticated user. */
 export const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/quick-reel",
   "/projects",
   "/assets",
   "/renders",

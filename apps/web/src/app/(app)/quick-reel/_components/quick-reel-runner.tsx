@@ -1,0 +1,357 @@
+"use client";
+
+import { PLATFORM_IDS, PLATFORM_PRESETS } from "@imagineer/director";
+import { Check, Loader2, Sparkles } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { advanceQuickReelAction, quickReelStatusAction, startQuickReelAction } from "../actions";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const STAGES = [
+  { key: "concepts", label: "Concepts & hooks", progress: 0.12 },
+  { key: "storyboard", label: "Storyboard & pacing", progress: 0.3 },
+  { key: "approve", label: "Building the composition", progress: 0.45 },
+  { key: "narration", label: "Generating voiceover", progress: 0.62 },
+  { key: "images", label: "Creating scene visuals", progress: 0.8 },
+  { key: "render", label: "Rendering MP4", progress: 0.95 },
+] as const;
+
+type Phase = "idle" | "running" | "done" | "error";
+
+interface ProgressData {
+  done?: number;
+  remaining?: number;
+  total?: number;
+}
+
+function count(data: unknown): ProgressData {
+  return (data ?? {}) as ProgressData;
+}
+
+export function QuickReelRunner() {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [active, setActive] = useState<string>("");
+  const [progress, setProgress] = useState(0);
+  const [log, setLog] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    id?: string;
+    compositionId?: string | null;
+    projectId?: string | null;
+    downloadUrl?: string | null;
+  }>({});
+  const [platform, setPlatform] = useState<string>("tiktok");
+  const preset =
+    PLATFORM_PRESETS[platform as keyof typeof PLATFORM_PRESETS] ?? PLATFORM_PRESETS.tiktok;
+
+  const addLog = (line: string) => setLog((prev) => [line, ...prev].slice(0, 8));
+
+  async function run(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const includeImages = form.get("includeImages") === "on";
+
+    setPhase("running");
+    setError(null);
+    setLog([]);
+    setProgress(0.02);
+    setResult({});
+
+    const start = await startQuickReelAction({
+      idea: String(form.get("idea") ?? ""),
+      platform: String(form.get("platform") ?? "tiktok"),
+      durationSeconds: String(form.get("duration") ?? "20"),
+      tone: String(form.get("tone") ?? ""),
+      audience: String(form.get("audience") ?? ""),
+      includeImages,
+      useSkills: form.get("useSkills") === "on",
+    });
+    if (!start.ok || !start.id) {
+      setError(start.error ?? "Could not start the reel.");
+      setPhase("error");
+      return;
+    }
+    const id = start.id;
+    setResult({ id });
+
+    const step = async (stage: (typeof STAGES)[number]["key"], label: string) => {
+      setActive(label);
+      addLog(`${label}…`);
+      setProgress((p) => Math.max(p, STAGES.find((s) => s.key === stage)!.progress - 0.05));
+      const response = await advanceQuickReelAction({ id, stage });
+      if (!response.ok) throw new Error(response.error ?? `${label} failed.`);
+      setProgress(STAGES.find((s) => s.key === stage)!.progress);
+      return count(response.data);
+    };
+
+    try {
+      await step("concepts", "Writing concepts & hooks");
+      await step("storyboard", "Directing the storyboard");
+
+      // Assign voices is part of the storyboard step; surface the cast.
+      await step("approve", "Building the composition");
+
+      // Narration: a bounded number of rounds of 2 lines each.
+      for (let round = 0; round < 8; round++) {
+        const data = await step("narration", "Generating voiceover");
+        if ((data.remaining ?? 0) === 0) break;
+        if ((data.done ?? 0) === 0) {
+          addLog("Some lines couldn't be voiced — continuing without them.");
+          break;
+        }
+      }
+
+      if (includeImages) {
+        for (let round = 0; round < 10; round++) {
+          const data = await step("images", "Creating scene visuals");
+          if ((data.remaining ?? 0) === 0) break;
+          if ((data.done ?? 0) === 0) {
+            addLog("Image generation stopped early — continuing.");
+            break;
+          }
+        }
+      }
+
+      await step("render", "Queuing the render");
+
+      setActive("Rendering MP4");
+      addLog("Waiting for the render worker…");
+      for (let poll = 0; poll < 150; poll++) {
+        const status = await quickReelStatusAction(id);
+        if (!status.ok) throw new Error(status.error ?? "Could not read the reel status.");
+        if (status.render) {
+          addLog(`Render ${status.render.status} · ${Math.round(status.render.progress * 100)}%`);
+        }
+        if (status.status === "ready") {
+          setProgress(1);
+          setResult({
+            id,
+            compositionId: status.compositionId ?? null,
+            projectId: status.projectId ?? null,
+            downloadUrl: status.downloadUrl ?? null,
+          });
+          addLog("Reel ready.");
+          setPhase("done");
+          return;
+        }
+        if (status.status === "failed") throw new Error(status.error ?? "The render failed.");
+        await sleep(3000);
+      }
+      throw new Error(
+        "The render is taking longer than expected. If it stays queued, make sure the render worker is running.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setPhase("error");
+    }
+  }
+
+  const running = phase === "running";
+  const activeIndex = STAGES.findIndex((s) => s.label === active);
+
+  if (phase === "done") {
+    return (
+      <div className="rounded-xl border border-success/30 bg-success/10 p-5">
+        <p className="flex items-center gap-2 font-medium text-success">
+          <Check className="h-4 w-4" aria-hidden="true" /> Your reel is ready.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {result.downloadUrl && (
+            <a
+              className="inline-flex h-9 items-center rounded-md bg-brand-gradient px-4 text-sm font-semibold text-graphite-950"
+              href={result.downloadUrl}
+            >
+              Download MP4
+            </a>
+          )}
+          {result.projectId && result.compositionId && (
+            <a
+              className="inline-flex h-9 items-center rounded-md border border-border-strong px-4 text-sm"
+              href={`/projects/${result.projectId}/compositions/${result.compositionId}`}
+            >
+              Open composition
+            </a>
+          )}
+          <a
+            className="inline-flex h-9 items-center rounded-md border border-border-strong px-4 text-sm"
+            href="/quick-reel"
+          >
+            New reel
+          </a>
+        </div>
+        <p className="mt-3 text-xs text-subtle">
+          The download link expires in about a minute; it is also on the Renders page.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-card rounded-xl border border-border p-5">
+      <form onSubmit={run} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="qr-idea">Your idea</Label>
+          <textarea
+            id="qr-idea"
+            name="idea"
+            required
+            minLength={10}
+            maxLength={1500}
+            rows={3}
+            disabled={running}
+            placeholder="A 20-second reel: 3 quick tips to film better videos with your phone."
+            className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
+          />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-platform">Platform</Label>
+            <Select
+              id="qr-platform"
+              name="platform"
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value)}
+              disabled={running}
+            >
+              {PLATFORM_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {PLATFORM_PRESETS[id].name} ({PLATFORM_PRESETS[id].aspect})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-duration">Duration (s)</Label>
+            <Input
+              id="qr-duration"
+              name="duration"
+              type="number"
+              min={5}
+              max={180}
+              defaultValue={String(preset.defaultSeconds)}
+              disabled={running}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-tone">Tone</Label>
+            <Input
+              id="qr-tone"
+              name="tone"
+              defaultValue="confident and warm"
+              maxLength={80}
+              disabled={running}
+            />
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-audience">Audience</Label>
+            <Input
+              id="qr-audience"
+              name="audience"
+              defaultValue="general audience"
+              maxLength={160}
+              disabled={running}
+            />
+          </div>
+          <div className="flex flex-col justify-end gap-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="includeImages"
+                defaultChecked
+                disabled={running}
+                className="h-4 w-4 accent-orange-500"
+              />
+              Generate scene images
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="useSkills"
+                defaultChecked
+                disabled={running}
+                className="h-4 w-4 accent-orange-500"
+              />
+              Use my Skill Library (hooks, templates, frameworks)
+            </label>
+          </div>
+        </div>
+        <p className="-mt-1 text-xs text-subtle">
+          {preset.name}: {preset.aspect} · {preset.minSeconds}–{preset.maxSeconds}s. Keep this tab
+          open while it builds.
+        </p>
+        <div>
+          <Button type="submit" disabled={running}>
+            {running ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> Building…
+              </>
+            ) : (
+              <>
+                <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" /> Create reel
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
+
+      {phase !== "idle" && (
+        <div className="mt-5 border-t border-border pt-4">
+          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-graphite-800">
+            <div
+              className="h-full rounded-full bg-brand-gradient transition-[width] duration-500"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </div>
+          <ol className="grid gap-1 sm:grid-cols-2">
+            {STAGES.map((s, i) => {
+              const state =
+                i < activeIndex
+                  ? "done"
+                  : i === activeIndex
+                    ? phase === "error"
+                      ? "error"
+                      : "active"
+                    : "pending";
+              return (
+                <li key={s.key} className="flex items-center gap-2 text-sm">
+                  {state === "done" ? (
+                    <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  ) : state === "active" ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin text-orange-400"
+                      aria-hidden="true"
+                    />
+                  ) : state === "error" ? (
+                    <span className="h-3.5 w-3.5 rounded-full bg-danger" aria-hidden="true" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 rounded-full border border-border-strong" />
+                  )}
+                  <span className={state === "pending" ? "text-subtle" : ""}>{s.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+          {log.length > 0 && (
+            <div className="mt-3 flex flex-col gap-0.5">
+              {log.map((line, i) => (
+                <p key={i} className="truncate text-xs text-subtle">
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+          {error && (
+            <p className="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
