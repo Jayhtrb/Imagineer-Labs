@@ -94,7 +94,11 @@ create policy "reference_videos: admins delete"
   using (private.has_workspace_role(workspace_id, 'admin'));
 
 revoke all on public.reference_videos from anon, authenticated;
-grant select, insert, update, delete on public.reference_videos to authenticated;
+grant select, delete on public.reference_videos to authenticated;
+grant insert (id, workspace_id, project_id, name, description, storage_path, mime_type, size_bytes, status, upload_finalized_at)
+  on public.reference_videos to authenticated;
+grant update (project_id, name, description, status, upload_finalized_at, insights, guidance, error)
+  on public.reference_videos to authenticated;
 
 -- ─── Worker RPCs (service role only) ────────────────────────────────────────
 -- Claims the oldest uploaded video for structural probing.
