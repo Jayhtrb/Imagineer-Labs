@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
+import { useEffect } from "react";
 import { buttonClassName } from "@/components/ui/button";
 
 export default function RootError({
@@ -10,6 +11,10 @@ export default function RootError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-app-glow px-4 text-center">
       <CircleAlert className="h-8 w-8 text-danger" aria-hidden="true" />

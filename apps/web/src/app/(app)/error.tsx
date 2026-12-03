@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 
 export default function AppError({
@@ -10,6 +11,10 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
   return (
     <div className="bg-card flex flex-col items-center justify-center rounded-lg border border-border px-6 py-16 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-danger/10 text-danger">
