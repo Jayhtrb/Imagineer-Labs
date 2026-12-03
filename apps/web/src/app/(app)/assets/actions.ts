@@ -2,15 +2,22 @@
 
 import "server-only";
 
-import { ASPECT_RATIOS, IMAGE_QUALITIES, type ImageProviderId } from "@imagineer/images";
+import {
+  ASPECT_RATIOS,
+  IMAGE_QUALITIES,
+  type AspectRatio,
+  type ImageProviderId,
+} from "@imagineer/images";
 import { hasRoleAtLeast } from "@imagineer/shared";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { getComposition } from "@/lib/video/service";
 import { getViewerContext } from "@/lib/tenant";
 import {
   archiveCandidate,
   generateCandidates,
+  listImageModels,
   proposeCustom,
   proposeFromScene,
   reviewCandidate,
@@ -340,6 +347,112 @@ export async function removeSceneImageAction(
       message: `Image removed — saved as revision r${revision}.`,
       nonce: Date.now(),
     };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+function aspectFor(width: number, height: number): AspectRatio {
+  const ratio = width / height;
+  if (ratio < 0.7) return "9:16";
+  if (ratio < 1) return "4:5";
+  if (ratio <= 1.2) return "1:1";
+  return "16:9";
+}
+
+/**
+ * Regenerates the AI image for one specific scene (replacing the current one
+ * with a new, auto-approved revision). Uses the Director's visual direction
+ * when the composition came from one.
+ */
+export async function regenerateSceneImageAction(
+  _prev: StudioActionState,
+  formData: FormData,
+): Promise<StudioActionState> {
+  try {
+    const workspace = await requireMember();
+    const parsed = sceneTarget.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { ok: false, error: "Unknown scene.", nonce: Date.now() };
+    const { compositionId, sceneId } = parsed.data;
+
+    const db = await createClient();
+    const record = await getComposition(db, compositionId);
+    if (!record?.composition)
+      return { ok: false, error: "Fix the composition's errors first.", nonce: Date.now() };
+    const scene = record.composition.scenes.find((s) => s.id === sceneId);
+    if (!scene)
+      return { ok: false, error: "That scene isn't in this composition.", nonce: Date.now() };
+
+    const aspectRatio = aspectFor(record.composition.width, record.composition.height);
+    const { data: session } = await db
+      .from("director_sessions")
+      .select("id")
+      .eq("composition_id", compositionId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    let ids: string[] = [];
+    if (session?.id) {
+      const proposal = await proposeFromScene(db, {
+        sessionId: session.id,
+        sceneId,
+        candidates: 1,
+        aspectRatio,
+      });
+      ids = proposal.ids;
+    } else {
+      ids = await proposeCustom(db, {
+        projectId: record.projectId,
+        prompt: `Background artwork for the scene "${scene.name ?? sceneId}" in "${record.name}". Cinematic. No text, letters, logos or watermarks.`,
+        aspectRatio,
+        candidates: 1,
+      });
+    }
+    if (ids.length === 0)
+      return { ok: false, error: "Could not propose an image.", nonce: Date.now() };
+
+    const models = (await listImageModels(db, workspace.id)).filter(
+      (m) => m.live && m.connectionId,
+    );
+    const model =
+      models.find((m) => m.provider === "openai" && /gpt-image|dall-e/i.test(m.id)) ??
+      models.find((m) => m.provider === "openai") ??
+      models[0];
+    if (!model?.connectionId)
+      return {
+        ok: false,
+        error: "No live image provider is connected. Add OpenAI or Gemini in the API Hub.",
+        nonce: Date.now(),
+      };
+
+    const outcome = await generateCandidates(db, {
+      visualAssetIds: ids,
+      provider: model.provider,
+      model: model.id,
+      connectionId: model.connectionId,
+    });
+    if (outcome.generated.length === 0) return summarize(outcome);
+
+    const visualId = outcome.generated[0]!;
+    await reviewCandidate(db, visualId, "approve");
+    const { data: visual } = await db
+      .from("visual_assets")
+      .select("asset_id")
+      .eq("id", visualId)
+      .maybeSingle();
+    if (!visual?.asset_id)
+      return { ok: false, error: "The image couldn't be stored.", nonce: Date.now() };
+
+    const latest = await getComposition(db, compositionId);
+    await insertImageIntoScene(db, {
+      compositionId,
+      sceneId,
+      libraryAssetId: visual.asset_id as string,
+      expectedRevision: latest!.revision,
+    });
+    refresh();
+    return { ok: true, message: "Scene image regenerated.", nonce: Date.now() };
   } catch (error) {
     return fail(error);
   }

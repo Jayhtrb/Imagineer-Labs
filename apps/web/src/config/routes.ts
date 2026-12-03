@@ -7,6 +7,7 @@ export const PROTECTED_PREFIXES = [
   "/renders",
   "/director",
   "/analyzer",
+  "/absorb",
   "/skills",
   "/virality",
   "/team",

@@ -1,12 +1,16 @@
 "use client";
 
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import type { LibraryItem } from "@/lib/visual-assets/studio";
-import { insertIntoSceneAction, removeSceneImageAction } from "../../assets/actions";
+import {
+  insertIntoSceneAction,
+  regenerateSceneImageAction,
+  removeSceneImageAction,
+} from "../../assets/actions";
 import { ActionForm, AssetImage, SubmitButton } from "../../assets/_components/studio-ui";
 
 export interface SceneImageRow {
@@ -63,6 +67,24 @@ export function SceneImages({
                   <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                   {scene.current ? "Replace" : "Choose"}
                 </Button>
+                {canEdit && (
+                  <ActionForm action={regenerateSceneImageAction} feedback={false}>
+                    {(pending) => (
+                      <>
+                        <input type="hidden" name="compositionId" value={compositionId} />
+                        <input type="hidden" name="sceneId" value={scene.id} />
+                        <input type="hidden" name="revision" value={revision} />
+                        <SubmitButton
+                          pending={pending}
+                          variant="secondary"
+                          ariaLabel={`Regenerate image for ${scene.name}`}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        </SubmitButton>
+                      </>
+                    )}
+                  </ActionForm>
+                )}
                 {scene.current && (
                   <ActionForm action={removeSceneImageAction} feedback={false}>
                     {(pending) => (

@@ -858,6 +858,11 @@ export type Database = {
           tone: string | null;
           updated_at: string;
           use_skills: boolean;
+          skill_id: string | null;
+          voice_connection_id: string | null;
+          voice_id: string | null;
+          voice_model: string | null;
+          voice_name: string | null;
           workspace_id: string;
         };
         ComputedFields: never;
@@ -882,6 +887,11 @@ export type Database = {
           tone?: string | null;
           updated_at?: string;
           use_skills?: boolean;
+          skill_id?: string | null;
+          voice_connection_id?: string | null;
+          voice_id?: string | null;
+          voice_model?: string | null;
+          voice_name?: string | null;
           workspace_id: string;
         };
         Update: {
@@ -905,6 +915,11 @@ export type Database = {
           tone?: string | null;
           updated_at?: string;
           use_skills?: boolean;
+          skill_id?: string | null;
+          voice_connection_id?: string | null;
+          voice_id?: string | null;
+          voice_model?: string | null;
+          voice_name?: string | null;
           workspace_id?: string;
         };
         Relationships: [

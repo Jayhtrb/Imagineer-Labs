@@ -45,7 +45,13 @@ function count(data: unknown): ProgressData {
   return (data ?? {}) as ProgressData;
 }
 
-export function QuickReelRunner() {
+export function QuickReelRunner({
+  voices,
+  skills,
+}: {
+  voices: { value: string; label: string }[];
+  skills: { id: string; name: string; kind: string }[];
+}) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [active, setActive] = useState<string>("");
   const [progress, setProgress] = useState(0);
@@ -168,9 +174,9 @@ export function QuickReelRunner() {
   const running = phase === "running";
   const activeIndex = STAGES.findIndex((s) => s.label === active);
 
-  if (phase === "done") {
-    return (
-      <div className="rounded-xl border border-success/30 bg-success/10 p-5">
+  const doneBanner =
+    phase === "done" ? (
+      <div className="mb-5 rounded-xl border border-success/30 bg-success/10 p-5">
         <p className="flex items-center gap-2 font-medium text-success">
           <Check className="h-4 w-4" aria-hidden="true" /> Your reel is ready.
         </p>
@@ -199,14 +205,15 @@ export function QuickReelRunner() {
           </a>
         </div>
         <p className="mt-3 text-xs text-subtle">
-          The download link expires in about a minute; it is also on the Renders page.
+          The download link expires in about a minute; it is also on the Renders page. Change the
+          skill below and press Create reel to regenerate with the same idea.
         </p>
       </div>
-    );
-  }
+    ) : null;
 
   return (
     <div className="bg-card rounded-xl border border-border p-5">
+      {doneBanner}
       <form onSubmit={run} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="qr-idea">Your idea</Label>
@@ -260,6 +267,30 @@ export function QuickReelRunner() {
               maxLength={80}
               disabled={running}
             />
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-voice">Narrator voice</Label>
+            <Select id="qr-voice" name="voice" defaultValue="" disabled={running}>
+              <option value="">Auto (best available)</option>
+              {voices.map((v) => (
+                <option key={v.value} value={v.value}>
+                  {v.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-skill">Creative skill</Label>
+            <Select id="qr-skill" name="skill" defaultValue="" disabled={running}>
+              <option value="">Auto (use all my skills)</option>
+              {skills.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} · {s.kind}
+                </option>
+              ))}
+            </Select>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

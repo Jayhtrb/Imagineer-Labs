@@ -1,6 +1,7 @@
 import "server-only";
 
-import type { PlatformId } from "@imagineer/director";
+import { PLATFORM_PRESETS, type PlatformId } from "@imagineer/director";
+import type { AspectRatio as ImageAspect } from "@imagineer/images";
 import { approveAndBuild, createSession, loadSession, runOperation } from "@/lib/director/service";
 import { listSkills } from "@/lib/skills/service";
 import { assertWithinPlan } from "@/lib/usage/service";
@@ -61,6 +62,54 @@ export interface QuickReelInput {
   audience?: string;
   includeImages: boolean;
   useSkills: boolean;
+  /** Optional explicit narrator voice (from the voice picker). */
+  voice?: { connectionId: string; voiceId: string; voiceName: string; modelId?: string };
+  /** Optional Skill Library entry to steer this reel. */
+  skillId?: string;
+}
+
+/** Maps a composition canvas to the closest image generation aspect. */
+export function aspectForComposition(width: number, height: number): ImageAspect {
+  const ratio = width / height;
+  if (ratio < 0.7) return "9:16";
+  if (ratio < 1) return "4:5";
+  if (ratio <= 1.2) return "1:1";
+  return "16:9";
+}
+
+/** Natural-sounding ElevenLabs voices to prefer when the user didn't choose one. */
+const PREFERRED_VOICES = [
+  "Rachel",
+  "Adam",
+  "Antoni",
+  "Bella",
+  "Elli",
+  "Josh",
+  "Sam",
+  "Aria",
+  "Roger",
+  "Sarah",
+  "Laura",
+  "Charlie",
+  "George",
+  "Callum",
+  "Liam",
+  "Will",
+  "Jessica",
+  "Eric",
+  "Chris",
+  "Brian",
+  "Daniel",
+  "Lily",
+  "Bill",
+];
+
+function pickDefaultVoice<T extends { name: string }>(voices: T[]): T | undefined {
+  for (const name of PREFERRED_VOICES) {
+    const match = voices.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+    if (match) return match;
+  }
+  return voices[0];
 }
 
 const KNOWN_MESSAGES = new Set([
@@ -115,16 +164,23 @@ async function buildSteeringIdea(
   workspaceId: string,
   idea: string,
   useSkills: boolean,
+  skillId?: string,
 ): Promise<string> {
-  if (!useSkills) return idea.slice(0, 2000);
   const skills = await listSkills(db, workspaceId);
-  if (skills.length === 0) return idea.slice(0, 2000);
-  const lines = skills.slice(0, 8).map((s) => {
+  const chosen = skillId ? skills.find((s) => s.id === skillId) : undefined;
+  if (!useSkills && !chosen) return idea.slice(0, 2000);
+  const ordered = chosen ? [chosen, ...skills.filter((s) => s.id !== chosen.id)] : skills;
+  if (ordered.length === 0) return idea.slice(0, 2000);
+  const lines = ordered.slice(0, 8).map((s, i) => {
     const detail = s.description ? `: ${s.description}` : "";
     const content = summariseContent(s.content);
-    return `- ${s.name} (${s.kind})${detail}${content ? ` — ${content}` : ""}`;
+    const prefix = i === 0 && chosen ? "PRIMARY SKILL (follow closely): " : "- ";
+    return `${prefix}${s.name} (${s.kind})${detail}${content ? ` — ${content}` : ""}`;
   });
-  const block = `\n\nApply these creative skills where they fit:\n${lines.join("\n")}`;
+  const header = chosen
+    ? "Apply these creative skills, following the primary skill closely:"
+    : "Apply these creative skills where they fit:";
+  const block = `\n\n${header}\n${lines.join("\n")}`;
   const room = Math.max(200, 2000 - block.length);
   return `${idea.slice(0, room)}${block}`.slice(0, 2000);
 }
@@ -142,7 +198,7 @@ export async function createQuickReel(
   workspaceId: string,
   input: QuickReelInput,
 ): Promise<StartResult> {
-  const idea = await buildSteeringIdea(db, workspaceId, input.idea, input.useSkills);
+  const idea = await buildSteeringIdea(db, workspaceId, input.idea, input.useSkills, input.skillId);
   const title =
     (input.idea.split(/[.!?\n]/)[0] ?? "Quick reel").trim().slice(0, 120) || "Quick reel";
   // Reuse one "Quick Reels" project so repeated reels don't exhaust the project
@@ -162,6 +218,7 @@ export async function createQuickReel(
     brief: {
       idea,
       platform: input.platform,
+      aspect: PLATFORM_PRESETS[input.platform].aspect,
       durationSeconds: input.durationSeconds,
       tone: input.tone?.trim() || "confident and warm",
       audience: input.audience?.trim() || "general audience",
@@ -185,6 +242,11 @@ export async function createQuickReel(
       audience: input.audience?.trim() || null,
       include_images: input.includeImages,
       use_skills: input.useSkills,
+      voice_connection_id: input.voice?.connectionId ?? null,
+      voice_id: input.voice?.voiceId ?? null,
+      voice_name: input.voice?.voiceName ?? null,
+      voice_model: input.voice?.modelId ?? null,
+      skill_id: input.skillId ?? null,
       status: "concepts",
       step: 1,
       progress: 0.1,
@@ -248,36 +310,53 @@ export async function advanceStoryboard(db: DB, id: string) {
   if (!loaded?.current || !doc?.storyboard)
     throw new QuickReelError("The model didn't return a storyboard.", "models");
 
-  // Assign a voice to every speaker (best-effort — narration can still run).
+  // Assign the narrator voice (chosen by the user, or a natural default).
   const connections = await listVoiceConnections(db, row.workspace_id);
-  const connection =
+  const preferredConnection =
     connections.find((c) => c.connectionProvider === "elevenlabs" && c.status === "healthy") ??
     connections.find((c) => c.status === "healthy") ??
     connections[0];
   let versionId = loaded.current.id;
-  if (connection) {
+  type VoiceChoice = {
+    connectionId: string;
+    voiceId: string;
+    voiceName?: string;
+    modelId?: string;
+  };
+  let voice: VoiceChoice | undefined = row.voice_id
+    ? {
+        connectionId: row.voice_connection_id ?? preferredConnection?.id ?? "",
+        voiceId: row.voice_id,
+        voiceName: row.voice_name ?? undefined,
+        modelId: row.voice_model ?? undefined,
+      }
+    : undefined;
+  if (!voice && preferredConnection) {
     let voices: Awaited<ReturnType<typeof listVoices>> = [];
     try {
-      voices = await listVoices(db, connection.id);
+      voices = await listVoices(db, preferredConnection.id);
     } catch {
       voices = [];
     }
-    if (voices.length > 0) {
-      const speakers = doc.cast.map((c) => c.speaker);
-      for (let i = 0; i < speakers.length; i++) {
-        const voice = voices[i % voices.length]!;
-        const result = await runOperation(db, row.session_id, versionId, {
-          type: "set_voice",
-          speaker: speakers[i]!,
-          voice: {
-            connectionId: connection.id,
-            voiceId: voice.id,
-            voiceName: voice.name,
-            modelId: connection.defaultModelId || undefined,
-          },
-        });
-        versionId = result.version.id;
-      }
+    const picked = pickDefaultVoice(voices);
+    if (picked) {
+      voice = {
+        connectionId: preferredConnection.id,
+        voiceId: picked.id,
+        voiceName: picked.name,
+        modelId: preferredConnection.defaultModelId || undefined,
+      };
+    }
+  }
+  if (voice?.connectionId) {
+    const speakers = doc.cast.map((c) => c.speaker);
+    for (const speaker of speakers) {
+      const result = await runOperation(db, row.session_id, versionId, {
+        type: "set_voice",
+        speaker,
+        voice,
+      });
+      versionId = result.version.id;
     }
   }
   await updateRow(db, id, { status: "narration", step: 3, progress: 0.45 });
@@ -396,6 +475,7 @@ export async function advanceImages(db: DB, id: string, limit = 2) {
         sessionId: row.session_id,
         sceneId: scene.id,
         candidates: 1,
+        aspectRatio: aspectForComposition(record.composition.width, record.composition.height),
       });
       const visualId = proposal.ids[0];
       if (!visualId) continue;

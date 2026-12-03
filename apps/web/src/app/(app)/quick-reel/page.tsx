@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/format";
 import { listQuickReels } from "@/lib/quick-reel/service";
+import { listSkills } from "@/lib/skills/service";
+import { listVoiceConnections, listVoices } from "@/lib/voice/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 import { QuickReelRunner } from "./_components/quick-reel-runner";
@@ -54,8 +56,31 @@ export default async function QuickReelPage() {
     );
   }
   const db = await createClient();
-  const reels = await listQuickReels(db, workspace.id);
+  const [reels, skills, connections] = await Promise.all([
+    listQuickReels(db, workspace.id),
+    listSkills(db, workspace.id),
+    listVoiceConnections(db, workspace.id),
+  ]);
   const canEdit = hasRoleAtLeast(workspace.role, "member");
+
+  // Narrator voices from the preferred (ElevenLabs) connection, when reachable.
+  const preferred =
+    connections.find((c) => c.connectionProvider === "elevenlabs" && c.status === "healthy") ??
+    connections.find((c) => c.status === "healthy") ??
+    connections[0];
+  let voices: { value: string; label: string }[] = [];
+  if (preferred) {
+    try {
+      const list = await listVoices(db, preferred.id);
+      voices = list.slice(0, 100).map((v) => ({
+        value: `${preferred.id}|${v.id}|${v.name}|${preferred.defaultModelId ?? ""}`,
+        label: v.name,
+      }));
+    } catch {
+      voices = [];
+    }
+  }
+  const skillOptions = skills.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
 
   return (
     <>
@@ -65,7 +90,7 @@ export default async function QuickReelPage() {
       />
 
       {canEdit ? (
-        <QuickReelRunner />
+        <QuickReelRunner voices={voices} skills={skillOptions} />
       ) : (
         <p className="rounded-lg border border-border px-4 py-3 text-sm text-subtle">
           Viewers can watch reels but not create them. Ask an admin for member access.

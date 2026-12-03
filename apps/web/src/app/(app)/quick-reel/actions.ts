@@ -86,6 +86,8 @@ export async function startQuickReelAction(input: {
   audience?: string;
   includeImages: boolean;
   useSkills: boolean;
+  voice?: { connectionId: string; voiceId: string; voiceName: string; modelId?: string };
+  skillId?: string;
 }): Promise<StartState> {
   try {
     const workspace = await requireMember();
@@ -94,7 +96,12 @@ export async function startQuickReelAction(input: {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
     }
     const db = await createClient();
-    const result = await createQuickReel(db, workspace.id, parsed.data as QuickReelInput);
+    const input2: QuickReelInput = {
+      ...(parsed.data as QuickReelInput),
+      ...(input.voice ? { voice: input.voice } : {}),
+      ...(input.skillId ? { skillId: input.skillId } : {}),
+    };
+    const result = await createQuickReel(db, workspace.id, input2);
     revalidatePath("/quick-reel");
     return { ok: true, id: result.id };
   } catch (error) {
