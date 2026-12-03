@@ -79,6 +79,8 @@ export async function absorbSkillAction(
         // Keep going without vision.
       }
     }
+    // Always reload so a vision result stored just now (or by a prior run) is included.
+    video = (await loadReferenceVideo(db, videoId)) ?? video;
 
     await createSkill(db, workspace.id, {
       name: `Absorbed: ${video.name}`.slice(0, 160),
@@ -92,6 +94,8 @@ export async function absorbSkillAction(
         probe: video.probe,
         insights: video.insights,
         guidance: video.guidance,
+        ...(video.vision ? { vision: video.vision } : {}),
+        ...(video.keyframes ? { keyframes: video.keyframes } : {}),
       },
       platform: null,
       tags: ["absorbed", "reference"],
