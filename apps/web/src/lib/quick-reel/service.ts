@@ -4,7 +4,14 @@ import type { PlatformId } from "@imagineer/director";
 import { approveAndBuild, createSession, loadSession, runOperation } from "@/lib/director/service";
 import { listSkills } from "@/lib/skills/service";
 import { assertWithinPlan } from "@/lib/usage/service";
-import { getComposition, getRenderDownloadUrl, requestRender, type DB } from "@/lib/video/service";
+import {
+  createProject,
+  getComposition,
+  getRenderDownloadUrl,
+  listProjects,
+  requestRender,
+  type DB,
+} from "@/lib/video/service";
 import {
   generateCandidates,
   listImageModels,
@@ -32,6 +39,9 @@ import type { Database } from "@/lib/supabase/database.types";
  */
 
 export type QuickReelRow = Database["public"]["Tables"]["quick_reels"]["Row"];
+
+/** Every Quick Reel goes into this single project so reels don't pile up. */
+export const QUICK_REEL_PROJECT_NAME = "Quick Reels";
 
 export class QuickReelError extends Error {
   constructor(
@@ -132,10 +142,22 @@ export async function createQuickReel(
   workspaceId: string,
   input: QuickReelInput,
 ): Promise<StartResult> {
-  await assertWithinPlan(db, workspaceId, "maxProjects");
   const idea = await buildSteeringIdea(db, workspaceId, input.idea, input.useSkills);
   const title =
     (input.idea.split(/[.!?\n]/)[0] ?? "Quick reel").trim().slice(0, 120) || "Quick reel";
+  // Reuse one "Quick Reels" project so repeated reels don't exhaust the project
+  // quota or clutter the Projects list.
+  let projectId = (await listProjects(db, workspaceId)).find(
+    (p) => p.name === QUICK_REEL_PROJECT_NAME,
+  )?.id;
+  if (!projectId) {
+    await assertWithinPlan(db, workspaceId, "maxProjects");
+    projectId = await createProject(db, {
+      workspaceId,
+      name: QUICK_REEL_PROJECT_NAME,
+      description: "Reels created with Quick Reel.",
+    });
+  }
   const sessionId = await createSession(db, workspaceId, {
     brief: {
       idea,
@@ -145,6 +167,7 @@ export async function createQuickReel(
       audience: input.audience?.trim() || "general audience",
       language: "en",
     },
+    projectId,
     title,
   });
   const loaded = await loadSession(db, sessionId);
