@@ -12,6 +12,8 @@ import { AbsorbButton } from "./_components/absorb-button";
 import { AbsorbUpload } from "./_components/absorb-upload";
 
 export const metadata: Metadata = { title: "Absorb skill" };
+// The creative analysis runs an LLM call; allow it room.
+export const maxDuration = 60;
 
 const STATUS_TONE = {
   uploaded: "neutral",
