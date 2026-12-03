@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -118,7 +118,70 @@ export async function probeVideo(filePath: string, ffmpegPath?: string): Promise
 
 interface ClaimedReference {
   id: string;
+  workspace_id: string;
   storage_path: string;
+}
+
+export interface KeyframeFile {
+  file: string;
+  at: number;
+}
+
+/** Timestamps for representative frames: uniform midpoints + scene starts. */
+export function keyframeTimes(probe: Probe): number[] {
+  const duration = probe.durationSeconds;
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  const count = Math.min(8, Math.max(4, Math.round(duration / 6)));
+  const uniform = Array.from({ length: count }, (_, i) => (duration * (i + 0.5)) / count);
+  const starts =
+    probe.scenes.length > 1 ? probe.scenes.slice(0, 8).map((scene) => scene.start + 0.25) : [];
+  const all = [...uniform, ...starts].filter((at) => at > 0 && at < duration);
+  const picked: number[] = [];
+  for (const at of all.sort((a, b) => a - b)) {
+    if (picked.every((existing) => Math.abs(existing - at) > 0.6)) {
+      picked.push(Number(at.toFixed(2)));
+    }
+  }
+  return picked.slice(0, 8);
+}
+
+/** Extracts small JPEG frames with ffmpeg; unusable frames are skipped. */
+export async function extractKeyframes(
+  filePath: string,
+  probe: Probe,
+  workDir: string,
+  ffmpegPath?: string,
+): Promise<KeyframeFile[]> {
+  const frames: KeyframeFile[] = [];
+  const times = keyframeTimes(probe);
+  for (let i = 0; i < times.length; i++) {
+    const at = times[i]!;
+    const file = join(workDir, `frame-${String(i).padStart(2, "0")}.jpg`);
+    try {
+      await execFileAsync(
+        ffmpegPath ?? "ffmpeg",
+        [
+          "-ss",
+          String(at),
+          "-i",
+          filePath,
+          "-frames:v",
+          "1",
+          "-vf",
+          "scale=640:-1",
+          "-q:v",
+          "4",
+          "-y",
+          file,
+        ],
+        { maxBuffer: 16 * 1024 * 1024 },
+      );
+      frames.push({ file, at });
+    } catch {
+      // Skip unreadable frames; vision analysis degrades gracefully.
+    }
+  }
+  return frames;
 }
 
 function safeMessage(error: unknown): string {
@@ -165,6 +228,31 @@ export async function processNextReference(
       p_probe: probe,
     });
     if (completeError) throw new Error(`Could not complete probe: ${completeError.message}`);
+
+    // Representative frames for the vision analysis (best-effort).
+    try {
+      const frames = await extractKeyframes(filePath, probe, workDir, config.ffmpegPath);
+      const keyframes: { path: string; at: number }[] = [];
+      for (let i = 0; i < frames.length; i++) {
+        const frame = frames[i]!;
+        const bytes = await readFile(frame.file);
+        const path = `${row.workspace_id}/${row.id}/frames/frame-${String(i).padStart(2, "0")}.jpg`;
+        const { error: uploadError } = await db.storage
+          .from(REFERENCES_BUCKET)
+          .upload(path, bytes, { contentType: "image/jpeg", upsert: true });
+        if (!uploadError) keyframes.push({ path, at: frame.at });
+      }
+      if (keyframes.length > 0) {
+        const { error: framesError } = await db
+          .from("reference_videos")
+          .update({ keyframes })
+          .eq("id", row.id);
+        if (framesError) throw framesError;
+      }
+      log("analyzer.keyframes", { videoId: row.id, count: keyframes.length });
+    } catch (frameError) {
+      log("analyzer.keyframes_failed", { videoId: row.id, error: safeMessage(frameError) });
+    }
 
     log("analyzer.probed", {
       videoId: row.id,

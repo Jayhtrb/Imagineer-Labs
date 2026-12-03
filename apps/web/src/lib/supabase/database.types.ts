@@ -972,6 +972,9 @@ export type Database = {
           height: number | null;
           id: string;
           insights: Json | null;
+          keyframes: Json | null;
+          vision: Json | null;
+          vision_model: string | null;
           mime_type: string;
           name: string;
           probe: Json | null;
@@ -996,6 +999,9 @@ export type Database = {
           height?: number | null;
           id?: string;
           insights?: Json | null;
+          keyframes?: Json | null;
+          vision?: Json | null;
+          vision_model?: string | null;
           mime_type: string;
           name: string;
           probe?: Json | null;
@@ -1019,6 +1025,9 @@ export type Database = {
           height?: number | null;
           id?: string;
           insights?: Json | null;
+          keyframes?: Json | null;
+          vision?: Json | null;
+          vision_model?: string | null;
           mime_type?: string;
           name?: string;
           probe?: Json | null;

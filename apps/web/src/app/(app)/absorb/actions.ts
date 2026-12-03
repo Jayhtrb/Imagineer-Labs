@@ -6,6 +6,7 @@ import { hasRoleAtLeast } from "@imagineer/shared";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { AnalyzerError, loadReferenceVideo, runAnalysis } from "@/lib/analyzer/service";
+import { runVisionAnalysis } from "@/lib/analyzer/vision";
 import { createSkill } from "@/lib/skills/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
@@ -65,6 +66,19 @@ export async function absorbSkillAction(
     }
     if (!video?.insights || !video.guidance)
       return { ok: false, error: "The analysis didn't produce a usable skill.", nonce: Date.now() };
+
+    // Vision pass over the keyframes (best-effort, bounded so the action can't hang).
+    if (!video.vision) {
+      try {
+        const vision = await Promise.race([
+          runVisionAnalysis(db, videoId).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 35_000)),
+        ]);
+        if (vision) video = (await loadReferenceVideo(db, videoId)) ?? video;
+      } catch {
+        // Keep going without vision.
+      }
+    }
 
     await createSkill(db, workspace.id, {
       name: `Absorbed: ${video.name}`.slice(0, 160),

@@ -1,6 +1,12 @@
 import { ProviderError } from "../errors";
 import { getJson, joinUrl, requestJson } from "../http";
-import type { ChatRequest, ChatResult, DiscoveredModel, ProviderRequestContext } from "../types";
+import type {
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+  DiscoveredModel,
+  ProviderRequestContext,
+} from "../types";
 import { BaseAdapter, sortModels } from "./base";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
@@ -20,6 +26,28 @@ interface AnthropicMessageResponse {
   usage?: { input_tokens?: unknown; output_tokens?: unknown };
 }
 
+/** Anthropic content blocks are typed more narrowly than the shared parts. */
+type AnthropicContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+
+/**
+ * Maps provider-neutral message content to Anthropic's `messages[].content`
+ * shape. String content is passed through unchanged (the shorthand Anthropic
+ * accepts); arrays become explicit typed blocks.
+ */
+function toAnthropicContent(content: ChatMessage["content"]): string | AnthropicContentBlock[] {
+  if (typeof content === "string") return content;
+  return content.map((part) =>
+    part.type === "text"
+      ? { type: "text", text: part.text }
+      : {
+          type: "image",
+          source: { type: "base64", media_type: part.mimeType, data: part.base64 },
+        },
+  );
+}
+
 export class AnthropicAdapter extends BaseAdapter {
   readonly id = "anthropic" as const;
 
@@ -28,7 +56,10 @@ export class AnthropicAdapter extends BaseAdapter {
     const body: Record<string, unknown> = {
       model: request.model,
       max_tokens: request.maxTokens ?? 4096,
-      messages: request.messages,
+      messages: request.messages.map((m) => ({
+        role: m.role,
+        content: toAnthropicContent(m.content),
+      })),
     };
     if (request.system) body.system = request.system;
     if (request.temperature !== undefined) body.temperature = request.temperature;
