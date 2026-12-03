@@ -132,3 +132,34 @@ export async function updateProfileAction(
     return failure(error);
   }
 }
+
+export async function changePasswordAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  try {
+    await requireViewer();
+    const password = field(formData, "password");
+    const confirm = field(formData, "confirm");
+    if (password.length < 8)
+      return { ok: false, error: "Use at least 8 characters.", nonce: Date.now() };
+    if (password !== confirm)
+      return { ok: false, error: "The passwords don't match.", nonce: Date.now() };
+
+    const db = await createClient();
+    const { error } = await db.auth.updateUser({ password });
+    if (error)
+      return {
+        ok: false,
+        error: error.message.slice(0, 300) || "Could not update the password.",
+        nonce: Date.now(),
+      };
+    return {
+      ok: true,
+      message: "Password updated. Use the new one next time you sign in.",
+      nonce: Date.now(),
+    };
+  } catch (error) {
+    return failure(error);
+  }
+}

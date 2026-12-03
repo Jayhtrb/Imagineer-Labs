@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { Input, Label } from "@/components/ui/input";
 import {
+  changePasswordAction,
   createWorkspaceAction,
   renameWorkspaceAction,
   updateProfileAction,
@@ -24,6 +25,7 @@ export function SettingsForms({
       <RenameWorkspaceForm workspaceName={workspaceName} />
       <CreateWorkspaceForm />
       <ProfileForm profileName={profileName} />
+      <ChangePasswordForm />
     </>
   );
 }
@@ -125,6 +127,53 @@ function ProfileForm({ profileName }: { profileName: string }) {
           <div className="flex justify-end">
             <Button type="submit" disabled={pending}>
               {pending ? "Saving…" : "Save name"}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChangePasswordForm() {
+  const [state, action, pending] = useActionState<SettingsActionState, FormData>(
+    changePasswordAction,
+    {},
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Change password</CardTitle>
+        <CardDescription>Set a new password for signing in.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action={action} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pw-new">New password</Label>
+            <Input
+              id="pw-new"
+              name="password"
+              type="password"
+              minLength={8}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pw-confirm">Confirm password</Label>
+            <Input
+              id="pw-confirm"
+              name="confirm"
+              type="password"
+              minLength={8}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+          <FormFeedback state={state} />
+          <div className="flex justify-end">
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Update password"}
             </Button>
           </div>
         </form>
