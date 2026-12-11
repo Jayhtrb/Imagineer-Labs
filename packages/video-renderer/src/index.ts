@@ -18,3 +18,10 @@ export {
   type VoiceAssetResolver,
 } from "./assets";
 export { BUNDLED_FONTS, resolveFontFiles } from "./fonts";
+export {
+  listEngines,
+  getRenderEngine,
+  type EngineId,
+  type EngineAvailability,
+  type RenderEngine,
+} from "./engines";

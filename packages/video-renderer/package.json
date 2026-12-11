@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "render:demo": "tsx src/cli.ts demo",
-    "director:demo": "tsx src/director-demo.ts"
+    "director:demo": "tsx src/director-demo.ts",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "@imagineer/video-core": "workspace:*",

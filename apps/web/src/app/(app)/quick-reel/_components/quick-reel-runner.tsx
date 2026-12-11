@@ -3,6 +3,8 @@
 import { PLATFORM_IDS, PLATFORM_PRESETS } from "@imagineer/director";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { AnimatedText } from "@/components/motion/animated-text";
+import { SlidingNumber } from "@/components/motion/sliding-number";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -178,7 +180,8 @@ export function QuickReelRunner({
     phase === "done" ? (
       <div className="mb-5 rounded-xl border border-success/30 bg-success/10 p-5">
         <p className="flex items-center gap-2 font-medium text-success">
-          <Check className="h-4 w-4" aria-hidden="true" /> Your reel is ready.
+          <Check className="h-4 w-4" aria-hidden="true" />
+          <AnimatedText text="Your reel is ready." per="word" preset="fade-in-blur" />
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {result.downloadUrl && (
@@ -348,6 +351,13 @@ export function QuickReelRunner({
 
       {phase !== "idle" && (
         <div className="mt-5 border-t border-border pt-4">
+          <div className="mb-2 flex items-center justify-between text-xs text-subtle">
+            <span>{phase === "error" ? "Stopped" : active || "Starting…"}</span>
+            <span className="inline-flex items-baseline gap-0.5 text-foreground">
+              <SlidingNumber value={Math.round(progress * 100)} />
+              <span>%</span>
+            </span>
+          </div>
           <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-graphite-800">
             <div
               className="h-full rounded-full bg-brand-gradient transition-[width] duration-500"

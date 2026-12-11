@@ -11,6 +11,8 @@ import {
 import { renderFrameToSvg } from "@imagineer/video-react/server";
 import { Resvg, type ResvgRenderOptions } from "@resvg/resvg-js";
 import { inlineImageAssets, loadAudioAsset, type AssetPolicy } from "./assets";
+import { RenderError } from "./errors";
+import { createFramePool, defaultWorkerCount } from "./pool";
 import { buildFfmpegArgs, type AudioInput, type EncodeOptions } from "./ffmpeg";
 import { resolveFontFiles } from "./fonts";
 
@@ -32,6 +34,15 @@ export interface RenderVideoOptions extends EncodeOptions {
   onProgress?: (progress: RenderProgress) => void;
   /** Render only the first N frames (previews, tests). */
   maxFrames?: number;
+  /** Parallel rasterizer workers (1 = sequential). Defaults to a CPU-based value. */
+  workerCount?: number;
+}
+
+function resolveWorkerCount(options: RenderVideoOptions): number {
+  if (typeof options.workerCount === "number") return options.workerCount;
+  const fromEnv = Number.parseInt(process.env.RENDER_WORKERS ?? "", 10);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  return defaultWorkerCount();
 }
 
 export interface RenderResult {
@@ -41,12 +52,7 @@ export interface RenderResult {
   renderMs: number;
 }
 
-export class RenderError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "RenderError";
-  }
-}
+export { RenderError };
 
 function rasterOptions(fontFiles: string[], width: number): ResvgRenderOptions {
   return {
@@ -113,6 +119,8 @@ export async function renderVideo(options: RenderVideoOptions): Promise<RenderRe
       await writeFile(subtitlesPath, toSrt(composition), "utf8");
     }
 
+    const workers = resolveWorkerCount(options);
+    const parallel = workers > 1 && totalFrames >= 24 && !options.signal?.aborted;
     const args = buildFfmpegArgs({
       composition,
       durationInFrames: totalFrames,
@@ -122,22 +130,49 @@ export async function renderVideo(options: RenderVideoOptions): Promise<RenderRe
       options,
     });
 
-    await encode(
-      options.ffmpegPath ?? process.env.FFMPEG_PATH ?? "ffmpeg",
-      args,
-      async (write) => {
-        for (let frame = 0; frame < totalFrames; frame++) {
-          if (options.signal?.aborted) throw new RenderError("Render canceled.");
-          await write(rasterizeFrame(composition, frame, fontFiles));
-          options.onProgress?.({
-            frame: frame + 1,
-            totalFrames,
-            progress: (frame + 1) / totalFrames,
-          });
-        }
-      },
-      options.signal,
-    );
+    const ffmpegPath = options.ffmpegPath ?? process.env.FFMPEG_PATH ?? "ffmpeg";
+    if (parallel) {
+      const pool = createFramePool(composition, fontFiles, workers);
+      try {
+        await encode(
+          ffmpegPath,
+          args,
+          async (write) => {
+            let written = 0;
+            for await (const buffer of pool.frames(totalFrames, options.signal)) {
+              if (options.signal?.aborted) throw new RenderError("Render canceled.");
+              await write(buffer);
+              written += 1;
+              options.onProgress?.({
+                frame: written,
+                totalFrames,
+                progress: written / totalFrames,
+              });
+            }
+          },
+          options.signal,
+        );
+      } finally {
+        await pool.close();
+      }
+    } else {
+      await encode(
+        ffmpegPath,
+        args,
+        async (write) => {
+          for (let frame = 0; frame < totalFrames; frame++) {
+            if (options.signal?.aborted) throw new RenderError("Render canceled.");
+            await write(rasterizeFrame(composition, frame, fontFiles));
+            options.onProgress?.({
+              frame: frame + 1,
+              totalFrames,
+              progress: (frame + 1) / totalFrames,
+            });
+          }
+        },
+        options.signal,
+      );
+    }
 
     return {
       output: options.output,
