@@ -12,29 +12,33 @@
 
 @theme {
   /* ── Brand palette ───────────────────────────────────────────────── */
-  --color-orange-50: #fff4ed;
-  --color-orange-100: #ffe5d3;
-  --color-orange-200: #ffc8a5;
-  --color-orange-300: #ffa36d;
-  --color-orange-400: #ff8a3d;
-  --color-orange-500: #ff6b1a; /* Imagineer Orange (primary) */
-  --color-orange-600: #f05000;
-  --color-orange-700: #c73d02;
-  --color-orange-800: #9e320b;
-  --color-orange-900: #7f2c0c;
-  --color-orange-950: #451304;
+  /*
+   * Glass v2 · Moss & champagne. The scale names are kept so existing class names
+   * keep working: "orange" is the champagne ramp (primary), "purple" is the sage/teal ramp.
+   */
+  --color-orange-50: #fbf6e9;
+  --color-orange-100: #f6ecd0;
+  --color-orange-200: #f3e2b5;
+  --color-orange-300: #f0d595;
+  --color-orange-400: #ecc97f;
+  --color-orange-500: #e8c27a; /* Champagne (primary) */
+  --color-orange-600: #cfa45e;
+  --color-orange-700: #a8824a;
+  --color-orange-800: #7f6136;
+  --color-orange-900: #5a4527;
+  --color-orange-950: #2c2112;
 
-  --color-purple-50: #f4f1ff;
-  --color-purple-100: #ebe5ff;
-  --color-purple-200: #d9ceff;
-  --color-purple-300: #bea6ff;
-  --color-purple-400: #9f75ff;
-  --color-purple-500: #8b4dff; /* Imagineer Purple (accent) */
-  --color-purple-600: #7a2bf7;
-  --color-purple-700: #6b1ae3;
-  --color-purple-800: #5916bf;
-  --color-purple-900: #4a159c;
-  --color-purple-950: #2d0a6a;
+  --color-purple-50: #eef8f5;
+  --color-purple-100: #d7efe8;
+  --color-purple-200: #c2e6da;
+  --color-purple-300: #a9d9c4;
+  --color-purple-400: #7fb59a; /* Sage */
+  --color-purple-500: #2f7c78; /* Teal (accent) */
+  --color-purple-600: #3e9a95;
+  --color-purple-700: #256561;
+  --color-purple-800: #1b4c4a;
+  --color-purple-900: #15393a;
+  --color-purple-950: #0a1f20;
 
   --color-graphite-50: #f5f6f8;
   --color-graphite-100: #e7e9ee;
@@ -50,22 +54,22 @@
   --color-graphite-950: #0b0c0f;
 
   /* ── Semantic tokens (use these in components) ───────────────────── */
-  --color-background: var(--color-graphite-950);
-  --color-surface: var(--color-graphite-900);
-  --color-surface-raised: var(--color-graphite-850);
-  --color-surface-overlay: var(--color-graphite-800);
-  --color-border: var(--color-graphite-800);
-  --color-border-strong: var(--color-graphite-700);
-  --color-foreground: var(--color-graphite-50);
-  --color-muted: var(--color-graphite-300);
-  --color-subtle: var(--color-graphite-400);
+  --color-background: #08120f;
+  --color-surface: #0e1b17;
+  --color-surface-raised: #13241e;
+  --color-surface-overlay: #18302a;
+  --color-border: #1e3430;
+  --color-border-strong: #2a4640;
+  --color-foreground: #f3f1ea;
+  --color-muted: #a9bdb5;
+  --color-subtle: #7d938b;
 
   --color-primary: var(--color-orange-500);
-  --color-primary-hover: var(--color-orange-400);
-  --color-primary-foreground: var(--color-graphite-950);
+  --color-primary-hover: var(--color-orange-300);
+  --color-primary-foreground: #0b1613;
   --color-accent: var(--color-purple-500);
-  --color-accent-hover: var(--color-purple-400);
-  --color-accent-foreground: #ffffff;
+  --color-accent-hover: var(--color-purple-600);
+  --color-accent-foreground: #f3f1ea;
   --color-ring: var(--color-orange-400);
 
   --color-success: #34d399;
@@ -75,8 +79,9 @@
 
   /* ── Typography ──────────────────────────────────────────────────── */
   --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   /* ── Radius, shadows, motion ─────────────────────────────────────── */
@@ -149,8 +154,7 @@
 
 @utility bg-app-glow {
   background-image:
-    radial-gradient(60rem 30rem at 0% -10%, rgb(255 107 26 / 0.08), transparent 60%),
-    radial-gradient(50rem 30rem at 100% 0%, rgb(139 77 255 / 0.1), transparent 60%);
+    linear-gradient(160deg, #08120f, #0f221c 55%, #08120f);
 }
 
 /*
@@ -158,13 +162,13 @@
  * rendered by AppShell, so the blur has colour to refract.
  */
 @utility glass {
-  background-color: rgb(16 17 22 / 0.5);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background-color: rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 20px 50px -24px rgb(0 0 0 / 0.6);
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 30px 60px -30px rgb(0 0 0 / 0.7);
 }
 
 @keyframes ambient-drift {

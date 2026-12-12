@@ -20,15 +20,15 @@ export function LogoMark({ className }: { className?: string }) {
           y2="32"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#FF6B1A" />
-          <stop offset="1" stopColor="#8B4DFF" />
+          <stop stopColor="#F0D595" />
+          <stop offset="1" stopColor="#2F7C78" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill={`url(#${gradientId})`} />
-      <path d="M11 9v14" stroke="#0B0C0F" strokeWidth="3" strokeLinecap="round" />
+      <path d="M11 9v14" stroke="#0B1613" strokeWidth="3" strokeLinecap="round" />
       <path
         d="M16.5 9v14h6"
-        stroke="#0B0C0F"
+        stroke="#0B1613"
         strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
