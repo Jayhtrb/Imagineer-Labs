@@ -1,0 +1,117 @@
+[
+  {
+    "name": "cinematic-title",
+    "frames": 150,
+    "renderMs": 18055,
+    "msPerFrame": 120.4,
+    "maxRssMb": 640,
+    "cpuPct": 251,
+    "fps": 8.31,
+    "deterministic": true,
+    "stillHashes": ["b8ae193677f63f02", "fb7af91f5831333b", "7c8b3ae1e5275790"]
+  },
+  {
+    "name": "infographic",
+    "frames": 150,
+    "renderMs": 7943,
+    "msPerFrame": 53,
+    "maxRssMb": 711,
+    "cpuPct": 218,
+    "fps": 18.88,
+    "deterministic": true,
+    "stillHashes": ["c15dba53a658b78c", "dc12aa9e4b1d97cc", "9afe042e2c4e6b17"]
+  },
+  {
+    "name": "card-transitions",
+    "frames": 150,
+    "renderMs": 8017,
+    "msPerFrame": 53.4,
+    "maxRssMb": 742,
+    "cpuPct": 219,
+    "fps": 18.71,
+    "deterministic": true,
+    "stillHashes": ["a2bdf369008007d0", "d7d47d68c3660f23", "f7fc62f29b5332c9"]
+  },
+  {
+    "name": "kinetic-typography",
+    "frames": 150,
+    "renderMs": 13645,
+    "msPerFrame": 91,
+    "maxRssMb": 745,
+    "cpuPct": 242,
+    "fps": 10.99,
+    "deterministic": true,
+    "stillHashes": ["0db3670877af8348", "5c0c947be2c37012", "5de78e50a25f8ba8"]
+  },
+  {
+    "name": "particles-glow",
+    "frames": 150,
+    "renderMs": 10288,
+    "msPerFrame": 68.6,
+    "maxRssMb": 779,
+    "cpuPct": 244,
+    "fps": 14.58,
+    "deterministic": true,
+    "stillHashes": ["d5cf93b2116b7871", "006f4da252fab300", "8c330828a6e121df"]
+  },
+  {
+    "name": "animated-charts",
+    "frames": 150,
+    "renderMs": 8581,
+    "msPerFrame": 57.2,
+    "maxRssMb": 781,
+    "cpuPct": 193,
+    "fps": 17.48,
+    "deterministic": true,
+    "stillHashes": ["f21a1eacda414511", "a0d6b3a2d4549968", "d45c0f2dc84bc3d3"]
+  },
+  {
+    "name": "stylized-explainer",
+    "frames": 150,
+    "renderMs": 8222,
+    "msPerFrame": 54.8,
+    "maxRssMb": 791,
+    "cpuPct": 231,
+    "fps": 18.24,
+    "deterministic": true,
+    "stillHashes": ["47f6d1358eefd37a", "893b479034a2add8", "4be9a06c5e301e82"]
+  },
+  {
+    "name": "product-presentation",
+    "frames": 150,
+    "renderMs": 8479,
+    "msPerFrame": 56.5,
+    "maxRssMb": 809,
+    "cpuPct": 223,
+    "fps": 17.69,
+    "deterministic": true,
+    "stillHashes": ["eb9a8c9799d151fc", "f0365ca95b2699cd", "72291b2d6a385ca5"]
+  },
+  {
+    "name": "cinematic-5s",
+    "frames": 150,
+    "renderMs": 18146,
+    "msPerFrame": 121,
+    "maxRssMb": 809,
+    "cpuPct": 251,
+    "fps": 8.27
+  },
+  {
+    "name": "cinematic-15s",
+    "frames": 426,
+    "renderMs": 50372,
+    "msPerFrame": 118.2,
+    "maxRssMb": 809,
+    "cpuPct": 254,
+    "fps": 8.46
+  },
+  {
+    "name": "cinematic-30s",
+    "frames": 840,
+    "renderMs": 98707,
+    "msPerFrame": 117.5,
+    "maxRssMb": 809,
+    "cpuPct": 251,
+    "fps": 8.51
+  }
+]

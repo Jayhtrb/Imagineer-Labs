@@ -1,0 +1,56 @@
+{
+  "environment": {
+    "cpu": "Intel Core i3-1000NG4 @ 1.10GHz (2 cores / 4 threads)",
+    "memoryGb": 8,
+    "os": "macOS",
+    "node": "26.6.0",
+    "pnpm": "10.28.0",
+    "ffmpeg": "9.0.2",
+    "resvg": "2.6.2",
+    "canvas": "1920x1080 @ 30fps"
+  },
+  "parallelism": {
+    "scene": "particles-glow",
+    "frames": 150,
+    "runs": [
+      { "workers": 1, "msPerFrame": 90.6, "fps": 11.04, "maxRssMb": 238, "cpuPct": 95 },
+      { "workers": 2, "msPerFrame": 80.7, "fps": 12.39, "maxRssMb": 517, "cpuPct": 170 },
+      { "workers": 3, "msPerFrame": 79.4, "fps": 12.59, "maxRssMb": 680, "cpuPct": 205 }
+    ]
+  },
+  "coldWarm": {
+    "scene": "cinematic-title",
+    "frames": 150,
+    "runs": [
+      { "run": "cold", "msPerFrame": 118.6, "totalMs": 17789, "maxRssMb": 715, "cpuPct": 250 },
+      { "run": "warm-1", "msPerFrame": 111.1, "totalMs": 16663, "maxRssMb": 714, "cpuPct": 262 },
+      { "run": "warm-2", "msPerFrame": 109.8, "totalMs": 16474, "maxRssMb": 714, "cpuPct": 264 }
+    ]
+  },
+  "blurBeforeAfter": [
+    {
+      "scene": "card-transitions",
+      "frames": 150,
+      "beforeMs": 86000,
+      "beforeMsPerFrame": 573.3,
+      "afterMs": 8017,
+      "afterMsPerFrame": 53.4,
+      "speedup": 10.7
+    },
+    {
+      "scene": "kinetic-typography",
+      "frames": 150,
+      "beforeMs": 98000,
+      "beforeMsPerFrame": 653.3,
+      "afterMs": 13645,
+      "afterMsPerFrame": 91.0,
+      "speedup": 7.2
+    },
+    { "scene": "infographic-control", "frames": 150, "beforeMs": 11000, "afterMs": 7943 }
+  ],
+  "determinism": {
+    "scenesChecked": 8,
+    "identicalFrameHashes": true,
+    "method": "renderStill at frame 20/75/120 plus a repeated frame 75, SHA-256 compared"
+  }
+}

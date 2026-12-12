@@ -15,7 +15,9 @@
     "test": "vitest run",
     "render:demo": "tsx src/cli.ts demo",
     "director:demo": "tsx src/director-demo.ts",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "showcase": "tsx scripts/showcase/render.ts",
+    "showcase:validate": "MODE=validate tsx scripts/showcase/render.ts"
   },
   "dependencies": {
     "@imagineer/video-core": "workspace:*",
