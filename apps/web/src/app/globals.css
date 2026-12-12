@@ -158,7 +158,7 @@
  * rendered by AppShell, so the blur has colour to refract.
  */
 @utility glass {
-  background-color: rgb(255 255 255 / 0.06);
+  background-color: rgb(16 17 22 / 0.5);
   border: 1px solid rgb(255 255 255 / 0.12);
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
