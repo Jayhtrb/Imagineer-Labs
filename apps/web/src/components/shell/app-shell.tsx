@@ -6,6 +6,17 @@ import { Topbar } from "./topbar";
 export function AppShell({ viewer, children }: { viewer: ViewerContext; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-app-glow">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <span className="ambient-orb -top-40 left-[8%] h-[560px] w-[560px] bg-orange-500/60" />
+        <span
+          className="ambient-orb -bottom-60 right-[4%] h-[640px] w-[640px] bg-purple-500/70"
+          style={{ animationDelay: "-6s" }}
+        />
+        <span
+          className="ambient-orb top-[30%] left-[45%] h-[380px] w-[380px] bg-cyan-400/40"
+          style={{ animationDelay: "-11s" }}
+        />
+      </div>
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

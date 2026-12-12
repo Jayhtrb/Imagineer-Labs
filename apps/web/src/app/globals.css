@@ -152,3 +152,33 @@
     radial-gradient(60rem 30rem at 0% -10%, rgb(255 107 26 / 0.08), transparent 60%),
     radial-gradient(50rem 30rem at 100% 0%, rgb(139 77 255 / 0.1), transparent 60%);
 }
+
+/*
+ * Glassmorphism surfaces. Frosted panels sit on top of the ambient orbs
+ * rendered by AppShell, so the blur has colour to refract.
+ */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 20px 50px -24px rgb(0 0 0 / 0.6);
+}
+
+@keyframes ambient-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(70px, -50px, 0) scale(1.1);
+  }
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  animation: ambient-drift 16s ease-in-out infinite alternate;
+}

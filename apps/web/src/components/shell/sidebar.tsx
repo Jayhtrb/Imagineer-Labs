@@ -37,7 +37,7 @@ export function SidebarContent({
 
 export function Sidebar({ workspace }: { workspace: ViewerWorkspace | null }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-sidebar border-r border-border bg-surface/80 backdrop-blur lg:block">
+    <aside className="glass fixed inset-y-0 left-0 z-30 hidden w-sidebar rounded-none border-y-0 border-l-0 lg:block">
       <SidebarContent workspace={workspace} />
     </aside>
   );

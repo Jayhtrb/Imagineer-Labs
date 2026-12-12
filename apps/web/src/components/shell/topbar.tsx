@@ -13,7 +13,7 @@ export function Topbar({ viewer }: { viewer: ViewerContext }) {
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-20 flex h-topbar items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur sm:px-6">
+    <header className="glass sticky top-0 z-20 flex h-topbar items-center gap-3 rounded-none border-x-0 border-t-0 px-4 sm:px-6">
       <MobileNav workspace={viewer.activeWorkspace} />
       <LogoMark className="h-7 w-7 lg:hidden" />
       <div className="flex-1" />

@@ -46,8 +46,8 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                     className={cn(
                       "group relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors",
                       active
-                        ? "bg-surface-overlay text-foreground"
-                        : "text-muted hover:bg-surface-raised hover:text-foreground",
+                        ? "bg-white/10 text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.14)]"
+                        : "text-muted hover:bg-white/[0.06] hover:text-foreground",
                     )}
                   >
                     {active && (
