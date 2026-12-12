@@ -5,6 +5,7 @@ import {
   Images,
   LayoutDashboard,
   Library,
+  Plug,
   PlugZap,
   ScanSearch,
   Settings,
@@ -48,6 +49,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Workspace",
     items: [
       { label: "API Hub", href: "/api-hub", icon: PlugZap },
+      { label: "Connectors", href: "/connectors", icon: Plug },
       { label: "Team", href: "/team", icon: Users },
       { label: "Settings", href: "/settings", icon: Settings },
     ],

@@ -15,6 +15,17 @@ const schema = z.object({
     .enum(["true", "false", "1", "0"])
     .default("true")
     .transform((v) => v === "true" || v === "1"),
+  RENDER_CONNECTORS: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
+  RENDER_CONNECTOR_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(600_000).default(120_000),
+  RENDER_CONNECTOR_MAX_OUTPUT_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1_024)
+    .max(104_857_600)
+    .default(41_943_040),
   FFMPEG_PATH: z.string().optional(),
 });
 
@@ -26,6 +37,9 @@ export interface WorkerConfig {
   staleSeconds: number;
   assetHosts: string[];
   probeReferences: boolean;
+  connectors: boolean;
+  connectorTimeoutMs: number;
+  connectorMaxOutputBytes: number;
   ffmpegPath?: string;
 }
 
@@ -53,6 +67,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
       .map((h) => h.trim())
       .filter(Boolean),
     probeReferences: e.RENDER_PROBE_REFERENCES,
+    connectors: e.RENDER_CONNECTORS,
+    connectorTimeoutMs: e.RENDER_CONNECTOR_TIMEOUT_MS,
+    connectorMaxOutputBytes: e.RENDER_CONNECTOR_MAX_OUTPUT_BYTES,
     ffmpegPath: e.FFMPEG_PATH,
   };
 }
