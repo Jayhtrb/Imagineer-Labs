@@ -126,3 +126,68 @@ brought into the pipeline by the existing video/asset flows.
 - Connector calls are explicit (admin runs a tool); the Director cannot yet call
   connectors as part of a generation plan — that is the next integration step
   (a connector tool as a scene/asset step in the execution plan).
+
+---
+
+## Connector-driven Quick Reels (the Director uses a connector tool)
+
+The creative pipeline can use an MCP connector tool as its **scene-visual engine**.
+Instead of AI image generation, each storyboard scene is rendered by the connector
+(for example a Blender MCP render tool), imported into the asset library and
+inserted into the scene; the reel then renders through the normal FFmpeg path.
+
+### Flow
+
+1. `/quick-reel` → **Scene visuals** → _Connector tool (MCP)_ (admin only).
+2. Pick a connector tool (connectors with cached tools and `enabled` appear).
+3. Optionally edit the **JSON argument template** — send per-scene arguments.
+4. Start the reel. The pipeline runs concepts → storyboard → composition →
+   voiceover → **connector visuals** → render.
+
+For each scene without an image the server enqueues one `call` job (through
+`connector_jobs`), the worker runs the tool, the first image output is downloaded,
+validated/imported into the asset library, inserted into the scene, and the next
+scene is queued. One enqueue or one import per request keeps the browser-driven
+pipeline resumable and timeout-safe.
+
+### Argument template placeholders
+
+The template is a JSON object; placeholders are substituted inside every string
+(arrays and nested objects included):
+
+| Placeholder                | Value                                                                    |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `{{prompt}}`               | generated per-scene visual prompt (idea + scene + on-screen text + size) |
+| `{{scene}}`                | scene name                                                               |
+| `{{scene_id}}`             | stable scene id                                                          |
+| `{{scene_index}}`          | 0-based scene index                                                      |
+| `{{idea}}`                 | the reel idea                                                            |
+| `{{width}}` / `{{height}}` | composition size                                                         |
+
+Default: `{"prompt":"{{prompt}}"}` — the common shape for image-producing tools.
+Unknown placeholders are left untouched. Example for a tool that wants a scene
+number: `{"prompt":"{{prompt}}","scene":{{scene_index}}}` (numbers work when the
+placeholder is the whole string value).
+
+### Behavior and safety
+
+- Admin-only: connector tools can run arbitrary commands on the worker host. The
+  option is hidden for members and `startQuickReelAction` re-checks the role.
+- If a connector call fails, is disabled, or returns no image, the reel **skips
+  that visual and continues** rather than failing; it renders with whatever
+  visuals exist.
+- If the connector service is unavailable, the reel falls back to a normal render.
+- The reel stores `connector_id`, `connector_tool`, `connector_args`,
+  `pending_connector_job_id` and `pending_connector_scene_id`; the status pauses
+  at `connector` while the worker runs.
+- Images are imported through the same validation as manual uploads
+  (PNG/JPEG/WebP, max 20 MB, metadata stripped).
+
+### Verified
+
+With the local `echo-mcp.mjs` fixture (`make_image` returning a 64×64 PNG):
+a production Quick Reel (10 s, TikTok) ran the full pipeline: 6 `make_image` calls
+succeeded, 6 images were imported and inserted into the scenes, the reel reached
+READY, and the generated MP4 (1080×1920, 30 fps, H.264/AAC, 2.23 MB) downloaded.
+Frames: [reel-frame-2s.png](connectors/reel-frame-2s.png),
+[reel-frame-6s.png](connectors/reel-frame-6s.png).
