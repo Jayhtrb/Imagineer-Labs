@@ -32,6 +32,7 @@ const STAGES = [
   { key: "approve", label: "Building the composition", progress: 0.45 },
   { key: "narration", label: "Generating voiceover", progress: 0.62 },
   { key: "images", label: "Creating scene visuals", progress: 0.8 },
+  { key: "connector", label: "Connector scene visuals", progress: 0.8 },
   { key: "render", label: "Rendering MP4", progress: 0.95 },
 ] as const;
 
@@ -41,6 +42,10 @@ interface ProgressData {
   done?: number;
   remaining?: number;
   total?: number;
+  skipped?: boolean;
+  pending?: boolean;
+  jobStatus?: string;
+  failed?: number;
 }
 
 function count(data: unknown): ProgressData {
@@ -50,9 +55,11 @@ function count(data: unknown): ProgressData {
 export function QuickReelRunner({
   voices,
   skills,
+  connectors,
 }: {
   voices: { value: string; label: string }[];
   skills: { id: string; name: string; kind: string }[];
+  connectors: { value: string; label: string }[];
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [active, setActive] = useState<string>("");
@@ -66,6 +73,12 @@ export function QuickReelRunner({
     downloadUrl?: string | null;
   }>({});
   const [platform, setPlatform] = useState<string>("tiktok");
+  const [visualSource, setVisualSource] = useState<string>("ai");
+  const [connectorChoice, setConnectorChoice] = useState<string>(connectors[0]?.value ?? "");
+  const [connectorMode, setConnectorMode] = useState(false);
+  const stages = connectorMode
+    ? STAGES.filter((stage) => stage.key !== "images")
+    : STAGES.filter((stage) => stage.key !== "connector");
   const preset =
     PLATFORM_PRESETS[platform as keyof typeof PLATFORM_PRESETS] ?? PLATFORM_PRESETS.tiktok;
 
@@ -75,6 +88,48 @@ export function QuickReelRunner({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const includeImages = form.get("includeImages") === "on";
+    const visual = String(form.get("visualSource") ?? "ai");
+    const connectorRaw = visual === "connector" ? String(form.get("connector") ?? "") : "";
+    let connector: { id: string; tool: string; args?: Record<string, unknown> } | undefined;
+    if (connectorRaw) {
+      const [connectorId, toolName] = connectorRaw.split("|");
+      if (connectorId && toolName) {
+        const template = String(form.get("connectorArgs") ?? "").trim();
+        let args: Record<string, unknown> | undefined;
+        if (template) {
+          try {
+            const parsed = JSON.parse(template);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+              throw new Error("not an object");
+            }
+            args = parsed as Record<string, unknown>;
+          } catch {
+            setError("Connector arguments must be a JSON object.");
+            setPhase("error");
+            return;
+          }
+        }
+        connector = { id: connectorId, tool: toolName, ...(args ? { args } : {}) };
+      }
+    }
+    const useConnector = Boolean(connector);
+    setConnectorMode(useConnector);
+
+    const voiceRaw = String(form.get("voice") ?? "");
+    let voice:
+      { connectionId: string; voiceId: string; voiceName: string; modelId?: string } | undefined;
+    if (voiceRaw) {
+      const [connectionId, voiceId, voiceName, modelId] = voiceRaw.split("|");
+      if (connectionId && voiceId) {
+        voice = {
+          connectionId,
+          voiceId,
+          voiceName: voiceName || voiceId,
+          modelId: modelId || undefined,
+        };
+      }
+    }
+    const skillId = String(form.get("skill") ?? "") || undefined;
 
     setPhase("running");
     setError(null);
@@ -89,8 +144,11 @@ export function QuickReelRunner({
         durationSeconds: String(form.get("duration") ?? "20"),
         tone: String(form.get("tone") ?? ""),
         audience: String(form.get("audience") ?? ""),
-        includeImages,
+        includeImages: includeImages && !useConnector,
         useSkills: form.get("useSkills") === "on",
+        ...(voice ? { voice } : {}),
+        ...(skillId ? { skillId } : {}),
+        ...(connector ? { connector } : {}),
       }),
     );
     if (!start.ok || !start.id) {
@@ -128,7 +186,19 @@ export function QuickReelRunner({
         }
       }
 
-      if (includeImages) {
+      if (useConnector) {
+        for (let round = 0; round < 80; round++) {
+          const data = await step("connector", "Connector scene visuals");
+          if ((data.remaining ?? 0) === 0) break;
+          if ((data.failed ?? 0) > 0) addLog("A connector visual was skipped — continuing.");
+          if (data.pending) {
+            addLog(`Connector ${data.jobStatus ?? "running"}…`);
+            await sleep(2500);
+          } else {
+            await sleep(350);
+          }
+        }
+      } else if (includeImages) {
         for (let round = 0; round < 10; round++) {
           const data = await step("images", "Creating scene visuals");
           if ((data.remaining ?? 0) === 0) break;
@@ -174,7 +244,7 @@ export function QuickReelRunner({
   }
 
   const running = phase === "running";
-  const activeIndex = STAGES.findIndex((s) => s.label === active);
+  const activeIndex = stages.findIndex((s) => s.label === active);
 
   const doneBanner =
     phase === "done" ? (
@@ -296,6 +366,58 @@ export function QuickReelRunner({
             </Select>
           </div>
         </div>
+        {connectors.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="qr-visual-source">Scene visuals</Label>
+              <Select
+                id="qr-visual-source"
+                name="visualSource"
+                value={visualSource}
+                onChange={(event) => setVisualSource(event.target.value)}
+                disabled={running}
+              >
+                <option value="ai">AI images (providers)</option>
+                <option value="connector">Connector tool (MCP)</option>
+              </Select>
+            </div>
+            {visualSource === "connector" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="qr-connector">Connector tool</Label>
+                <Select
+                  id="qr-connector"
+                  name="connector"
+                  value={connectorChoice}
+                  onChange={(event) => setConnectorChoice(event.target.value)}
+                  disabled={running}
+                >
+                  {connectors.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+        {visualSource === "connector" && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="qr-connector-args">Tool arguments (JSON template)</Label>
+            <textarea
+              id="qr-connector-args"
+              name="connectorArgs"
+              rows={2}
+              defaultValue={'{"prompt":"{{prompt}}"}'}
+              disabled={running}
+              className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 font-mono text-xs text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
+            />
+            <p className="text-xs text-subtle">
+              Placeholders: {"{{prompt}}"}, {"{{scene}}"}, {"{{scene_id}}"}, {"{{scene_index}}"},{" "}
+              {"{{idea}}"}, {"{{width}}"}, {"{{height}}"}
+            </p>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="qr-audience">Audience</Label>
@@ -308,16 +430,18 @@ export function QuickReelRunner({
             />
           </div>
           <div className="flex flex-col justify-end gap-2 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="includeImages"
-                defaultChecked
-                disabled={running}
-                className="h-4 w-4 accent-orange-500"
-              />
-              Generate scene images
-            </label>
+            {visualSource === "ai" && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="includeImages"
+                  defaultChecked
+                  disabled={running}
+                  className="h-4 w-4 accent-orange-500"
+                />
+                Generate scene images
+              </label>
+            )}
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -365,7 +489,7 @@ export function QuickReelRunner({
             />
           </div>
           <ol className="grid gap-1 sm:grid-cols-2">
-            {STAGES.map((s, i) => {
+            {stages.map((s, i) => {
               const state =
                 i < activeIndex
                   ? "done"

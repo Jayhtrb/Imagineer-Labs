@@ -847,6 +847,11 @@ export type Database = {
           id: string;
           idea: string;
           include_images: boolean;
+          connector_args: Json | null;
+          connector_id: string | null;
+          connector_tool: string | null;
+          pending_connector_job_id: string | null;
+          pending_connector_scene_id: string | null;
           platform: string;
           progress: number;
           project_id: string | null;
@@ -876,6 +881,11 @@ export type Database = {
           id?: string;
           idea: string;
           include_images?: boolean;
+          connector_args?: Json | null;
+          connector_id?: string | null;
+          connector_tool?: string | null;
+          pending_connector_job_id?: string | null;
+          pending_connector_scene_id?: string | null;
           platform: string;
           progress?: number;
           project_id?: string | null;
@@ -904,6 +914,11 @@ export type Database = {
           id?: string;
           idea?: string;
           include_images?: boolean;
+          connector_args?: Json | null;
+          connector_id?: string | null;
+          connector_tool?: string | null;
+          pending_connector_job_id?: string | null;
+          pending_connector_scene_id?: string | null;
           platform?: string;
           progress?: number;
           project_id?: string | null;
@@ -2508,6 +2523,7 @@ export type Database = {
         | "storyboard"
         | "narration"
         | "images"
+        | "connector"
         | "rendering"
         | "ready"
         | "failed";

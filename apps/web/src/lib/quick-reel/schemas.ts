@@ -34,6 +34,7 @@ export const QUICK_REEL_STAGES = [
   "approve",
   "narration",
   "images",
+  "connector",
   "render",
 ] as const;
 export type QuickReelStage = (typeof QUICK_REEL_STAGES)[number];
