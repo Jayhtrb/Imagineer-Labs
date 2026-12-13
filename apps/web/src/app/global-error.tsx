@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 /**
  * Replaces the root layout when an error escapes it. Renders its own document
  * (no global styles), so layout is expressed with inline styles.
@@ -11,6 +13,9 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error("[GlobalError boundary]", error);
+  }, [error]);
   return (
     <html lang="en">
       <body

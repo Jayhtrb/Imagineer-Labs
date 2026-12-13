@@ -40,9 +40,8 @@ export const getViewerContext = cache(async (): Promise<ViewerContext> => {
   if (!isSupabaseConfigured()) return UNCONFIGURED;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const authResult = await supabase.auth.getUser();
+  const user = authResult.data?.user ?? null;
 
   if (!user) return { ...UNCONFIGURED, configured: true };
 
