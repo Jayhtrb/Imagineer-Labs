@@ -1,6 +1,12 @@
 import { ProviderError } from "../errors";
 import { getJson, joinUrl, requestJson } from "../http";
-import type { ChatRequest, ChatResult, DiscoveredModel, ProviderRequestContext } from "../types";
+import type {
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+  DiscoveredModel,
+  ProviderRequestContext,
+} from "../types";
 import { BaseAdapter, sortModels } from "./base";
 
 interface GeminiModelPage {
@@ -20,6 +26,21 @@ interface GeminiGenerateResponse {
   usageMetadata?: { promptTokenCount?: unknown; candidatesTokenCount?: unknown };
 }
 
+/**
+ * Maps provider-neutral message content to Gemini `parts`. String content
+ * becomes a single text part; image parts become `inlineData`.
+ */
+function toGeminiParts(
+  content: ChatMessage["content"],
+): Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> {
+  if (typeof content === "string") return [{ text: content }];
+  return content.map((part) =>
+    part.type === "text"
+      ? { text: part.text }
+      : { inlineData: { mimeType: part.mimeType, data: part.base64 } },
+  );
+}
+
 export class GeminiAdapter extends BaseAdapter {
   readonly id = "gemini" as const;
 
@@ -32,7 +53,7 @@ export class GeminiAdapter extends BaseAdapter {
     const body: Record<string, unknown> = {
       contents: request.messages.map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
+        parts: toGeminiParts(m.content),
       })),
       generationConfig,
     };

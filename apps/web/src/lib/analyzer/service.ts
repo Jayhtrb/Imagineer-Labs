@@ -118,6 +118,9 @@ export interface LoadedReferenceVideo {
   probe: Probe | null;
   insights: Insights | null;
   guidance: Guidance | null;
+  keyframes: Json | null;
+  vision: Json | null;
+  visionModel: string | null;
   error: string | null;
   createdAt: string;
   updatedAt: string;
@@ -152,6 +155,9 @@ export async function loadReferenceVideo(
     probe: probeSchema.safeParse(data.probe).data ?? null,
     insights: insightsSchema.safeParse(data.insights).data ?? null,
     guidance: guidanceSchema.safeParse(data.guidance).data ?? null,
+    keyframes: data.keyframes,
+    vision: data.vision,
+    visionModel: data.vision_model,
     error: data.error,
     createdAt: data.created_at,
     updatedAt: data.updated_at,

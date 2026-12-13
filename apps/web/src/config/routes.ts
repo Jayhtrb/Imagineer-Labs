@@ -12,6 +12,7 @@ export const PROTECTED_PREFIXES = [
   "/virality",
   "/team",
   "/api-hub",
+  "/connectors",
   "/settings",
 ] as const;
 

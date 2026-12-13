@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { runAnalyzer } from "./analyzer";
+import { runConnectors } from "./connectors";
 import { loadConfig } from "./config";
 import { runWorker } from "./worker";
 
@@ -22,4 +23,5 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 await Promise.all([
   runWorker(db, config, log, controller.signal),
   config.probeReferences ? runAnalyzer(db, config, log, controller.signal) : Promise.resolve(),
+  config.connectors ? runConnectors(db, config, log, controller.signal) : Promise.resolve(),
 ]);

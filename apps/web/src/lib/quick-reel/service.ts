@@ -3,6 +3,7 @@ import "server-only";
 import { PLATFORM_PRESETS, type PlatformId } from "@imagineer/director";
 import type { AspectRatio as ImageAspect } from "@imagineer/images";
 import { approveAndBuild, createSession, loadSession, runOperation } from "@/lib/director/service";
+import { enqueueJob, getJob } from "@/lib/connectors/service";
 import { listSkills } from "@/lib/skills/service";
 import { assertWithinPlan } from "@/lib/usage/service";
 import {
@@ -18,6 +19,7 @@ import {
   listImageModels,
   proposeFromScene,
   reviewCandidate,
+  uploadImageAsset,
 } from "@/lib/visual-assets/service";
 import { sceneLibraryImage } from "@/lib/visual-assets/placement";
 import { insertImageIntoScene } from "@/lib/visual-assets/studio";
@@ -28,7 +30,9 @@ import {
   listVoices,
   placeSegmentOnTimeline,
 } from "@/lib/voice/service";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Json } from "@/lib/supabase/database.types";
+import type { Composition } from "@imagineer/video-core";
+import { buildConnectorArgs, buildSceneVisualPrompt } from "./connector-args";
 
 /**
  * Quick Reel orchestration: strings the existing engines together into one
@@ -66,6 +70,8 @@ export interface QuickReelInput {
   voice?: { connectionId: string; voiceId: string; voiceName: string; modelId?: string };
   /** Optional Skill Library entry to steer this reel. */
   skillId?: string;
+  /** Optional MCP connector tool that renders each scene's visual. */
+  connector?: { id: string; tool: string; args?: Record<string, unknown> };
 }
 
 /** Maps a composition canvas to the closest image generation aspect. */
@@ -240,8 +246,11 @@ export async function createQuickReel(
       duration_seconds: input.durationSeconds,
       tone: input.tone?.trim() || null,
       audience: input.audience?.trim() || null,
-      include_images: input.includeImages,
+      include_images: input.includeImages && !input.connector,
       use_skills: input.useSkills,
+      connector_id: input.connector?.id ?? null,
+      connector_tool: input.connector?.tool ?? null,
+      connector_args: input.connector?.args ? (input.connector.args as Json) : null,
       voice_connection_id: input.voice?.connectionId ?? null,
       voice_id: input.voice?.voiceId ?? null,
       voice_name: input.voice?.voiceName ?? null,
@@ -510,6 +519,156 @@ export async function advanceImages(db: DB, id: string, limit = 2) {
     await updateRow(db, id, { progress: 0.7 + 0.2 * (done / Math.max(1, needing.length)) });
   }
   return { done, remaining, total: needing.length };
+}
+
+type ReelScene = Composition["scenes"][number];
+
+function missingVisuals(composition: Composition): ReelScene[] {
+  return composition.scenes.filter((scene) => !sceneLibraryImage(composition, scene.id));
+}
+
+function sceneVisualPrompt(composition: Composition, scene: ReelScene, idea: string): string {
+  const texts = scene.layers
+    .flatMap((layer) => (layer.type === "text" ? [layer.text] : []))
+    .slice(0, 4);
+  return buildSceneVisualPrompt({
+    idea,
+    sceneName: scene.name ?? scene.id,
+    texts,
+    width: composition.width,
+    height: composition.height,
+  });
+}
+
+/**
+ * Connector-backed visuals: for each scene without an image, enqueue one MCP
+ * tool call, wait for the worker, import the first image output into the asset
+ * library and insert it into the scene. One enqueue or one import per call so
+ * the browser drives a resumable, timeout-safe pipeline.
+ */
+export async function advanceConnector(db: DB, id: string) {
+  const row = await loadRow(db, id);
+  if (!row.connector_id || !row.connector_tool || !row.composition_id) {
+    await updateRow(db, id, { status: "rendering", step: 6, progress: 0.9 });
+    return { done: 0, remaining: 0, total: 0, skipped: true };
+  }
+  const record = await getComposition(db, row.composition_id);
+  if (!record?.composition) throw new QuickReelError("The composition has errors.", "invalid");
+  let composition = record.composition;
+
+  if (missingVisuals(composition).length === 0) {
+    await updateRow(db, id, { status: "rendering", step: 6, progress: 0.9 });
+    return { done: 0, remaining: 0, total: 0 };
+  }
+
+  let imported = 0;
+  let failed = 0;
+
+  // 1. A job is already in flight (or finished) for a scene.
+  if (row.pending_connector_job_id && row.pending_connector_scene_id) {
+    const job = await getJob(db, row.pending_connector_job_id);
+    if (job && (job.status === "queued" || job.status === "running")) {
+      await updateRow(db, id, { status: "connector", step: 5, progress: 0.7 });
+      return {
+        done: 0,
+        remaining: missingVisuals(composition).length,
+        total: missingVisuals(composition).length,
+        pending: true,
+        jobStatus: job.status,
+      };
+    }
+    const sceneId = row.pending_connector_scene_id;
+    if (job?.status === "succeeded" && job.images.length > 0) {
+      const image = job.images[0]!;
+      try {
+        const { data: blob, error } = await db.storage.from("connectors").download(image.path);
+        if (!error && blob) {
+          const asset = await uploadImageAsset(db, {
+            workspaceId: row.workspace_id,
+            name: `${row.title.slice(0, 120)} · connector`,
+            bytes: new Uint8Array(await blob.arrayBuffer()),
+            declaredMimeType: image.mimeType,
+          });
+          const latest = await getComposition(db, row.composition_id);
+          if (latest?.composition) {
+            await insertImageIntoScene(db, {
+              compositionId: row.composition_id,
+              sceneId,
+              libraryAssetId: asset.id,
+              expectedRevision: latest.revision,
+            });
+            composition = latest.composition;
+            imported = 1;
+          }
+        }
+      } catch {
+        failed = 1;
+      }
+    } else if (
+      job?.status === "failed" ||
+      (job?.status === "succeeded" && job.images.length === 0)
+    ) {
+      failed = 1;
+    }
+    await updateRow(db, id, { pending_connector_job_id: null, pending_connector_scene_id: null });
+    if (missingVisuals(composition).length === 0) {
+      await updateRow(db, id, { status: "rendering", step: 6, progress: 0.9 });
+      return { done: imported, remaining: 0, total: 0, failed };
+    }
+  }
+
+  // 2. Enqueue the next scene's connector call.
+  composition = (await getComposition(db, row.composition_id))?.composition ?? composition;
+  const needing = missingVisuals(composition);
+  if (needing.length === 0) {
+    await updateRow(db, id, { status: "rendering", step: 6, progress: 0.9 });
+    return { done: imported, remaining: 0, total: 0, failed };
+  }
+  const scene = needing[0]!;
+  const index = composition.scenes.findIndex((entry) => entry.id === scene.id);
+  const template =
+    row.connector_args &&
+    typeof row.connector_args === "object" &&
+    !Array.isArray(row.connector_args)
+      ? (row.connector_args as Record<string, unknown>)
+      : null;
+  const args = buildConnectorArgs(template, {
+    idea: row.idea,
+    sceneId: scene.id,
+    sceneName: scene.name ?? scene.id,
+    prompt: sceneVisualPrompt(composition, scene, row.idea),
+    index: Math.max(0, index),
+    width: composition.width,
+    height: composition.height,
+  });
+  try {
+    const jobId = await enqueueJob(db, {
+      connectorId: row.connector_id,
+      kind: "call",
+      toolName: row.connector_tool,
+      arguments: args,
+    });
+    await updateRow(db, id, {
+      status: "connector",
+      step: 5,
+      progress: 0.7,
+      pending_connector_job_id: jobId,
+      pending_connector_scene_id: scene.id,
+    });
+    return {
+      done: imported,
+      remaining: needing.length,
+      total: needing.length,
+      pending: true,
+      jobStatus: "queued",
+      failed,
+    };
+  } catch {
+    // Connector unavailable (disabled, deleted, or not permitted): render with
+    // whatever visuals exist instead of failing the whole reel.
+    await updateRow(db, id, { status: "rendering", step: 6, progress: 0.9 });
+    return { done: imported, remaining: 0, total: needing.length, failed: failed + 1 };
+  }
 }
 
 export async function startRender(db: DB, id: string) {

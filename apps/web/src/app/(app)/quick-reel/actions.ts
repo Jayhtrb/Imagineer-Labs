@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import {
   advanceApprove,
   advanceConcepts,
+  advanceConnector,
   advanceImages,
   advanceNarration,
   advanceStoryboard,
@@ -88,9 +89,13 @@ export async function startQuickReelAction(input: {
   useSkills: boolean;
   voice?: { connectionId: string; voiceId: string; voiceName: string; modelId?: string };
   skillId?: string;
+  connector?: { id: string; tool: string; args?: Record<string, unknown> };
 }): Promise<StartState> {
   try {
     const workspace = await requireMember();
+    if (input.connector && !hasRoleAtLeast(workspace.role, "admin")) {
+      return { ok: false, error: "Only workspace admins can use connector visuals." };
+    }
     const parsed = quickReelInputSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
@@ -100,6 +105,7 @@ export async function startQuickReelAction(input: {
       ...(parsed.data as QuickReelInput),
       ...(input.voice ? { voice: input.voice } : {}),
       ...(input.skillId ? { skillId: input.skillId } : {}),
+      ...(input.connector ? { connector: input.connector } : {}),
     };
     const result = await createQuickReel(db, workspace.id, input2);
     revalidatePath("/quick-reel");
@@ -134,6 +140,9 @@ export async function advanceQuickReelAction(input: {
         break;
       case "images":
         data = await advanceImages(db, input.id, 1);
+        break;
+      case "connector":
+        data = await advanceConnector(db, input.id);
         break;
       case "render":
         data = await startRender(db, input.id);

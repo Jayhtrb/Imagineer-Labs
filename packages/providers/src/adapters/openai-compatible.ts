@@ -1,7 +1,13 @@
 import type { ProviderId } from "../catalog";
 import { ProviderError } from "../errors";
 import { getJson, joinUrl, requestJson } from "../http";
-import type { ChatRequest, ChatResult, DiscoveredModel, ProviderRequestContext } from "../types";
+import type {
+  ChatMessage,
+  ChatRequest,
+  ChatResult,
+  DiscoveredModel,
+  ProviderRequestContext,
+} from "../types";
 import { BaseAdapter, sortModels } from "./base";
 
 interface OpenAIModelList {
@@ -31,6 +37,23 @@ const JSON_MODE: ReadonlySet<ProviderId> = new Set([
   "openai_compatible",
 ]);
 
+/**
+ * Maps provider-neutral message content to OpenAI's `content` shape. String
+ * content is passed through unchanged; image parts become `image_url` objects
+ * with a base64 data URL.
+ */
+function toOpenAIContent(content: ChatMessage["content"]): unknown {
+  if (typeof content === "string") return content;
+  return content.map((part) =>
+    part.type === "text"
+      ? { type: "text", text: part.text }
+      : {
+          type: "image_url",
+          image_url: { url: `data:${part.mimeType};base64,${part.base64}` },
+        },
+  );
+}
+
 export class OpenAICompatibleAdapter extends BaseAdapter {
   constructor(readonly id: ProviderId) {
     super();
@@ -40,7 +63,7 @@ export class OpenAICompatibleAdapter extends BaseAdapter {
   async chat(ctx: ProviderRequestContext, request: ChatRequest): Promise<ChatResult> {
     const messages = [
       ...(request.system ? [{ role: "system", content: request.system }] : []),
-      ...request.messages,
+      ...request.messages.map((m) => ({ role: m.role, content: toOpenAIContent(m.content) })),
     ];
     const body: Record<string, unknown> = { model: request.model, messages };
     if (request.temperature !== undefined) body.temperature = request.temperature;

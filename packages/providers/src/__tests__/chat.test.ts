@@ -5,6 +5,7 @@ import { HuggingFaceAdapter } from "../adapters/huggingface";
 import { OpenAICompatibleAdapter } from "../adapters/openai-compatible";
 import { ProviderError } from "../errors";
 import { getAdapter } from "../registry";
+import type { ChatMessage } from "../types";
 import { fakeFetch } from "./helpers";
 
 const KEY = "sk-test-0123456789abcdef";
@@ -163,6 +164,87 @@ describe("chat", () => {
         maxOutputTokens: 800,
       },
       systemInstruction: { parts: [{ text: "You are a director." }] },
+    });
+  });
+
+  it("maps multimodal content parts without changing string behaviour", async () => {
+    const messages: ChatMessage[] = [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "What is this?" },
+          { type: "image", mimeType: "image/png", base64: "aGVsbG8=" },
+        ],
+      },
+    ];
+    const ok = () => ({ status: 200, body: { choices: [{ message: { content: "ok" } }] } });
+
+    const openai = fakeFetch(ok);
+    await new OpenAICompatibleAdapter("openai").chat(
+      { apiKey: KEY, baseUrl: "https://api.openai.com/v1", fetch: openai.fetch },
+      { model: "m1", messages },
+    );
+    expect(bodies(openai.requests, openai.fetch as never)[0]).toEqual({
+      model: "m1",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is this?" },
+            { type: "image_url", image_url: { url: "data:image/png;base64,aGVsbG8=" } },
+          ],
+        },
+      ],
+    });
+
+    const gemini = fakeFetch(() => ({
+      status: 200,
+      body: { candidates: [{ content: { parts: [{ text: "ok" }] } }] },
+    }));
+    await new GeminiAdapter().chat(
+      {
+        apiKey: KEY,
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        fetch: gemini.fetch,
+      },
+      { model: "gemini-flash", messages },
+    );
+    expect(bodies(gemini.requests, gemini.fetch as never)[0]).toEqual({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: "What is this?" },
+            { inlineData: { mimeType: "image/png", data: "aGVsbG8=" } },
+          ],
+        },
+      ],
+      generationConfig: {},
+    });
+
+    const anthropic = fakeFetch(() => ({
+      status: 200,
+      body: { content: [{ type: "text", text: "ok" }] },
+    }));
+    await new AnthropicAdapter().chat(
+      { apiKey: KEY, baseUrl: "https://api.anthropic.com/v1", fetch: anthropic.fetch },
+      { model: "m1", messages },
+    );
+    expect(bodies(anthropic.requests, anthropic.fetch as never)[0]).toEqual({
+      model: "m1",
+      max_tokens: 4096,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "What is this?" },
+            {
+              type: "image",
+              source: { type: "base64", media_type: "image/png", data: "aGVsbG8=" },
+            },
+          ],
+        },
+      ],
     });
   });
 

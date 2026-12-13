@@ -13,6 +13,7 @@
   "dependencies": {
     "@imagineer/video-core": "workspace:*",
     "@imagineer/video-renderer": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@supabase/supabase-js": "2.120.0",
     "tsx": "4.23.15",
     "zod": "4.6.7"

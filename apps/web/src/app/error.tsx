@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import { CircleAlert } from "lucide-react";
+import { useEffect } from "react";
 import { buttonClassName } from "@/components/ui/button";
 
 export default function RootError({

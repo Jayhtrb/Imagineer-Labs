@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/format";
+import { listConnectors } from "@/lib/connectors/service";
 import { listQuickReels } from "@/lib/quick-reel/service";
 import { listSkills } from "@/lib/skills/service";
 import { listVoiceConnections, listVoices } from "@/lib/voice/service";
@@ -24,6 +25,7 @@ const STATUS_TONE = {
   storyboard: "purple",
   narration: "orange",
   images: "orange",
+  connector: "purple",
   rendering: "orange",
   ready: "success",
   failed: "warning",
@@ -35,6 +37,7 @@ const STATUS_LABEL = {
   storyboard: "Storyboard",
   narration: "Voiceover",
   images: "Visuals",
+  connector: "Connector visuals",
   rendering: "Rendering",
   ready: "Ready",
   failed: "Failed",
@@ -56,12 +59,24 @@ export default async function QuickReelPage() {
     );
   }
   const db = await createClient();
-  const [reels, skills, connections] = await Promise.all([
+  const [reels, skills, connections, connectors] = await Promise.all([
     listQuickReels(db, workspace.id),
     listSkills(db, workspace.id),
     listVoiceConnections(db, workspace.id),
+    listConnectors(db, workspace.id),
   ]);
   const canEdit = hasRoleAtLeast(workspace.role, "member");
+  const canUseConnectors = hasRoleAtLeast(workspace.role, "admin");
+  const connectorOptions = canUseConnectors
+    ? connectors
+        .filter((connector) => connector.enabled && connector.tools.length > 0)
+        .flatMap((connector) =>
+          connector.tools.map((tool) => ({
+            value: `${connector.id}|${tool.name}`,
+            label: `${connector.name} · ${tool.name}`,
+          })),
+        )
+    : [];
 
   // Narrator voices from the preferred (ElevenLabs) connection, when reachable.
   const preferred =
@@ -90,7 +105,7 @@ export default async function QuickReelPage() {
       />
 
       {canEdit ? (
-        <QuickReelRunner voices={voices} skills={skillOptions} />
+        <QuickReelRunner voices={voices} skills={skillOptions} connectors={connectorOptions} />
       ) : (
         <p className="rounded-lg border border-border px-4 py-3 text-sm text-subtle">
           Viewers can watch reels but not create them. Ask an admin for member access.

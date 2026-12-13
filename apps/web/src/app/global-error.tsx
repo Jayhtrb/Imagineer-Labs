@@ -16,6 +16,7 @@ export default function GlobalError({
   useEffect(() => {
     console.error("[GlobalError boundary]", error);
   }, [error]);
+
   return (
     <html lang="en">
       <body

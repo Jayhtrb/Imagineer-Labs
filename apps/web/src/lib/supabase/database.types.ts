@@ -847,6 +847,11 @@ export type Database = {
           id: string;
           idea: string;
           include_images: boolean;
+          connector_args: Json | null;
+          connector_id: string | null;
+          connector_tool: string | null;
+          pending_connector_job_id: string | null;
+          pending_connector_scene_id: string | null;
           platform: string;
           progress: number;
           project_id: string | null;
@@ -876,6 +881,11 @@ export type Database = {
           id?: string;
           idea: string;
           include_images?: boolean;
+          connector_args?: Json | null;
+          connector_id?: string | null;
+          connector_tool?: string | null;
+          pending_connector_job_id?: string | null;
+          pending_connector_scene_id?: string | null;
           platform: string;
           progress?: number;
           project_id?: string | null;
@@ -904,6 +914,11 @@ export type Database = {
           id?: string;
           idea?: string;
           include_images?: boolean;
+          connector_args?: Json | null;
+          connector_id?: string | null;
+          connector_tool?: string | null;
+          pending_connector_job_id?: string | null;
+          pending_connector_scene_id?: string | null;
           platform?: string;
           progress?: number;
           project_id?: string | null;
@@ -972,6 +987,9 @@ export type Database = {
           height: number | null;
           id: string;
           insights: Json | null;
+          keyframes: Json | null;
+          vision: Json | null;
+          vision_model: string | null;
           mime_type: string;
           name: string;
           probe: Json | null;
@@ -996,6 +1014,9 @@ export type Database = {
           height?: number | null;
           id?: string;
           insights?: Json | null;
+          keyframes?: Json | null;
+          vision?: Json | null;
+          vision_model?: string | null;
           mime_type: string;
           name: string;
           probe?: Json | null;
@@ -1019,6 +1040,9 @@ export type Database = {
           height?: number | null;
           id?: string;
           insights?: Json | null;
+          keyframes?: Json | null;
+          vision?: Json | null;
+          vision_model?: string | null;
           mime_type?: string;
           name?: string;
           probe?: Json | null;
@@ -1987,6 +2011,113 @@ export type Database = {
         };
         Relationships: [];
       };
+      connectors: {
+        Row: {
+          config: Json;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          enabled: boolean;
+          id: string;
+          kind: Database["public"]["Enums"]["connector_kind"];
+          last_error: string | null;
+          name: string;
+          status: string;
+          tools: Json | null;
+          updated_at: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          config?: Json;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          enabled?: boolean;
+          id?: string;
+          kind: Database["public"]["Enums"]["connector_kind"];
+          last_error?: string | null;
+          name: string;
+          status?: string;
+          tools?: Json | null;
+          updated_at?: string;
+          workspace_id: string;
+        };
+        Update: {
+          config?: Json;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          enabled?: boolean;
+          id?: string;
+          kind?: Database["public"]["Enums"]["connector_kind"];
+          last_error?: string | null;
+          name?: string;
+          status?: string;
+          tools?: Json | null;
+          updated_at?: string;
+          workspace_id?: string;
+        };
+        Relationships: [];
+      };
+      connector_jobs: {
+        Row: {
+          arguments: Json;
+          attempts: number;
+          connector_id: string;
+          created_at: string;
+          created_by: string | null;
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["connector_job_kind"];
+          locked_at: string | null;
+          result: Json | null;
+          started_at: string | null;
+          status: Database["public"]["Enums"]["connector_job_status"];
+          tool_name: string | null;
+          worker_id: string | null;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          arguments?: Json;
+          attempts?: number;
+          connector_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["connector_job_kind"];
+          locked_at?: string | null;
+          result?: Json | null;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["connector_job_status"];
+          tool_name?: string | null;
+          worker_id?: string | null;
+          workspace_id: string;
+        };
+        Update: {
+          arguments?: Json;
+          attempts?: number;
+          connector_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["connector_job_kind"];
+          locked_at?: string | null;
+          result?: Json | null;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["connector_job_status"];
+          tool_name?: string | null;
+          worker_id?: string | null;
+          workspace_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -2380,6 +2511,9 @@ export type Database = {
         "untested" | "healthy" | "invalid_key" | "rate_limited" | "unreachable" | "error";
       asset_origin: "upload" | "generated";
       asset_status: "pending" | "ready" | "archived";
+      connector_job_kind: "discover" | "call";
+      connector_job_status: "queued" | "running" | "succeeded" | "failed";
+      connector_kind: "mcp_stdio" | "mcp_http";
       director_session_status: "draft" | "approved" | "archived";
       plan_status: "active" | "trialing" | "past_due" | "canceled";
       plan_tier: "free" | "pro" | "scale";
@@ -2389,6 +2523,7 @@ export type Database = {
         | "storyboard"
         | "narration"
         | "images"
+        | "connector"
         | "rendering"
         | "ready"
         | "failed";

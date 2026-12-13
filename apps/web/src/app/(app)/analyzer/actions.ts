@@ -16,6 +16,7 @@ import {
   runAnalysis,
 } from "@/lib/analyzer/service";
 import { createReferenceUploadSchema } from "@/lib/analyzer/schemas";
+import { runVisionAnalysis } from "@/lib/analyzer/vision";
 import { createSession } from "@/lib/director/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
@@ -208,4 +209,33 @@ export async function useInDirectorAction(
   }
   revalidatePath("/director");
   redirect(`/director/${sessionId}`);
+}
+
+/** Vision pass over the video's keyframes (image-capable model). */
+export async function analyzeVisionAction(
+  _prev: AnalyzerActionState,
+  formData: FormData,
+): Promise<AnalyzerActionState> {
+  try {
+    await requireRole("member");
+    const videoId = String(formData.get("videoId") ?? "");
+    if (!z.uuid().safeParse(videoId).success)
+      return { ok: false, error: "Unknown video.", nonce: Date.now() };
+    const db = await createClient();
+    const result = await runVisionAnalysis(db, videoId);
+    if (!result)
+      return {
+        ok: false,
+        error:
+          "No keyframes or vision model available yet. Keyframes are extracted when the worker probes the video; connect a vision model (OpenAI/Gemini/Anthropic) in the API Hub.",
+        nonce: Date.now(),
+      };
+    revalidatePath(`/analyzer/${videoId}`);
+    return { ok: true, message: `Frames analyzed with ${result.model}.`, nonce: Date.now() };
+  } catch (error) {
+    if (error instanceof AnalyzerError)
+      return { ok: false, error: error.message, nonce: Date.now() };
+    console.error("[analyzer] vision failed", error instanceof Error ? error.name : "unknown");
+    return { ok: false, error: "Something went wrong analyzing the frames.", nonce: Date.now() };
+  }
 }

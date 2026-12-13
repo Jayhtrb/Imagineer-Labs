@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { CircleAlert } from "lucide-react";
-import { buttonClassName } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 
+/** Renders inside the auth card, so the logo and home link stay available. */
 export default function AuthError({
   error,
   reset,
@@ -16,18 +16,13 @@ export default function AuthError({
   }, [error]);
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-app-glow px-4 text-center">
-      <CircleAlert className="h-8 w-8 text-danger" aria-hidden="true" />
-      <h1 className="text-3xl font-semibold tracking-tight">Something went wrong</h1>
-      <p className="text-muted">An unexpected error occurred. Please try again.</p>
-      {error?.digest && <p className="text-xs text-subtle">Reference: {error.digest}</p>}
-      <button
-        type="button"
-        onClick={() => reset()}
-        className={buttonClassName({ variant: "secondary" })}
-      >
+    <div className="text-center">
+      <h1 className="text-base font-semibold text-foreground">Something went wrong</h1>
+      <p className="mt-1 text-sm text-muted">We couldn&apos;t load this page. Please try again.</p>
+      {error?.digest && <p className="mt-2 text-xs text-subtle">Reference: {error.digest}</p>}
+      <Button onClick={() => reset()} className="mt-6">
         Try again
-      </button>
-    </main>
+      </Button>
+    </div>
   );
 }

@@ -29,9 +29,18 @@ export interface ConnectionTestResult {
   httpStatus?: number;
 }
 
+/**
+ * Provider-neutral piece of message content. Text is sent as-is; image parts
+ * carry raw base64 (no data-URL prefix) plus the image MIME type so each
+ * adapter can build its native multimodal shape.
+ */
+export type ChatContentPart =
+  { type: "text"; text: string } | { type: "image"; mimeType: string; base64: string };
+
 export interface ChatMessage {
   role: "user" | "assistant";
-  content: string;
+  /** A plain string keeps the text-only behaviour written before multimodal support. */
+  content: string | ChatContentPart[];
 }
 
 /** Provider-neutral chat completion request. */

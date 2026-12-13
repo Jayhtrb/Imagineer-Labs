@@ -6,9 +6,11 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { loadReferenceVideo } from "@/lib/analyzer/service";
+import { visionAnalysisSchema } from "@/lib/analyzer/vision";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 import { AnalyzeButton, DeleteButton } from "../_components/detail-actions";
+import { FramesPanel } from "../_components/frames-panel";
 import { GuidancePanel } from "../_components/guidance-panel";
 import { InsightsPanel } from "../_components/insights-panel";
 import { ProbePanel } from "../_components/probe-panel";
@@ -16,6 +18,8 @@ import { StatusBadge } from "../_components/status-badge";
 import { formatDuration } from "../_components/video-card";
 
 export const metadata: Metadata = { title: "Video Analyzer" };
+// The vision analysis calls an image-capable model.
+export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,6 +36,23 @@ export default async function ReferenceVideoPage({
   const db = await createClient();
   const video = await loadReferenceVideo(db, videoId);
   if (!video) notFound();
+
+  const rawFrames = Array.isArray(video.keyframes)
+    ? (video.keyframes as { path: string; at: number }[])
+    : [];
+  const signed = rawFrames.length
+    ? ((
+        await db.storage.from("references").createSignedUrls(
+          rawFrames.map((f) => f.path),
+          3600,
+        )
+      ).data ?? [])
+    : [];
+  const frames = rawFrames.map((frame) => ({
+    at: frame.at,
+    url: signed.find((s) => s.path === frame.path)?.signedUrl ?? null,
+  }));
+  const vision = visionAnalysisSchema.safeParse(video.vision).data ?? null;
 
   const canEdit = hasRoleAtLeast(workspace.role, "member");
   const isAdmin = hasRoleAtLeast(workspace.role, "admin");
@@ -103,6 +124,13 @@ export default async function ReferenceVideoPage({
       {video.probe && (
         <div className="mt-6 flex flex-col gap-6">
           <ProbePanel probe={video.probe} />
+          <FramesPanel
+            videoId={video.id}
+            frames={frames}
+            vision={vision}
+            visionModel={video.visionModel}
+            canEdit={canEdit}
+          />
           {video.insights && <InsightsPanel insights={video.insights} />}
           {video.guidance && <GuidancePanel videoId={video.id} guidance={video.guidance} />}
           {!video.insights && canAnalyze && (
