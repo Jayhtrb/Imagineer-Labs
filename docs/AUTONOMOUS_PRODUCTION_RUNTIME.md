@@ -1,5 +1,7 @@
 # Autonomous Production Runtime (P2)
 
+> **P2.1 hardening** extends this runtime: production-grade vs mock/test provider separation, planning/retry/fallback/re-plan budget inclusion, heartbeat permission isolation, configurable duration tolerance + correction, and live image-fallback/E2E verification. See [PRODUCTION_HARDENING_P21.md](PRODUCTION_HARDENING_P21.md). The notes below are updated where P2.1 changed behaviour.
+
 P2 extends P0 (Production Orchestrator) and P1 (Intent-to-Capability Intelligence) with a persistent background runtime. A production created from an **approved capability blueprint** executes to `AWAITING_REVIEW` without an open browser, resumes after worker restarts, prevents duplicate stage execution, enforces budget limits, uses blueprint-compatible fallbacks, re-plans once when a capability fails, validates the actual rendered MP4, and exposes live status in the UI.
 
 No new microservice, provider integration or dependency was added. The runtime reuses the P0 `SupabaseProductionStore`, `ProductionOrchestrator`, `CapabilityRegistry`, API Hub, Voice Engine, Visual Asset Studio, Video Core, render queue/worker and the existing asset library.
@@ -69,7 +71,7 @@ The worker therefore uses **two clients**:
 
 The invocation adapter still enforces that a capability must be in the run's approved `plan.capabilities` and that `context.workspaceId === run.workspaceId`.
 
-For local development the CLI falls back to `.secrets/guest-login.txt` when `PRODUCTION_WORKER_EMAIL`/`PRODUCTION_WORKER_PASSWORD` are not set; deployed workers must provide a dedicated workspace-member service account in the environment.
+`PRODUCTION_WORKER_EMAIL` and `PRODUCTION_WORKER_PASSWORD` are required (a dedicated workspace service account with `member`, `admin` or `owner` role). The worker never falls back to a personal login file implicitly; it only executes runs in workspaces where that account has an execution role. For local development, `.secrets/*.env` files are still read when `NODE_ENV` is not `production` (or `PRODUCTION_WORKER_LOAD_LOCAL_ENV=1`), but the worker credentials themselves must be exported explicitly.
 
 ### Configuration (environment)
 
@@ -131,6 +133,7 @@ Rules:
 - If a **cost cap** is set and the invocation's cost is `null` (unverified pricing), the run stops **before** the provider call unless `allowUnknownCosts: true` is explicitly set. This is the safe default, especially while the API Hub pricing table is empty.
 - Token/image/narration-character limits are checked against committed local usage plus the next estimate.
 - A blocked invocation fails the current stage with a non-retryable `Budget limit: …` error, records a `budget.blocked` warning event (details: limits, used, estimate) and increments no attempt. Because the stage fails, dependent stages are skipped and the run ends `failed`.
+- **P2.1 extension**: committed usage also includes the run's `budget_carryover` ledger (blueprint planning, re-plan blueprint planning and prior failed-run usage), planning is preflighted when the run is created, retries reserve prior attempts' estimates, fallback estimates reserve worst-case compatible options, and automatic re-planning checks/charges the same budget; see [PRODUCTION_HARDENING_P21.md](PRODUCTION_HARDENING_P21.md).
 - Budget failures are **never auto-re-planned**.
 - `allowUnknownCosts` records a `budget.unknown_cost_allowed` warning on the first invocation of the stage.
 
@@ -160,7 +163,7 @@ No MCP integration is registered in this workspace yet, so no integration path i
 P1 blueprint resolution now records per-role compatible alternatives (`production_blueprints.blueprint.fallbacks`, copied into `production_runs.plan.fallbacks`):
 
 - `image` — live image models excluding the chosen binding;
-- `voice` — usable voice models excluding the chosen binding (the mock voice can appear if it is a configured compatible option);
+- `voice` — production-grade usable voice models excluding the chosen binding (mock/test providers are excluded; see the P2.1 hardening note);
 - `planning` — recorded for completeness (see limitations).
 
 At runtime:
@@ -199,7 +202,7 @@ When a blueprint run ends `failed` and the failure is not a budget stop, the wor
 - The run page additionally shows budget limits, re-plan lineage (link to the failed run), existing per-stage retry/regenerate buttons, QA checks, usage and deliverables.
 - The blueprint detail page requires human **Approve blueprint** before showing the production form; the form includes optional budget fields (`maxCostUsd`, `maxTokens`, `maxImages`, `maxNarrationCharacters`, `allowUnknownCosts`). The new-production form has the same budget fields and explains that the background worker executes the run after the tab closes.
 - Blueprints now have statuses `planned` (Awaiting approval) → `approved` → `used` (plus `archived`). `startProduction(blueprintId)` rejects non-approved/non-used blueprints (`blueprint_not_approved`).
-- Worker heartbeats are read through `getProductionWorkers` (`production_workers` RLS: authenticated read-only; writes only by the service-role worker).
+- Worker heartbeats are read through the membership-checked aggregate RPC `get_production_worker_status(workspace_id)` (`onlineCount` + `latestSeenAt` only). In P2.1 raw `production_workers` rows were revoked from authenticated clients because they contained active run ids across workspaces; writes remain service-role only.
 
 ## 9. Migration and hosted database
 
@@ -208,7 +211,7 @@ Migration: `supabase/migrations/20261222000000_autonomous_production_runtime.sql
 - adds `production_runs.blueprint_id`, `production_runs.budget`, `production_runs.replanned_from_run_id`, queue/replan indexes;
 - extends the blueprint status check to include `approved`;
 - adds `render_jobs.media_probe`;
-- creates `production_workers` (heartbeat, RLS authenticated select only, anon/authenticated writes revoked).
+- creates `production_workers` (heartbeat; P2.1 revokes raw authenticated reads and adds the membership-checked aggregate RPC).
 
 Applied to hosted project `elhjkywdlhghqlioomzt`; migration history row `20261222000000|autonomous_production_runtime` recorded.
 
@@ -283,7 +286,7 @@ All runs used real engines: AI Director planning (Anthropic), ElevenLabs narrati
 
 ## 12. Limitations and notes
 
-- **Worker identity**: capabilities require a workspace-member session (auth.uid() role checks). The worker therefore needs ongoing member credentials; the service-role key is used only for queue/heartbeat bookkeeping. There is no per-run impersonation of the run creator; permissions are workspace-level. A worker only processes workspaces its account belongs to. Revoking that account stops execution.
+- **Worker identity**: capabilities require a workspace-member session (auth.uid() role checks). The worker therefore needs ongoing credentials for a dedicated service account with `member`/`admin`/`owner` role; the service-role key is used only for queue/heartbeat bookkeeping. There is no per-run impersonation of the run creator; permissions are workspace-level. A worker only processes workspaces where its account has an execution role. Revoking that account stops execution.
 - **Image fallback live coverage**: the voice fallback path was exercised live with a real provider connection failure; the image fallback path is implemented symmetrically but was not exercised live in this acceptance run because the educational blueprint intentionally selected native diagrams and no generated-image stage.
 - **Planning fallback options are recorded but not executed by the worker**: `planning` fallbacks exist in the blueprint for transparency; planning/re-planning still uses the app's normal model selection (API Hub). Runtime provider fallback is implemented for `image.generate` and `audio.narration` only.
 - **Image cost**: per-image pricing is not modelled in the API Hub; `image.generate` reports unknown cost, so any cost cap blocks it unless `allowUnknownCosts` is enabled. With `allowUnknownCosts`, the unknown cost warning is recorded but the cap can be exceeded — explicit opt-in only.
@@ -294,6 +297,6 @@ All runs used real engines: AI Director planning (Anthropic), ElevenLabs narrati
 - **Render worker**: one render job at a time; probe failure fails the render attempt; ffprobe must exist alongside FFmpeg in the render worker environment (it already did for the analyzer). A stale render-worker process from before this change can still claim jobs if left running; restart/stop old workers when deploying.
 - **UI**: the poller is read-only; if no worker is online, a queued/running production waits and the UI says so. There is no worker start button (the worker is an operator-managed process) and no auto-refresh of worker heartbeat while the page is closed.
 - **Migration history**: earlier P0/P1 migrations had been applied directly to the hosted project without history rows; those rows were inserted and the browser-render migration was renamed locally to its existing hosted version. Local migration file names now align with hosted history; see section 9.
-- **Environment/security**: `.secrets/` (Supabase keys, demo logins) is gitignored and was not committed. Worker local mode reads `.secrets/*.env` and guest-login only for developer convenience; production must inject env and use a dedicated service account. Any credentials previously pasted into chat/tooling should be rotated.
+- **Environment/security**: `.secrets/` (Supabase keys, demo logins) is gitignored and was not committed. In P2.1 the worker never implicitly uses a personal/guest login: worker credentials must be exported explicitly, and local `.secrets/*.env` loading is disabled when `NODE_ENV=production` unless `PRODUCTION_WORKER_LOAD_LOCAL_ENV=1`. Any credentials previously pasted into chat/tooling should be rotated.
 - **Not deployed / not pushed**. No production deployment, no git push, no Comic-Forge changes. P2 work is committed locally on `feat/autonomous-production-runtime`.
 - The extra acceptance runs (budget, concurrent/canceled, provider-fallback, re-plan) remain in the hosted database as evidence; the main deliverable is run `7e566abf-…` in `awaiting_review` (nothing published). The earlier P1 run `82311657-…` was left `failed` by the worker (it predates the `blueprintId` column and was created before P2; its narration failed on the service-role attempt and it has no blueprint to re-plan from).

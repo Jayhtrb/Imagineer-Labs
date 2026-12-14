@@ -11,7 +11,8 @@
  *   regenerate <runId> <stageKey>
  *   retry <runId> <stageKey>
  *   cancel <runId>
- *   start <blueprintId> [budgetJson] [topicOverride]
+ *   replan <runId>
+ *   start <blueprintId> [budgetJson] [topicOverride] [durationToleranceSeconds]
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -124,6 +125,13 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ ok: true }));
     return;
   }
+  if (command === "replan") {
+    const runId = args[0]!;
+    const { replanFailedProductionRun } = await import("@/lib/production/worker-runtime");
+    const result = await replanFailedProductionRun(db, runId);
+    console.log(JSON.stringify(result));
+    return;
+  }
   if (command === "approve") {
     const blueprintId = args[0]!;
     const record = await blueprints.approveBlueprint(db, workspaceId, blueprintId);
@@ -133,13 +141,17 @@ async function main(): Promise<void> {
   if (command === "start") {
     const blueprintId = args[0]!;
     const budget = args[1] ? (JSON.parse(args[1]) as Record<string, unknown>) : {};
+    const tolerance =
+      args[3] !== undefined && Number.isFinite(Number(args[3])) && Number(args[3]) >= 0
+        ? Number(args[3])
+        : undefined;
     const record = await blueprints.getBlueprintRecord(db, workspaceId, blueprintId);
     if (!record) throw new Error("Blueprint not found.");
     const blueprint = record.blueprint;
     const stageTypes = new Set(blueprint.stagePlan.map((stage) => stage.type));
     const intent = blueprint.intent;
     const brief: Record<string, unknown> = {
-      topic: args[2] ?? intent.slice(0, 480),
+      topic: args[2] || intent.slice(0, 480),
       creativeBrief: [intent, blueprint.summary, blueprint.creativeDirection.styleNotes]
         .filter(Boolean)
         .join("\n\n")
@@ -147,6 +159,7 @@ async function main(): Promise<void> {
       platform: blueprint.format.platform,
       aspectRatio: blueprint.format.aspectRatio,
       durationSeconds: blueprint.format.durationSeconds,
+      durationToleranceSeconds: tolerance,
       includeImages: stageTypes.has("assets"),
       includeNarration: stageTypes.has("narration"),
       includeResearch: false,

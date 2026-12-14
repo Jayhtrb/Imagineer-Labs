@@ -12,6 +12,7 @@ import {
   type BlueprintMissingRequirement,
   type BlueprintFormat,
 } from "./catalogue";
+import { isTestProviderReference } from "./provider-safety";
 import { type UsageRecord } from "./schema";
 
 /**
@@ -417,7 +418,16 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
       role,
       input.catalogue.filter(
         (entry) =>
-          entry.type === "model" && entry.metadata.role === role && entry.availability.available,
+          entry.type === "model" &&
+          entry.metadata.role === role &&
+          entry.availability.available &&
+          !isTestProviderReference({
+            provider: String(entry.metadata.provider ?? ""),
+            model: String(entry.metadata.model ?? ""),
+            entryId: entry.id,
+            connectionId:
+              typeof entry.metadata.connectionId === "string" ? entry.metadata.connectionId : null,
+          }),
       ),
     );
   }
@@ -439,14 +449,14 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
     }
     const preferredId = preferredByRole.get(role);
     const preferredEntry = preferredId ? byId.get(preferredId) : undefined;
+    // Only production-grade candidates (already filtered above) may be bound.
+    const preferredCandidate =
+      preferredEntry && candidates.some((candidate) => candidate.id === preferredEntry.id)
+        ? preferredEntry
+        : undefined;
     let chosen: CatalogueEntry | undefined;
-    if (
-      preferredEntry &&
-      preferredEntry.type === "model" &&
-      preferredEntry.metadata.role === role &&
-      preferredEntry.availability.available
-    ) {
-      chosen = preferredEntry;
+    if (preferredCandidate) {
+      chosen = preferredCandidate;
       addSelected(chosen, {
         role: `${role} model`,
         reason: "Selected by the AI Director from the available API Hub models.",
@@ -465,7 +475,16 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
       if (
         preferredEntry &&
         preferredEntry.type === "model" &&
-        preferredEntry.metadata.role === role
+        preferredEntry.metadata.role === role &&
+        !isTestProviderReference({
+          provider: String(preferredEntry.metadata.provider ?? ""),
+          model: String(preferredEntry.metadata.model ?? ""),
+          entryId: preferredEntry.id,
+          connectionId:
+            typeof preferredEntry.metadata.connectionId === "string"
+              ? preferredEntry.metadata.connectionId
+              : null,
+        })
       ) {
         if (!missing.some((item) => item.entryId === preferredEntry.id)) {
           missing.push({
@@ -500,6 +519,13 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
       model: String(chosen.metadata.model ?? ""),
       connectionId:
         typeof chosen.metadata.connectionId === "string" ? chosen.metadata.connectionId : null,
+      productionGrade: !isTestProviderReference({
+        provider: String(chosen.metadata.provider ?? ""),
+        model: String(chosen.metadata.model ?? ""),
+        entryId: chosen.id,
+        connectionId:
+          typeof chosen.metadata.connectionId === "string" ? chosen.metadata.connectionId : null,
+      }),
       available: true,
       reason: "",
     });
@@ -511,20 +537,51 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
   const fallbacks = neededRoles.map((role) => {
     const chosen = bindings.find((binding) => binding.role === role);
     const candidates = modelsByRole.get(role) ?? [];
+    const chosenProvider = chosen?.provider ?? "";
+    const compatible = candidates
+      .filter((candidate) => candidate.id !== chosen?.entryId)
+      .filter(
+        (candidate) =>
+          !isTestProviderReference({
+            provider: String(candidate.metadata.provider ?? ""),
+            model: String(candidate.metadata.model ?? ""),
+            entryId: candidate.id,
+            connectionId:
+              typeof candidate.metadata.connectionId === "string"
+                ? candidate.metadata.connectionId
+                : null,
+          }),
+      )
+      .map((candidate, index) => ({ candidate, index }))
+      // Prefer alternatives from a different provider first so a provider-wide
+      // outage has a cross-provider fallback even when the option list is capped.
+      .sort((left, right) => {
+        const leftCross = String(left.candidate.metadata.provider ?? "") !== chosenProvider ? 0 : 1;
+        const rightCross =
+          String(right.candidate.metadata.provider ?? "") !== chosenProvider ? 0 : 1;
+        return leftCross - rightCross || left.index - right.index;
+      })
+      .map(({ candidate }) => candidate);
     return {
       role,
-      options: candidates
-        .filter((candidate) => candidate.id !== chosen?.entryId)
-        .slice(0, 6)
-        .map((candidate) => ({
-          entryId: candidate.id,
+      options: compatible.slice(0, 6).map((candidate) => ({
+        entryId: candidate.id,
+        provider: String(candidate.metadata.provider ?? ""),
+        model: String(candidate.metadata.model ?? ""),
+        connectionId:
+          typeof candidate.metadata.connectionId === "string"
+            ? candidate.metadata.connectionId
+            : null,
+        productionGrade: !isTestProviderReference({
           provider: String(candidate.metadata.provider ?? ""),
           model: String(candidate.metadata.model ?? ""),
+          entryId: candidate.id,
           connectionId:
             typeof candidate.metadata.connectionId === "string"
               ? candidate.metadata.connectionId
               : null,
-        })),
+        }),
+      })),
     };
   });
 

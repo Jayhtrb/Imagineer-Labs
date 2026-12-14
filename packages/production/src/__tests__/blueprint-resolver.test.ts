@@ -804,6 +804,104 @@ describe("intent → capability blueprint resolution", () => {
     ).toThrow(BlueprintResolutionError);
   });
 
+  it("excludes mock/test providers from bindings and fallbacks and prefers cross-provider fallbacks", () => {
+    const catalogue = makeCatalogue();
+    catalogue.push(
+      entry("model:gemini:gemini-3-pro-image", "model", {
+        metadata: {
+          role: "image",
+          provider: "gemini",
+          model: "gemini-3-pro-image",
+          connectionId: "conn-gemini",
+        },
+      }),
+      entry("model:openai:gpt-image-3", "model", {
+        metadata: {
+          role: "image",
+          provider: "openai",
+          model: "gpt-image-3",
+          connectionId: "conn-img",
+        },
+      }),
+      entry("model:mock:mock-v1", "model", {
+        metadata: {
+          role: "voice",
+          provider: "mock",
+          model: "mock-v1",
+          connectionId: "mock",
+        },
+      }),
+      entry("model:mock:mock-image-1", "model", {
+        metadata: {
+          role: "image",
+          provider: "mock",
+          model: "mock-image-1",
+          connectionId: null,
+        },
+      }),
+      entry("model:mock:mock-director-1", "model", {
+        metadata: {
+          role: "planning",
+          provider: "mock",
+          model: "mock-director-1",
+          connectionId: "mock",
+        },
+      }),
+    );
+    const decisionValue = decision({
+      requestedCapabilities: [
+        {
+          id: "image.generate",
+          role: "Illustrated scene visuals",
+          reason: "Scene art",
+          priority: "required",
+        },
+        {
+          id: "audio.narration",
+          role: "Voiceover",
+          reason: "Narration",
+          priority: "required",
+        },
+      ],
+      models: [
+        { role: "planning", entryId: "model:mock:mock-director-1" },
+        { role: "image", entryId: "model:openai:gpt-image-2" },
+        { role: "voice", entryId: "model:mock:mock-v1" },
+      ],
+    });
+    const blueprint = resolveBlueprint({
+      intent: "Test fallback safety",
+      format: FORMAT,
+      decision: decisionValue,
+      catalogue,
+      director: { model: "gpt-4.1-mini", llm: "OpenAI", usage: [], costUsd: null },
+    });
+    const image = blueprint.models.find((binding) => binding.role === "image");
+    const voice = blueprint.models.find((binding) => binding.role === "voice");
+    const planning = blueprint.models.find((binding) => binding.role === "planning");
+    expect(image).toMatchObject({
+      provider: "openai",
+      model: "gpt-image-2",
+      productionGrade: true,
+    });
+    expect(voice).toMatchObject({ provider: "elevenlabs", productionGrade: true });
+    expect(planning?.provider).not.toBe("mock");
+    expect(planning?.productionGrade).toBe(true);
+    const imageFallback = blueprint.fallbacks.find((item) => item.role === "image")!;
+    expect(imageFallback.options[0]).toMatchObject({
+      provider: "gemini",
+      model: "gemini-3-pro-image",
+      productionGrade: true,
+    });
+    expect(imageFallback.options.some((option) => option.provider === "mock")).toBe(false);
+    expect(blueprint.fallbacks.find((item) => item.role === "voice")!.options).toEqual([]);
+    expect(
+      blueprint.fallbacks
+        .find((item) => item.role === "planning")!
+        .options.every((option) => option.provider !== "mock"),
+    ).toBe(true);
+  });
+
   it("includes a cost estimate computed only from configured prices", () => {
     const explainer = resolve(SCENARIOS.explainer2d!);
     const planning = explainer.estimatedCost.lines.find((line) => line.role === "planning");

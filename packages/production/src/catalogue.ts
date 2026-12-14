@@ -151,6 +151,8 @@ export const blueprintModelBindingSchema = z.object({
   provider: z.string().max(80),
   model: z.string().max(200),
   connectionId: z.string().max(120).nullable().default(null),
+  /** False for mock/test providers; production blueprints only bind production-grade models. */
+  productionGrade: z.boolean().default(true),
   available: z.boolean(),
   reason: z.string().max(500).default(""),
 });

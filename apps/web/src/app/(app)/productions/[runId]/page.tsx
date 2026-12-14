@@ -211,11 +211,9 @@ export default async function ProductionDetailPage({
   const viewer = await getViewerContext();
   if (!viewer.user) notFound();
   const db = await createClient();
-  const [detail, workers] = await Promise.all([
-    getProductionRunDetail(db, runId),
-    getProductionWorkers(db),
-  ]);
+  const detail = await getProductionRunDetail(db, runId);
   if (!detail) notFound();
+  const workers = await getProductionWorkers(db, detail.run.workspaceId);
 
   const {
     run,

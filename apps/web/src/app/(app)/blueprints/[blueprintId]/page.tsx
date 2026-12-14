@@ -512,6 +512,18 @@ export default async function BlueprintDetailPage({
                       className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
                     />
                   </label>
+                  <label className="text-[11px] text-muted">
+                    Duration tolerance in seconds (optional; default max(2s, 10%) of target)
+                    <input
+                      name="durationToleranceSeconds"
+                      type="number"
+                      min={0}
+                      max={120}
+                      step="0.5"
+                      placeholder="Default: max(2s, 10%)"
+                      className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
+                    />
+                  </label>
                   <label className="flex items-start gap-2 text-[11px] text-muted">
                     <input
                       type="checkbox"

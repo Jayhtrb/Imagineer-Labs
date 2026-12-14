@@ -228,6 +228,10 @@ export const productionBriefSchema = z.object({
   includeSceneProduction: z.boolean().default(false),
   autopilot: z.boolean().default(true),
   channelProfileId: z.uuid().nullable().optional(),
+  /** Optional per-production duration tolerance; otherwise env/default applies. */
+  durationToleranceSeconds: z.number().min(0).max(120).optional(),
+  /** Explicit opt-in required before mock/test provider output may be accepted. */
+  allowTestProviders: z.boolean().default(false),
 });
 export type ProductionBrief = z.infer<typeof productionBriefSchema>;
 
@@ -387,6 +391,8 @@ export const productionFallbackOptionSchema = z.object({
   provider: z.string().max(80),
   model: z.string().max(200),
   connectionId: z.string().max(200).nullable().default(null),
+  /** False for mock/test providers; production runs never silently use them. */
+  productionGrade: z.boolean().default(true),
 });
 export type ProductionFallbackOption = z.infer<typeof productionFallbackOptionSchema>;
 
@@ -474,6 +480,12 @@ export interface ProductionRunRecord {
   budget: ProductionBudget;
   /** Set when this run was created by re-planning a failed run. */
   replannedFromRunId: string | null;
+  /**
+   * Usage carried into this run's budget: blueprint planning (and, for
+   * re-planned runs, all usage of the failed run plus the re-plan blueprint).
+   * Summed with plan/stage usage by the budget preflight.
+   */
+  budgetCarryover: UsageRecord[];
   channelProfileId: string | null;
   channelProfileVersion: number | null;
   title: string;

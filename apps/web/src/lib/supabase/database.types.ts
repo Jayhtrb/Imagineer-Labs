@@ -2269,6 +2269,7 @@ export type Database = {
           blueprint_id: string | null;
           brief: Json;
           budget: Json;
+          budget_carryover: Json;
           cancel_requested_at: string | null;
           channel_profile_id: string | null;
           channel_profile_version: number | null;
@@ -2297,6 +2298,7 @@ export type Database = {
           blueprint_id?: string | null;
           brief?: Json;
           budget?: Json;
+          budget_carryover?: Json;
           cancel_requested_at?: string | null;
           channel_profile_id?: string | null;
           channel_profile_version?: number | null;
@@ -2325,6 +2327,7 @@ export type Database = {
           blueprint_id?: string | null;
           brief?: Json;
           budget?: Json;
+          budget_carryover?: Json;
           cancel_requested_at?: string | null;
           channel_profile_id?: string | null;
           channel_profile_version?: number | null;
@@ -2587,6 +2590,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      get_production_worker_status: {
+        Args: { p_workspace_id: string };
+        Returns: Json;
+      };
       api_usage_summary: {
         Args: { p_since: string; p_workspace_id: string };
         Returns: {

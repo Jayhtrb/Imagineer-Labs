@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   CapabilityError,
+  evaluateBudget,
   ProductionOrchestrator,
   productionBriefSchema,
   productionBudgetSchema,
@@ -13,6 +14,7 @@ import {
   type ProductionRunRecord,
   type ProductionStageRecord,
   type StageActionResult,
+  type UsageRecord,
   type UsageSummary,
 } from "@imagineer/production";
 import type { Database, Json } from "@/lib/supabase/database.types";
@@ -52,6 +54,8 @@ export interface StartProductionInput {
   budget?: unknown;
   /** Internal: links an automatically re-planned run to the failed run it replaces. */
   replannedFromRunId?: string | null;
+  /** Internal: usage carried into this run's budget (blueprint/re-plan planning, prior run usage). */
+  budgetCarryover?: UsageRecord[];
 }
 
 export interface StartProductionResult {
@@ -250,6 +254,26 @@ export async function startProduction(
     blueprint: blueprintContext,
   });
 
+  // Planning is part of the production budget: blueprint planning (carried in)
+  // plus this AI Director planning call must already fit the configured limits
+  // before any project/run/stage is created. Unknown planning costs follow the
+  // same unknown-cost policy as capability invocations.
+  const carryoverUsage: UsageRecord[] =
+    input.budgetCarryover ?? blueprintRecord?.blueprint.director.usage ?? [];
+  const planningViolation = evaluateBudget(
+    budget,
+    [...carryoverUsage, ...plan.director.usage],
+    undefined,
+    { subject: "planning (blueprint + AI Director)" },
+  );
+  if (planningViolation) {
+    throw new CapabilityError(
+      `Budget limit: ${planningViolation.message}`,
+      false,
+      "budget_exceeded",
+    );
+  }
+
   const projectId = await createProject(db, {
     workspaceId,
     name: plan.title.slice(0, 120),
@@ -263,6 +287,7 @@ export async function startProduction(
       project_id: projectId,
       blueprint_id: blueprintRecord?.id ?? null,
       budget: budget as unknown as Json,
+      budget_carryover: carryoverUsage as unknown as Json,
       replanned_from_run_id: input.replannedFromRunId ?? null,
       channel_profile_id: profile?.id ?? null,
       channel_profile_version: profile?.version ?? null,

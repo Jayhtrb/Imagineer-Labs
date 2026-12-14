@@ -2,11 +2,13 @@ import "server-only";
 
 import {
   CapabilityInvocationAdapter,
+  evaluateBudget,
   ProductionOrchestrator,
   type AdvanceResult,
   type ProductionBlueprint,
   type ProductionBudget,
   type ProductionRunStatus,
+  type UsageRecord,
 } from "@imagineer/production";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { DB } from "@/lib/video/service";
@@ -91,36 +93,26 @@ export interface ProductionWorkersSummary {
   latestSeenAt: string | null;
 }
 
-/** Reads worker heartbeats (RLS: authenticated read-only). */
-export async function getProductionWorkers(db: DB): Promise<ProductionWorkersSummary> {
-  const { data, error } = await db
-    .from("production_workers")
-    .select("*")
-    .order("last_seen_at", { ascending: false })
-    .limit(20);
-  if (error) {
+/**
+ * Reads aggregate worker status through a membership-checked SECURITY DEFINER
+ * RPC. Raw heartbeat rows are not readable by authenticated clients, so active
+ * run ids from other workspaces are never exposed. Only aggregate online count
+ * and the latest heartbeat are returned.
+ */
+export async function getProductionWorkers(
+  db: DB,
+  workspaceId: string,
+): Promise<ProductionWorkersSummary> {
+  const { data, error } = await db.rpc("get_production_worker_status", {
+    p_workspace_id: workspaceId,
+  });
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) {
     return { online: [], onlineCount: 0, latestSeenAt: null };
   }
-  const rows = data ?? [];
-  const cutoff = Date.now() - 45_000;
-  const workers: ProductionWorkerStatus[] = rows.map((row) => ({
-    workerId: row.worker_id,
-    concurrency: row.concurrency,
-    maxSteps: row.max_steps,
-    activeRuns: Array.isArray(row.active_runs)
-      ? (row.active_runs as unknown[]).filter((item): item is string => typeof item === "string")
-      : [],
-    processedRuns: Number(row.processed_runs ?? 0),
-    lastSeenAt: row.last_seen_at,
-    startedAt: row.started_at,
-    online: !row.stopped_at && Date.parse(row.last_seen_at) >= cutoff,
-  }));
-  const online = workers.filter((worker) => worker.online);
-  return {
-    online,
-    onlineCount: online.length,
-    latestSeenAt: rows[0]?.last_seen_at ?? null,
-  };
+  const payload = data as Record<string, unknown>;
+  const onlineCount = Number(payload.onlineCount ?? 0);
+  const latestSeenAt = typeof payload.latestSeenAt === "string" ? payload.latestSeenAt : null;
+  return { online: [], onlineCount: Number.isFinite(onlineCount) ? onlineCount : 0, latestSeenAt };
 }
 
 export interface WorkerHeartbeatInput {
@@ -162,6 +154,7 @@ export async function writeProductionWorkerHeartbeat(
 
 export interface ProductionRunStatusSnapshot {
   runId: string;
+  workspaceId: string;
   status: ProductionRunStatus;
   progress: number;
   currentStage: string | null;
@@ -225,6 +218,7 @@ export async function getProductionRunStatus(
     }));
   return {
     runId,
+    workspaceId: run.workspaceId,
     status: run.status,
     progress: run.progress,
     currentStage: run.currentStage,
@@ -302,6 +296,32 @@ export async function replanFailedProductionRun(db: DB, runId: string): Promise<
   }
   if (!run.blueprintId)
     return { replanned: false, reason: "Run has no blueprint to re-plan from." };
+  const oldStages = await store.listStages(runId);
+  const oldCommitted: UsageRecord[] = [
+    ...(run.budgetCarryover ?? []),
+    ...(run.plan?.director.usage ?? []),
+    ...oldStages.flatMap((stage) => stage.usage ?? []),
+  ];
+  // Re-planning is part of the original production budget: do not spend a new
+  // planning call when the original run has already exhausted its budget or
+  // has unpriced usage under a cost cap that forbids unknown costs.
+  const budgetViolation = evaluateBudget(run.budget, oldCommitted, undefined, {
+    subject: "re-planning",
+  });
+  if (budgetViolation) {
+    await store
+      .appendEvent({
+        runId,
+        stageKey: oldStages.find((stage) => stage.status === "failed")?.key ?? null,
+        level: "warn",
+        type: "run.replan_skipped",
+        message: `Auto re-plan skipped — budget: ${budgetViolation.message}`.slice(0, 2000),
+        data: budgetViolation.details,
+        createdAt: new Date().toISOString(),
+      })
+      .catch(() => {});
+    return { replanned: false, reason: `Budget prevents re-planning: ${budgetViolation.message}` };
+  }
   const { data: child } = await db
     .from("production_runs")
     .select("id")
@@ -314,7 +334,7 @@ export async function replanFailedProductionRun(db: DB, runId: string): Promise<
   if (!run.createdBy)
     return { replanned: false, reason: "Run has no creator to attribute the re-plan to." };
 
-  const failedStages = (await store.listStages(runId)).filter((stage) => stage.status === "failed");
+  const failedStages = oldStages.filter((stage) => stage.status === "failed");
   const failureDetail = failedStages
     .map(
       (stage) =>
@@ -348,6 +368,10 @@ export async function replanFailedProductionRun(db: DB, runId: string): Promise<
     // original blueprint's execution policy; the new blueprint is marked
     // approved and linked, and the reason is recorded on both runs.
     await approveBlueprint(db, run.workspaceId, newBlueprint.id);
+    // The child run carries all prior committed usage (original blueprint/plan/
+    // stages) plus the re-plan blueprint planning call; startProduction adds and
+    // enforces the child planning usage against the same budget limits.
+    const carryover: UsageRecord[] = [...oldCommitted, ...newBlueprint.blueprint.director.usage];
     const started = await startProduction(db, {
       workspaceId: run.workspaceId,
       userId: run.createdBy,
@@ -355,6 +379,7 @@ export async function replanFailedProductionRun(db: DB, runId: string): Promise<
       blueprintId: newBlueprint.id,
       budget: run.budget,
       replannedFromRunId: run.id,
+      budgetCarryover: carryover,
     });
     await store.appendEvent({
       runId,

@@ -4,11 +4,13 @@ import {
   CapabilityError,
   CapabilityRegistry,
   channelProfileContentSchema,
+  isTestProviderReference,
   resolveStoryboardIds,
   sceneDurationSeconds,
   storyboardSchema,
   type Capability,
   type CapabilityAvailability,
+  type CapabilityAvailabilityContext,
   type CapabilityContext,
   type CapabilityResult,
   type ChannelProfileContent,
@@ -20,6 +22,7 @@ import {
   type UsageRecord,
 } from "@imagineer/production";
 import type { AspectRatio, ImageProviderId } from "@imagineer/images";
+import { getCompositionDuration } from "@imagineer/video-core";
 import { listModelOptions } from "@/lib/director/service";
 import {
   createCompositionFromSpec,
@@ -42,6 +45,8 @@ import {
   placeSegmentOnTimeline,
 } from "@/lib/voice/service";
 import { ensureProductionAsset } from "./assets";
+import { enforceDurationCompliance } from "./duration";
+import { resolveDurationPolicy, evaluateDuration } from "./duration-policy";
 import { completeChat } from "./llm";
 import { estimateUsageCost } from "./pricing";
 
@@ -52,7 +57,10 @@ import { estimateUsageCost } from "./pricing";
  * engine today are registered as explicitly UNAVAILABLE with a reason.
  */
 
-type AvailabilityCheck = (workspaceId: string) => Promise<CapabilityAvailability>;
+type AvailabilityCheck = (
+  workspaceId: string,
+  context?: CapabilityAvailabilityContext,
+) => Promise<CapabilityAvailability>;
 type Executor = (context: CapabilityContext) => Promise<CapabilityResult>;
 
 function capability(input: {
@@ -73,11 +81,30 @@ function capability(input: {
       kind: input.kind,
       providers: input.providers ?? [],
     },
-    availability: async (context) => input.availability(context.workspaceId),
+    availability: async (context) => input.availability(context.workspaceId, context),
     execute: input.execute,
     // Local engines are free unless a capability overrides the policy.
     budget: input.budget ?? { estimate: () => ({ costUsd: 0 }) },
   };
+}
+
+/**
+ * Only an explicit per-run opt-in may accept mock/test provider output. Test
+ * providers are otherwise excluded from availability, candidate selection and
+ * fallbacks; the engine additionally blocks any test-provider result as a
+ * safety net and records it.
+ */
+function testProvidersAllowed(run: ProductionRunRecord): boolean {
+  return run.brief.allowTestProviders === true;
+}
+
+function productionGradeReference(reference: {
+  provider?: string | null;
+  model?: string | null;
+  entryId?: string | null;
+  connectionId?: string | null;
+}): boolean {
+  return !isTestProviderReference(reference);
 }
 
 /**
@@ -655,15 +682,27 @@ function textGenerateCapability(db: DB): Capability {
         return { costUsd: null, tokens: Math.ceil(prompt.length / 4) + maxTokens };
       },
     },
-    availability: async (workspaceId) => {
+    availability: async (workspaceId, availabilityContext) => {
+      const allowTest = availabilityContext?.run
+        ? testProvidersAllowed(availabilityContext.run)
+        : false;
       const options = (await listModelOptions(db, workspaceId)).filter(
         (option) =>
-          option.connectionId !== "mock" && option.status === "healthy" && option.defaultModel,
+          option.status === "healthy" &&
+          option.defaultModel &&
+          (allowTest ||
+            (option.connectionId !== "mock" &&
+              productionGradeReference({
+                provider: option.providerName,
+                entryId: option.connectionId,
+                connectionId: option.connectionId,
+                model: option.defaultModel,
+              }))),
       );
       if (options.length === 0) {
         return {
           available: false,
-          reason: "No healthy chat model is connected in the API Hub.",
+          reason: "No healthy production chat model is connected in the API Hub.",
           providers: [],
         };
       }
@@ -706,10 +745,28 @@ async function pickImageModel(
   db: DB,
   workspaceId: string,
   preferred?: { provider?: string | null; model?: string | null; connectionId?: string | null },
+  allowTest = false,
 ) {
   const models = (await listImageModels(db, workspaceId)).filter(
-    (model) => model.live && model.connectionId,
+    (model) =>
+      model.live &&
+      model.connectionId &&
+      (allowTest ||
+        productionGradeReference({
+          provider: model.provider,
+          model: model.id,
+          connectionId: model.connectionId,
+        })),
   );
+  if (preferred?.connectionId && preferred?.model) {
+    const exact = models.find(
+      (model) =>
+        model.connectionId === preferred.connectionId &&
+        model.id === preferred.model &&
+        (!preferred.provider || model.provider === preferred.provider),
+    );
+    if (exact) return exact;
+  }
   if (preferred?.connectionId) {
     const byConnection = models.find((model) => model.connectionId === preferred.connectionId);
     if (byConnection) return byConnection;
@@ -733,15 +790,27 @@ async function pickImageModel(
   );
 }
 
-async function imageAvailability(db: DB, workspaceId: string): Promise<CapabilityAvailability> {
+async function imageAvailability(
+  db: DB,
+  workspaceId: string,
+  allowTest = false,
+): Promise<CapabilityAvailability> {
   const models = (await listImageModels(db, workspaceId)).filter(
-    (model) => model.live && model.connectionId,
+    (model) =>
+      model.live &&
+      model.connectionId &&
+      (allowTest ||
+        productionGradeReference({
+          provider: model.provider,
+          model: model.id,
+          connectionId: model.connectionId,
+        })),
   );
   if (models.length === 0) {
     return {
       available: false,
       reason:
-        "No live image model is connected in the API Hub (OpenAI or Gemini image model required).",
+        "No live production-grade image model is connected in the API Hub (OpenAI or Gemini image model required; mock/test models are excluded).",
       providers: [],
     };
   }
@@ -749,6 +818,166 @@ async function imageAvailability(db: DB, workspaceId: string): Promise<Capabilit
     available: true,
     providers: [...new Set(models.map((model) => model.provider))],
   };
+}
+
+interface ImageCandidate {
+  provider: ImageProviderId;
+  id: string;
+  connectionId: string;
+}
+
+/**
+ * Builds the ordered image candidate list for the current scene: the stored
+ * fallback (if already in use) or the blueprint primary, followed only by the
+ * blueprint's production-grade compatible options (or all live production
+ * models for legacy plans without fallback policies). Mock/test models are
+ * excluded unless allowTestProviders was explicitly enabled on the run brief.
+ */
+async function resolveImageCandidates(
+  db: DB,
+  args: {
+    run: ProductionRunRecord;
+    workspaceId: string;
+    input: Record<string, unknown>;
+    previousOutput: Record<string, unknown> | null;
+  },
+): Promise<ImageCandidate[]> {
+  const run = args.run;
+  const previous = args.previousOutput ?? {};
+  const storedModel = asRecord(previous.model);
+  const allowTest = testProvidersAllowed(run);
+  const liveModels = (await listImageModels(db, args.workspaceId)).filter(
+    (model) =>
+      model.live &&
+      model.connectionId &&
+      (allowTest ||
+        productionGradeReference({
+          provider: model.provider,
+          model: model.id,
+          connectionId: model.connectionId,
+        })),
+  );
+  const candidates: ImageCandidate[] = [];
+  const addCandidate = (preference: {
+    provider?: string | null;
+    model?: string | null;
+    connectionId?: string | null;
+  }): void => {
+    let found: (typeof liveModels)[number] | undefined;
+    if (preference.connectionId && preference.model) {
+      found = liveModels.find(
+        (model) =>
+          model.connectionId === preference.connectionId &&
+          model.id === preference.model &&
+          (!preference.provider || model.provider === preference.provider),
+      );
+    }
+    if (!found && preference.connectionId) {
+      found = liveModels.find((model) => model.connectionId === preference.connectionId);
+    }
+    if (!found && preference.model) {
+      found = liveModels.find(
+        (model) =>
+          model.id === preference.model &&
+          (!preference.provider || model.provider === preference.provider),
+      );
+    }
+    if (!found && preference.provider) {
+      found = liveModels.find((model) => model.provider === preference.provider);
+    }
+    if (!found?.connectionId) return;
+    if (
+      !allowTest &&
+      !productionGradeReference({
+        provider: found.provider,
+        model: found.id,
+        connectionId: found.connectionId,
+      })
+    ) {
+      return;
+    }
+    if (
+      candidates.some((item) => item.connectionId === found!.connectionId && item.id === found!.id)
+    ) {
+      return;
+    }
+    candidates.push({
+      provider: found.provider as ImageProviderId,
+      id: found.id,
+      connectionId: found.connectionId,
+    });
+  };
+
+  const primaryPreferences = {
+    provider: textOf(args.input.provider),
+    model: textOf(args.input.model),
+    connectionId: textOf(args.input.connectionId),
+  };
+  const hasExplicitPrimary = Boolean(
+    primaryPreferences.provider || primaryPreferences.model || primaryPreferences.connectionId,
+  );
+  const blueprintFallbacks = fallbackOptionsFor(run, "image");
+
+  if (previous.fallbackUsed === true && textOf(storedModel.connectionId)) {
+    // A fallback model already succeeded for earlier scenes: prefer it, then
+    // the blueprint's remaining compatible options.
+    addCandidate({ connectionId: textOf(storedModel.connectionId) });
+  } else if (hasExplicitPrimary) {
+    addCandidate(primaryPreferences);
+  } else {
+    const picked = await pickImageModel(
+      db,
+      args.workspaceId,
+      {
+        provider: primaryPreferences.provider,
+        model: primaryPreferences.model,
+        connectionId: primaryPreferences.connectionId,
+      },
+      allowTest,
+    );
+    if (picked?.connectionId) {
+      addCandidate({
+        provider: picked.provider,
+        model: picked.id,
+        connectionId: picked.connectionId,
+      });
+    }
+  }
+  if (blueprintFallbacks) {
+    for (const option of blueprintFallbacks) {
+      if (!option.productionGrade && !allowTest) continue;
+      if (
+        !allowTest &&
+        !productionGradeReference({
+          provider: option.provider,
+          model: option.model,
+          entryId: option.entryId,
+          connectionId: option.connectionId,
+        })
+      ) {
+        continue;
+      }
+      addCandidate({
+        provider: option.provider,
+        model: option.model,
+        connectionId: option.connectionId,
+      });
+    }
+  } else {
+    // Legacy/non-blueprint runs keep the provider-default fallback over live
+    // production-grade models only.
+    for (const model of liveModels) {
+      addCandidate({ provider: model.provider, model: model.id, connectionId: model.connectionId });
+    }
+  }
+  if (candidates.length === 0) {
+    throw new CapabilityError(
+      "No live production-grade image model is connected in the API Hub for this run.",
+      false,
+      "no_image_model",
+    );
+  }
+  return candidates;
 }
 
 function imageGenerateCapability(db: DB): Capability {
@@ -760,18 +989,49 @@ function imageGenerateCapability(db: DB): Capability {
     kind: "image",
     providers: ["openai", "gemini"],
     budget: {
-      estimate: (context) => {
+      estimate: async (context) => {
         const storyboard = context.run.storyboard;
         const previous = asRecord(context.previousOutput);
         const images = Array.isArray(previous.images) ? previous.images.length : 0;
         const remaining = storyboard ? Math.max(0, storyboard.scenes.length - images) : 0;
         if (remaining === 0) return { costUsd: 0, images: 0 };
-        // One image per invocation; per-image pricing is not modelled, so a
-        // cost cap cannot verify this cost and must stop (unless explicitly allowed).
-        return { costUsd: null, images: 1 };
+        // The preflight reserves the worst case across the primary and every
+        // compatible fallback provider (each may be attempted once on failure).
+        try {
+          const candidates = await resolveImageCandidates(db, {
+            run: context.run,
+            workspaceId: context.workspaceId,
+            input: context.input,
+            previousOutput: context.previousOutput,
+          });
+          let worstCost = 0;
+          let unknown = false;
+          for (const candidate of candidates) {
+            const cost = await estimateUsageCost(db, {
+              provider: candidate.provider,
+              model: candidate.id,
+              unit: "images",
+              input: 0,
+              output: 1,
+            });
+            if (cost == null) {
+              unknown = true;
+              break;
+            }
+            worstCost += cost;
+          }
+          return { costUsd: unknown ? null : worstCost, images: 1 };
+        } catch {
+          return { costUsd: null, images: 1 };
+        }
       },
     },
-    availability: (workspaceId) => imageAvailability(db, workspaceId),
+    availability: (workspaceId, availabilityContext) =>
+      imageAvailability(
+        db,
+        workspaceId,
+        availabilityContext?.run ? testProvidersAllowed(availabilityContext.run) : false,
+      ),
     execute: async (context) => {
       const run = context.run;
       const storyboard = requireStoryboard(run);
@@ -785,106 +1045,12 @@ function imageGenerateCapability(db: DB): Capability {
         ? (previous.fallbacks as Array<Record<string, unknown>>)
         : [];
 
-      const liveModels = (await listImageModels(db, context.workspaceId)).filter(
-        (model) => model.live && model.connectionId,
-      );
-      type ImageCandidate = {
-        provider: ImageProviderId;
-        id: string;
-        connectionId: string;
-      };
-      const candidates: ImageCandidate[] = [];
-      const addCandidate = (preference: {
-        provider?: string | null;
-        model?: string | null;
-        connectionId?: string | null;
-      }): void => {
-        let found: (typeof liveModels)[number] | undefined;
-        if (preference.connectionId) {
-          found = liveModels.find((model) => model.connectionId === preference.connectionId);
-        }
-        if (!found && preference.model) {
-          found = liveModels.find(
-            (model) =>
-              model.id === preference.model &&
-              (!preference.provider || model.provider === preference.provider),
-          );
-        }
-        if (!found && preference.provider) {
-          found = liveModels.find((model) => model.provider === preference.provider);
-        }
-        if (!found?.connectionId) return;
-        if (
-          candidates.some(
-            (item) => item.connectionId === found!.connectionId && item.id === found!.id,
-          )
-        ) {
-          return;
-        }
-        candidates.push({
-          provider: found.provider as ImageProviderId,
-          id: found.id,
-          connectionId: found.connectionId,
-        });
-      };
-
-      const primaryPreferences = {
-        provider: textOf(context.input.provider),
-        model: textOf(context.input.model),
-        connectionId: textOf(context.input.connectionId),
-      };
-      const hasExplicitPrimary = Boolean(
-        primaryPreferences.provider || primaryPreferences.model || primaryPreferences.connectionId,
-      );
-      const blueprintFallbacks = fallbackOptionsFor(run, "image");
-
-      if (previous.fallbackUsed === true && textOf(storedModel.connectionId)) {
-        // A fallback model already succeeded for earlier scenes: prefer it,
-        // then the blueprint's remaining compatible options.
-        addCandidate({ connectionId: textOf(storedModel.connectionId) });
-      } else if (hasExplicitPrimary) {
-        addCandidate(primaryPreferences);
-      } else {
-        const picked = await pickImageModel(db, context.workspaceId, {
-          provider: primaryPreferences.provider,
-          model: primaryPreferences.model,
-          connectionId: primaryPreferences.connectionId,
-        });
-        if (picked?.connectionId) {
-          addCandidate({
-            provider: picked.provider,
-            model: picked.id,
-            connectionId: picked.connectionId,
-          });
-        }
-      }
-      if (blueprintFallbacks) {
-        // Blueprint runs may only try the compatible alternatives the blueprint
-        // identified (never an arbitrary third model).
-        for (const option of blueprintFallbacks) {
-          addCandidate({
-            provider: option.provider,
-            model: option.model,
-            connectionId: option.connectionId,
-          });
-        }
-      } else {
-        // Legacy/non-blueprint runs keep the previous provider-default fallback.
-        for (const model of liveModels) {
-          addCandidate({
-            provider: model.provider,
-            model: model.id,
-            connectionId: model.connectionId,
-          });
-        }
-      }
-      if (candidates.length === 0) {
-        throw new CapabilityError(
-          "No live image model is connected in the API Hub.",
-          false,
-          "no_image_model",
-        );
-      }
+      const candidates = await resolveImageCandidates(db, {
+        run,
+        workspaceId: context.workspaceId,
+        input: context.input,
+        previousOutput: previous,
+      });
 
       const nextScene = storyboard.scenes[images.length];
       if (!nextScene) {
@@ -915,6 +1081,13 @@ function imageGenerateCapability(db: DB): Capability {
         model: ImageCandidate;
         generatedId: string;
         libraryAssetId: string;
+        libraryAsset: {
+          name: string | null;
+          width: number | null;
+          height: number | null;
+          mimeType: string | null;
+          byteSize: number | null;
+        };
         index: number;
       } | null = null;
       let lastError: unknown = null;
@@ -973,10 +1146,39 @@ function imageGenerateCapability(db: DB): Capability {
               "image_asset_missing",
             );
           }
+          // Output validation: the provider's image must have produced a real,
+          // ready library asset with image bytes and positive dimensions before
+          // it can satisfy the scene (or be accepted as a fallback success).
+          const { data: validatedAsset } = await db
+            .from("assets")
+            .select("name, width, height, mime_type, byte_size, status")
+            .eq("id", candidateAsset.asset_id)
+            .maybeSingle();
+          if (
+            !validatedAsset ||
+            !validatedAsset.mime_type?.startsWith("image/") ||
+            (validatedAsset.width ?? 0) <= 0 ||
+            (validatedAsset.height ?? 0) <= 0 ||
+            (validatedAsset.byte_size ?? 0) <= 0 ||
+            validatedAsset.status === "archived"
+          ) {
+            throw new CapabilityError(
+              `Generated image failed output validation (asset ${candidateAsset.asset_id} is missing, empty, or not a valid image).`,
+              true,
+              "image_output_invalid",
+            );
+          }
           selected = {
             model: candidate,
             generatedId,
             libraryAssetId: candidateAsset.asset_id,
+            libraryAsset: {
+              name: validatedAsset.name ?? null,
+              width: validatedAsset.width ?? null,
+              height: validatedAsset.height ?? null,
+              mimeType: validatedAsset.mime_type ?? null,
+              byteSize: validatedAsset.byte_size ?? null,
+            },
             index,
           };
           break;
@@ -1027,11 +1229,7 @@ function imageGenerateCapability(db: DB): Capability {
         libraryAssetId: selected.libraryAssetId,
         expectedRevision: record.revision,
       });
-      const { data: libraryAsset } = await db
-        .from("assets")
-        .select("name, width, height")
-        .eq("id", selected.libraryAssetId)
-        .maybeSingle();
+      const libraryAsset = selected.libraryAsset;
       const productionAssetId = await ensureProductionAsset(db, {
         workspaceId: run.workspaceId,
         projectId: run.projectId,
@@ -1039,8 +1237,8 @@ function imageGenerateCapability(db: DB): Capability {
         kind: "image",
         name: `${nextScene.title} — scene image`,
         libraryAssetId: selected.libraryAssetId,
-        width: libraryAsset?.width ?? null,
-        height: libraryAsset?.height ?? null,
+        width: libraryAsset.width,
+        height: libraryAsset.height,
         provenance: {
           source: "generated",
           provider: model.provider,
@@ -1060,8 +1258,11 @@ function imageGenerateCapability(db: DB): Capability {
         prompt,
         provider: model.provider,
         model: model.id,
-        width: libraryAsset?.width ?? null,
-        height: libraryAsset?.height ?? null,
+        width: libraryAsset.width,
+        height: libraryAsset.height,
+        mimeType: libraryAsset.mimeType,
+        byteSize: libraryAsset.byteSize,
+        validated: true,
       };
       const nextImages = [...images, entry];
       const usage: UsageRecord[] = await buildImageUsage(db, model);
@@ -1147,9 +1348,17 @@ async function chooseVoice(
   preferences?: { connectionId?: string | null; provider?: string | null; modelId?: string | null },
 ): Promise<VoiceChoice> {
   const profile = await loadProfileContent(db, run);
+  const allowTest = testProvidersAllowed(run);
   const connections = await listVoiceConnections(db, workspaceId);
   const usable = connections.filter(
-    (connection) => connection.status === "healthy" || connection.status === "untested",
+    (connection) =>
+      (connection.status === "healthy" || connection.status === "untested") &&
+      (allowTest ||
+        productionGradeReference({
+          provider: connection.connectionProvider ?? "",
+          connectionId: connection.id,
+          model: connection.defaultModelId,
+        })),
   );
   const preferred =
     (preferences?.connectionId
@@ -1215,22 +1424,116 @@ async function chooseVoice(
   };
 }
 
-async function narrationAvailability(db: DB, workspaceId: string): Promise<CapabilityAvailability> {
+async function narrationAvailability(
+  db: DB,
+  workspaceId: string,
+  allowTest = false,
+): Promise<CapabilityAvailability> {
   const connections = await listVoiceConnections(db, workspaceId);
   const usable = connections.filter(
-    (connection) => connection.status === "healthy" || connection.status === "untested",
+    (connection) =>
+      (connection.status === "healthy" || connection.status === "untested") &&
+      (allowTest ||
+        productionGradeReference({
+          provider: connection.connectionProvider ?? "",
+          connectionId: connection.id,
+          model: connection.defaultModelId,
+        })),
   );
   if (usable.length === 0) {
     return {
       available: false,
-      reason: "No healthy voice connection is available in the API Hub.",
+      reason:
+        "No healthy production-grade voice connection is available in the API Hub (mock/test voices are excluded from production).",
       providers: [],
     };
   }
   return {
     available: true,
-    providers: [...new Set(usable.map((connection) => connection.connectionProvider ?? "mock"))],
+    providers: [
+      ...new Set(
+        usable.map(
+          (connection) => connection.connectionProvider ?? connection.providerName ?? "voice",
+        ),
+      ),
+    ],
   };
+}
+
+/**
+ * Worst-case voice candidates for the next narration line (stored/current
+ * voice, primary binding and blueprint-compatible fallbacks). Used only for
+ * budget estimation; test providers are excluded unless explicitly allowed.
+ */
+async function voiceBudgetCandidates(
+  db: DB,
+  run: ProductionRunRecord,
+  workspaceId: string,
+  input: Record<string, unknown>,
+  previousOutput: Record<string, unknown> | null,
+): Promise<Array<{ provider: string; modelId: string | null }>> {
+  const allowTest = testProvidersAllowed(run);
+  const storedVoice = asRecord(previousOutput?.voice);
+  const candidates: Array<{ provider: string; modelId: string | null }> = [];
+  const add = (provider: string | null | undefined, modelId: string | null | undefined): void => {
+    if (!provider) return;
+    if (
+      !allowTest &&
+      !productionGradeReference({ provider, model: modelId ?? null, connectionId: null })
+    ) {
+      return;
+    }
+    if (
+      candidates.some((item) => item.provider === provider && item.modelId === (modelId ?? null))
+    ) {
+      return;
+    }
+    candidates.push({ provider, modelId: modelId ?? null });
+  };
+  add(textOf(storedVoice.provider), textOf(storedVoice.modelId));
+  add(textOf(input.provider), textOf(input.modelId));
+  const blueprintFallbacks = fallbackOptionsFor(run, "voice");
+  if (blueprintFallbacks) {
+    for (const option of blueprintFallbacks) {
+      if (!option.productionGrade && !allowTest) continue;
+      if (
+        !allowTest &&
+        !productionGradeReference({
+          provider: option.provider,
+          model: option.model,
+          entryId: option.entryId,
+          connectionId: option.connectionId,
+        })
+      ) {
+        continue;
+      }
+      add(option.provider, option.model);
+    }
+  }
+  if (candidates.length === 0) {
+    try {
+      const connections = await listVoiceConnections(db, workspaceId);
+      const connection = connections.find(
+        (item) =>
+          (item.status === "healthy" || item.status === "untested") &&
+          (allowTest ||
+            productionGradeReference({
+              provider: item.connectionProvider ?? "",
+              connectionId: item.id,
+              model: item.defaultModelId,
+            })),
+      );
+      if (connection) {
+        add(
+          connection.connectionProvider ?? (connection.id === "mock" ? "mock" : "voice"),
+          connection.defaultModelId,
+        );
+      }
+    } catch {
+      // Leave empty; the estimate will be unknown and cost caps block safely.
+    }
+  }
+  return candidates;
 }
 
 function narrationCapability(db: DB): Capability {
@@ -1258,42 +1561,45 @@ function narrationCapability(db: DB): Capability {
           : [];
         const next = lines[segments];
         if (!next) return { costUsd: 0, characters: 0 };
-        const storedVoice = asRecord(previous.voice);
-        let provider: string | null =
-          textOf(storedVoice.provider) ?? textOf(context.input.provider);
-        let modelId: string | null = textOf(storedVoice.modelId) ?? textOf(context.input.modelId);
-        if (!provider || !modelId) {
-          try {
-            const connections = await listVoiceConnections(db, context.run.workspaceId);
-            const connection = connections.find(
-              (item) => item.status === "healthy" || item.status === "untested",
-            );
-            provider = provider ?? connection?.connectionProvider ?? null;
-            modelId = modelId ?? connection?.defaultModelId ?? null;
-          } catch {
-            // Leave unknown; a cost cap will block safely.
-          }
-        }
-        let costUsd: number | null = null;
-        if (provider === "mock") {
-          costUsd = 0;
-        } else if (provider && modelId) {
-          try {
-            costUsd = await estimateUsageCost(db, {
-              provider,
-              model: modelId,
+        // Reserve the worst-case compatible fallback chain for this line. Any
+        // unpriced candidate keeps the estimate unknown, so a cost cap blocks
+        // before a provider call unless allowUnknownCosts is enabled.
+        try {
+          const candidates = await voiceBudgetCandidates(
+            db,
+            context.run,
+            context.workspaceId,
+            context.input,
+            context.previousOutput,
+          );
+          let worstCost = 0;
+          let unknown = false;
+          for (const candidate of candidates) {
+            const cost = await estimateUsageCost(db, {
+              provider: candidate.provider,
+              model: candidate.modelId,
               unit: "characters",
               input: next.length,
               output: 0,
             });
-          } catch {
-            costUsd = null;
+            if (cost == null) {
+              unknown = true;
+              break;
+            }
+            worstCost += cost;
           }
+          return { costUsd: unknown ? null : worstCost, characters: next.length };
+        } catch {
+          return { costUsd: null, characters: next.length };
         }
-        return { costUsd, characters: next.length };
       },
     },
-    availability: (workspaceId) => narrationAvailability(db, workspaceId),
+    availability: (workspaceId, availabilityContext) =>
+      narrationAvailability(
+        db,
+        workspaceId,
+        availabilityContext?.run ? testProvidersAllowed(availabilityContext.run) : false,
+      ),
     execute: async (context) => {
       const run = context.run;
       const storyboard = requireStoryboard(run);
@@ -1314,15 +1620,25 @@ function narrationCapability(db: DB): Capability {
         provider: textOf(context.input.provider),
         modelId: textOf(context.input.modelId),
       };
-      const storedChoice: VoiceChoice | null =
+      const storedChoiceRaw: VoiceChoice | null =
         textOf(storedVoice.connectionId) && textOf(storedVoice.voiceId)
           ? {
               connectionId: String(storedVoice.connectionId),
-              provider: textOf(storedVoice.provider) ?? "mock",
+              provider: textOf(storedVoice.provider) ?? "voice",
               modelId: textOf(storedVoice.modelId),
               voiceId: String(storedVoice.voiceId),
               voiceName: textOf(storedVoice.voiceName) ?? "Narrator",
             }
+          : null;
+      const storedChoice =
+        storedChoiceRaw &&
+        (testProvidersAllowed(run) ||
+          productionGradeReference({
+            provider: storedChoiceRaw.provider,
+            model: storedChoiceRaw.modelId,
+            connectionId: storedChoiceRaw.connectionId,
+          }))
+          ? storedChoiceRaw
           : null;
 
       const lines = storyboard.scenes
@@ -1377,6 +1693,18 @@ function narrationCapability(db: DB): Capability {
       const blueprintFallbacks = fallbackOptionsFor(run, "voice");
       if (blueprintFallbacks) {
         for (const option of blueprintFallbacks) {
+          if (!option.productionGrade && !testProvidersAllowed(run)) continue;
+          if (
+            !testProvidersAllowed(run) &&
+            !productionGradeReference({
+              provider: option.provider,
+              model: option.model,
+              entryId: option.entryId,
+              connectionId: option.connectionId,
+            })
+          ) {
+            continue;
+          }
           addPreference({
             connectionId: option.connectionId,
             provider: option.provider,
@@ -1563,9 +1891,69 @@ function renderCapability(db: DB): Capability {
     id: "video.render",
     name: "Native video render",
     description:
-      "Renders the composition to MP4 through the existing render queue and worker (resvg → ffmpeg). Long-running and asynchronous.",
+      "Checks duration compliance (with one bounded correction), then renders the composition to MP4 through the existing render queue and worker (resvg → ffmpeg). Long-running and asynchronous.",
     kind: "render",
     providers: ["local-render-worker"],
+    budget: {
+      estimate: async (context) => {
+        // Once a render job exists, polling/requeueing is free. Before the first
+        // request, reserve worst-case narration-speed correction cost when the
+        // composition is outside the target duration tolerance.
+        const previous = asRecord(context.previousOutput);
+        if (textOf(previous.jobId)) return { costUsd: 0 };
+        const compositionId =
+          textOf(context.input.compositionId) ??
+          textOf(context.stageOutputs.editing?.compositionId);
+        if (!compositionId) return { costUsd: 0 };
+        try {
+          const record = await getComposition(db, compositionId);
+          if (!record?.composition) return { costUsd: 0 };
+          const actual = getCompositionDuration(record.composition) / (record.composition.fps || 1);
+          const policy = resolveDurationPolicy(context.run.brief);
+          const comparison = evaluateDuration(actual, policy);
+          if (comparison.withinTolerance || comparison.actualSeconds < comparison.targetSeconds) {
+            return { costUsd: 0 };
+          }
+          const narration = asRecord(context.stageOutputs.narration);
+          const segments = Array.isArray(narration.segments) ? narration.segments : [];
+          if (segments.length === 0) return { costUsd: 0 };
+          const characters = segments.reduce(
+            (sum, segment) => sum + (textOf(asRecord(segment).script)?.length ?? 0),
+            0,
+          );
+          const voice = asRecord(narration.voice);
+          const provider = textOf(voice.provider);
+          const modelId = textOf(voice.modelId);
+          if (!provider) return { costUsd: null, characters };
+          if (
+            !testProvidersAllowed(context.run) &&
+            !productionGradeReference({
+              provider,
+              model: modelId,
+              connectionId: textOf(voice.connectionId),
+            })
+          ) {
+            return { costUsd: null, characters };
+          }
+          if (provider === "mock") return { costUsd: 0, characters };
+          let costUsd: number | null = null;
+          try {
+            costUsd = await estimateUsageCost(db, {
+              provider,
+              model: modelId,
+              unit: "characters",
+              input: characters,
+              output: 0,
+            });
+          } catch {
+            costUsd = null;
+          }
+          return { costUsd, characters };
+        } catch {
+          return { costUsd: null };
+        }
+      },
+    },
     availability: async () => ({
       available: true,
       providers: ["local-render-worker"],
@@ -1575,11 +1963,41 @@ function renderCapability(db: DB): Capability {
       const previous = asRecord(context.previousOutput);
       const existingJobId = textOf(previous.jobId);
       if (!existingJobId) {
+        // Duration compliance is checked and corrected before the first render
+        // request; a still-noncompliant composition fails before any render is
+        // queued, so it can never reach delivery.
+        const compliance = await enforceDurationCompliance(db, context.run, compositionId);
+        const target = compliance.targetSeconds;
+        if (Math.abs(compliance.deviationSeconds) > compliance.toleranceSeconds + 1e-9) {
+          await context.log(
+            `Duration drift: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s${compliance.correctionAttempted ? ` after ${compliance.correctionMethod} correction` : ""}.`,
+            { durationCompliance: compliance },
+            "error",
+          );
+          throw new CapabilityError(
+            `Duration compliance failed: the composition is ${compliance.actualSeconds}s, target ${target}s (tolerance ±${compliance.toleranceSeconds}s, deviation ${compliance.deviationSeconds >= 0 ? "+" : ""}${compliance.deviationSeconds}s)${compliance.correctionAttempted ? ` after a ${compliance.correctionMethod} correction attempt` : "; correction was not available"}.${compliance.correctionNotes.length ? ` ${compliance.correctionNotes.join(" ")}` : ""}`,
+            false,
+            "duration_noncompliant",
+          );
+        }
+        await context.log(
+          compliance.correctionAttempted
+            ? `Duration drift detected (${compliance.originallyMeasuredSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s); corrected via ${compliance.correctionMethod} to ${compliance.actualSeconds}s (deviation ${compliance.deviationSeconds}s accepted within tolerance).`
+            : `Duration compliant: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s (deviation ${compliance.deviationSeconds}s accepted).`,
+          { durationCompliance: compliance },
+          "info",
+        );
         const jobId = await requestRender(db, compositionId);
         return {
           status: "pending",
-          output: { jobId, compositionId, status: "queued" },
-          message: "Render job queued for the render worker.",
+          output: {
+            jobId,
+            compositionId,
+            status: "queued",
+            durationCompliance: compliance,
+          },
+          usage: compliance.usage,
+          message: `Render job queued for the render worker after duration check (${compliance.actualSeconds}s vs ${target}s target).`,
         };
       }
       const { data: job } = await db
@@ -1590,6 +2008,7 @@ function renderCapability(db: DB): Capability {
       if (!job) {
         throw new CapabilityError("The render job no longer exists.", true, "render_job_missing");
       }
+      const durationCompliance = previous.durationCompliance ?? null;
       if (job.status === "succeeded") {
         if (!job.output_path) {
           throw new CapabilityError(
@@ -1606,6 +2025,7 @@ function renderCapability(db: DB): Capability {
             status: "succeeded",
             outputPath: job.output_path,
             outputBytes: job.output_bytes ?? null,
+            durationCompliance,
           },
         };
       }
@@ -1620,6 +2040,7 @@ function renderCapability(db: DB): Capability {
               compositionId,
               status: "queued",
               requeueCount: requeueCount + 1,
+              durationCompliance,
             },
             message: `Render ${job.status}; queued a fresh render job.`,
           };
@@ -1637,6 +2058,7 @@ function renderCapability(db: DB): Capability {
           compositionId,
           status: job.status,
           progress: job.progress,
+          durationCompliance,
         },
         message: `Rendering ${Math.round((job.progress ?? 0) * 100)}%.`,
       };
@@ -1816,6 +2238,22 @@ function qualityCheckCapability(db: DB): Capability {
         }
       }
 
+      // Target-duration compliance: the rendered MP4 must be within the
+      // configured tolerance of the brief's target. Actual duration and the
+      // accepted (or rejected) deviation are recorded in QA output and later
+      // in delivery metadata.
+      const durationPolicy = resolveDurationPolicy(run.brief);
+      const targetEvaluation =
+        probeDuration > 0 ? evaluateDuration(probeDuration, durationPolicy) : null;
+      checks.push({
+        name: "target_duration",
+        ok: Boolean(targetEvaluation?.withinTolerance),
+        severity: "error",
+        detail: targetEvaluation
+          ? `${targetEvaluation.actualSeconds}s rendered vs ${targetEvaluation.targetSeconds}s target ±${targetEvaluation.toleranceSeconds}s (deviation ${targetEvaluation.deviationSeconds >= 0 ? "+" : ""}${targetEvaluation.deviationSeconds}s, tolerance source: ${durationPolicy.source})${targetEvaluation.accepted ? " — accepted deviation" : " — outside tolerance"}`
+          : "No rendered duration available for target-duration compliance",
+      });
+
       const imagesOutput = asRecord(context.stageOutputs.assets);
       const images = Array.isArray(imagesOutput.images) ? imagesOutput.images : [];
       if (run.brief.includeImages) {
@@ -1839,6 +2277,46 @@ function qualityCheckCapability(db: DB): Capability {
             ok: true,
             severity: "error",
             detail: `${images.length} scene image(s) placed.`,
+          });
+        }
+        // Output validation for every image used in the production: the
+        // library asset must exist, be a non-empty image with dimensions and
+        // not be archived.
+        const assetIds = images
+          .map((image) => textOf(asRecord(image).assetId))
+          .filter((value): value is string => Boolean(value));
+        if (assetIds.length !== images.length || assetIds.length === 0) {
+          checks.push({
+            name: "image_assets",
+            ok: false,
+            severity: "error",
+            detail: `${assetIds.length}/${images.length} placed image(s) have a library asset id.`,
+          });
+        } else {
+          const { data: assetRows } = await db
+            .from("assets")
+            .select("id, width, height, mime_type, byte_size, status")
+            .in("id", assetIds);
+          const byId = new Map((assetRows ?? []).map((row) => [row.id, row]));
+          const invalid = assetIds.filter((id) => {
+            const asset = byId.get(id);
+            return (
+              !asset ||
+              asset.status === "archived" ||
+              !asset.mime_type?.startsWith("image/") ||
+              (asset.width ?? 0) <= 0 ||
+              (asset.height ?? 0) <= 0 ||
+              (asset.byte_size ?? 0) <= 0
+            );
+          });
+          checks.push({
+            name: "image_assets",
+            ok: invalid.length === 0,
+            severity: "error",
+            detail:
+              invalid.length === 0
+                ? `${assetIds.length} image asset(s) validated (image format, dimensions, bytes)`
+                : `${invalid.length} image asset(s) failed validation: ${invalid.join(", ")}`,
           });
         }
       }
@@ -1918,7 +2396,20 @@ function qualityCheckCapability(db: DB): Capability {
       }
       return {
         status: "succeeded",
-        output: { passed: true, checks, warnings },
+        output: {
+          passed: true,
+          checks,
+          warnings,
+          duration: targetEvaluation
+            ? {
+                ...targetEvaluation,
+                toleranceSource: durationPolicy.source,
+                acceptedDeviationSeconds: targetEvaluation.accepted
+                  ? targetEvaluation.deviationSeconds
+                  : null,
+              }
+            : null,
+        },
       };
     },
   });
@@ -1956,6 +2447,30 @@ function deliveryCapability(db: DB): Capability {
         typeof context.stageOutputs.render?.outputBytes === "number"
           ? (context.stageOutputs.render?.outputBytes as number)
           : null;
+      // Record the actual rendered duration and any accepted deviation rather
+      // than the planned/storyboard duration.
+      const qaDuration = asRecord(asRecord(context.stageOutputs.quality_check).duration);
+      const renderCompliance = asRecord(context.stageOutputs.render?.durationCompliance);
+      const actualDurationSeconds =
+        typeof qaDuration.actualSeconds === "number"
+          ? qaDuration.actualSeconds
+          : typeof renderCompliance.actualSeconds === "number"
+            ? renderCompliance.actualSeconds
+            : (storyboard?.totalDurationSeconds ?? run.brief.durationSeconds);
+      const targetDurationSeconds =
+        typeof qaDuration.targetSeconds === "number"
+          ? qaDuration.targetSeconds
+          : run.brief.durationSeconds;
+      const durationToleranceSeconds =
+        typeof qaDuration.toleranceSeconds === "number"
+          ? qaDuration.toleranceSeconds
+          : typeof renderCompliance.toleranceSeconds === "number"
+            ? renderCompliance.toleranceSeconds
+            : null;
+      const acceptedDeviationSeconds =
+        typeof qaDuration.acceptedDeviationSeconds === "number"
+          ? qaDuration.acceptedDeviationSeconds
+          : null;
 
       const videoAssetId = await ensureProductionAsset(db, {
         workspaceId: run.workspaceId,
@@ -1967,7 +2482,7 @@ function deliveryCapability(db: DB): Capability {
         storagePath: outputPath,
         mimeType: "video/mp4",
         bytes: outputBytes,
-        durationSeconds: storyboard?.totalDurationSeconds ?? run.brief.durationSeconds,
+        durationSeconds: actualDurationSeconds,
         provenance: {
           source: "render",
           renderJobId,
@@ -1987,7 +2502,12 @@ function deliveryCapability(db: DB): Capability {
           renderJobId,
           metadata: {
             compositionId,
-            durationSeconds: storyboard?.totalDurationSeconds ?? null,
+            durationSeconds: actualDurationSeconds,
+            actualDurationSeconds,
+            targetDurationSeconds,
+            durationToleranceSeconds,
+            acceptedDeviationSeconds,
+            durationCompliance: renderCompliance || null,
             width: run.plan?.format.width ?? null,
             height: run.plan?.format.height ?? null,
             fps: run.plan?.format.fps ?? null,

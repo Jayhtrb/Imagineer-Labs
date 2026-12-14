@@ -6,6 +6,14 @@ import {
   CapabilityError,
 } from "./capabilities";
 import {
+  combineBudgetEstimates,
+  evaluateBudget,
+  scaleBudgetEstimate,
+  summarizeBudgetUsage,
+  type BudgetViolation,
+} from "./budget";
+import { isTestProviderOutput } from "./provider-safety";
+import {
   type Deliverable,
   type ProductionEventRecord,
   type ProductionPlan,
@@ -336,11 +344,19 @@ export class ProductionOrchestrator {
    * A cost cap blocks whenever the invocation's cost cannot be verified from
    * configured prices, unless the run explicitly allows unknown costs.
    */
+  /**
+   * Pre-flight budget check. It sums all committed usage (carryover from
+   * blueprint/re-plan planning, plan director usage and every stage usage
+   * record), reserves prior failed attempts conservatively, and asks the
+   * capability for its per-invocation estimate (which for image/voice includes
+   * worst-case compatible fallback providers). Unknown costs follow the
+   * configured policy: a cost cap blocks unless `allowUnknownCosts` is set.
+   */
   private async budgetBlock(
     run: ProductionRunRecord,
     stage: ProductionStageRecord,
     stages: readonly ProductionStageRecord[],
-  ): Promise<{ message: string; details: Record<string, unknown> } | null> {
+  ): Promise<BudgetViolation | null> {
     const capabilityId = stage.capability;
     if (!capabilityId) return null;
     const budget = run.budget ?? { allowUnknownCosts: false };
@@ -369,92 +385,56 @@ export class ProductionOrchestrator {
       estimate = { costUsd: null };
     }
 
-    let usedTokens = 0;
-    let usedImages = 0;
-    let usedChars = 0;
-    let usedCost = 0;
-    for (const usage of [
+    const usageRecords = [
+      ...(run.budgetCarryover ?? []),
       ...(run.plan?.director.usage ?? []),
       ...stages.flatMap((item) => item.usage ?? []),
-    ]) {
-      const quantity = (usage.input ?? 0) + (usage.output ?? 0);
-      if (usage.unit === "tokens") usedTokens += quantity;
-      else if (usage.unit === "images") usedImages += quantity;
-      else if (usage.unit === "characters") usedChars += quantity;
-      if (usage.costUsd != null) usedCost += usage.costUsd;
-    }
-    usedCost = Math.max(
-      usedCost,
-      run.plan?.director.costUsd ?? 0,
-      stages.reduce((sum, item) => sum + (item.costUsd ?? 0), 0),
-    );
-    const details = {
-      capability: capabilityId,
-      limits: {
-        maxCostUsd: budget.maxCostUsd ?? null,
-        maxTokens: budget.maxTokens ?? null,
-        maxImages: budget.maxImages ?? null,
-        maxNarrationCharacters: budget.maxNarrationCharacters ?? null,
-        allowUnknownCosts: budget.allowUnknownCosts ?? false,
-      },
-      used: {
-        costUsd: Math.round(usedCost * 1e6) / 1e6,
-        tokens: usedTokens,
-        images: usedImages,
-        characters: usedChars,
-      },
-      estimate,
-    };
+    ];
 
-    if (budget.maxCostUsd != null) {
-      if (estimate.costUsd == null) {
-        if (!budget.allowUnknownCosts) {
-          return {
-            message:
-              `the cost of "${capabilityId}" cannot be verified because provider pricing is unknown (no configured price covers this invocation). ` +
-              "The run stopped before calling the provider so the cost limit cannot be exceeded. Configure pricing in the API Hub or allow unknown costs explicitly.",
-            details,
-          };
-        }
-        if (stage.status !== "waiting") {
-          await this.event(
-            run.id,
-            stage.key,
-            "warn",
-            "budget.unknown_cost_allowed",
-            `Running "${stage.title}" with unknown provider pricing under maxCostUsd=${budget.maxCostUsd} (allowUnknownCosts is enabled).`,
-            details,
-          );
-        }
-      } else if (usedCost + estimate.costUsd > budget.maxCostUsd + 1e-9) {
-        return {
-          message:
-            `spending ${estimate.costUsd.toFixed(6)} USD on "${capabilityId}" would exceed maxCostUsd=${budget.maxCostUsd} ` +
-            `(already committed ${usedCost.toFixed(6)} USD).`,
-          details,
-        };
+    // Prior failed attempts may have incurred provider cost without returning a
+    // usage record. Reserve the same per-invocation estimate for each unbilled
+    // attempt so retries cannot bypass the budget.
+    const priorAttempts =
+      stage.status === "waiting" ? Math.max(0, stage.attempt - 1) : Math.max(0, stage.attempt);
+    const reserve = priorAttempts > 0 ? scaleBudgetEstimate(estimate, priorAttempts) : null;
+    const combined = combineBudgetEstimates(estimate, reserve);
+
+    const violation = evaluateBudget(budget, usageRecords, combined, {
+      subject: `"${capabilityId}"${priorAttempts > 0 ? ` (including ${priorAttempts} retry reservation${priorAttempts === 1 ? "" : "s"})` : ""}`,
+    });
+    if (violation) return violation;
+
+    if (budget.maxCostUsd != null && budget.allowUnknownCosts) {
+      const summary = summarizeBudgetUsage(usageRecords);
+      const unknownCommitted = summary.unpricedCount > 0;
+      const unknownNext = estimate.costUsd == null;
+      if ((unknownCommitted || unknownNext) && stage.status !== "waiting") {
+        await this.event(
+          run.id,
+          stage.key,
+          "warn",
+          "budget.unknown_cost_allowed",
+          `Running "${stage.title}" with unknown provider pricing under maxCostUsd=${budget.maxCostUsd} (allowUnknownCosts is enabled; ${summary.unpricedCount} committed record(s) unpriced).`,
+          {
+            capability: capabilityId,
+            limits: {
+              maxCostUsd: budget.maxCostUsd,
+              allowUnknownCosts: true,
+            },
+            used: {
+              costUsd: summary.knownCostUsd,
+              unpricedRecords: summary.unpricedCount,
+              unpricedProviders: summary.unpricedProviders,
+              tokens: summary.tokens,
+              images: summary.images,
+              characters: summary.characters,
+            },
+            estimate,
+            priorAttempts,
+            reserve,
+          },
+        );
       }
-    }
-    if (budget.maxTokens != null && usedTokens + (estimate.tokens ?? 0) > budget.maxTokens) {
-      return {
-        message: `"${capabilityId}" needs ${estimate.tokens ?? 0} token(s); ${usedTokens} already used, maxTokens=${budget.maxTokens}.`,
-        details,
-      };
-    }
-    if (budget.maxImages != null && usedImages + (estimate.images ?? 0) > budget.maxImages) {
-      return {
-        message: `"${capabilityId}" needs ${estimate.images ?? 0} image(s); ${usedImages} already used, maxImages=${budget.maxImages}.`,
-        details,
-      };
-    }
-    if (
-      budget.maxNarrationCharacters != null &&
-      usedChars + (estimate.characters ?? 0) > budget.maxNarrationCharacters
-    ) {
-      return {
-        message: `"${capabilityId}" needs ${estimate.characters ?? 0} narration character(s); ${usedChars} already used, maxNarrationCharacters=${budget.maxNarrationCharacters}.`,
-        details,
-      };
     }
     return null;
   }
@@ -688,6 +668,34 @@ export class ProductionOrchestrator {
       const costUsd = sumKnownCost(usage);
       const provider = result.provider ?? stage.provider;
       const model = result.model ?? stage.model;
+
+      if (isTestProviderOutput(provider, model)) {
+        if (!run.brief.allowTestProviders) {
+          await this.event(
+            run.id,
+            stage.key,
+            "error",
+            "test_provider.blocked",
+            `Blocked a test/mock provider result from "${stage.title}" (${provider ?? "unknown"}${model ? ` / ${model}` : ""}): mock output cannot satisfy a production requirement.`,
+            { provider, model, capability: capabilityId },
+          );
+          throw new CapabilityError(
+            `Test/mock provider output (${provider ?? "unknown"}${model ? ` / ${model}` : ""}) cannot satisfy a production capability requirement. Connect a production-grade provider and regenerate this stage.`,
+            false,
+            "test_provider_blocked",
+          );
+        }
+        if (!isPoll) {
+          await this.event(
+            run.id,
+            stage.key,
+            "warn",
+            "test_provider.allowed",
+            `Accepted test/mock provider output from "${stage.title}" (${provider ?? "unknown"}${model ? ` / ${model}` : ""}) because allowTestProviders is explicitly enabled.`,
+            { provider, model, capability: capabilityId },
+          );
+        }
+      }
 
       if (result.status === "succeeded") {
         await this.store.updateStage(stage.id, {

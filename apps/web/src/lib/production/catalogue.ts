@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   catalogueEntrySchema,
+  isTestProviderReference,
   type CapabilityAvailability,
   type CatalogueEntry,
   type CatalogueEntryType,
@@ -808,6 +809,11 @@ function makeModelEntry(input: {
       model: input.model,
       connectionId: input.connectionId,
       role: input.role,
+      productionGrade: !isTestProviderReference({
+        provider: input.provider,
+        model: input.model,
+        connectionId: input.connectionId,
+      }),
     },
   });
 }
@@ -826,7 +832,15 @@ async function buildModelEntries(db: DB, workspaceId: string): Promise<Catalogue
   const providerByConnection = new Map((connections ?? []).map((row) => [row.id, row.provider]));
   const textCandidates = options.filter(
     (option) =>
-      option.connectionId !== "mock" && option.status === "healthy" && option.defaultModel,
+      option.connectionId !== "mock" &&
+      option.status === "healthy" &&
+      option.defaultModel &&
+      !isTestProviderReference({
+        provider: providerByConnection.get(option.connectionId) ?? option.providerName,
+        entryId: option.connectionId,
+        connectionId: option.connectionId,
+        model: option.defaultModel,
+      }),
   );
   for (const option of textCandidates) {
     const provider = providerByConnection.get(option.connectionId) ?? "openai";
@@ -861,7 +875,14 @@ async function buildModelEntries(db: DB, workspaceId: string): Promise<Catalogue
 
   // Image models (live only).
   const imageModels = (await listImageModels(db, workspaceId)).filter(
-    (model) => model.live && model.connectionId,
+    (model) =>
+      model.live &&
+      model.connectionId &&
+      !isTestProviderReference({
+        provider: model.provider,
+        model: model.id,
+        connectionId: model.connectionId,
+      }),
   );
   const imageIds: string[] = [];
   for (const model of imageModels) {
@@ -902,6 +923,18 @@ async function buildModelEntries(db: DB, workspaceId: string): Promise<Catalogue
     if (connection.status !== "healthy" && connection.status !== "untested") continue;
     const provider = connection.connectionProvider ?? "mock";
     const model = connection.defaultModelId;
+    // Mock/test providers are not production capabilities and are kept out of
+    // the production catalogue entirely.
+    if (
+      connection.id === "mock" ||
+      isTestProviderReference({
+        provider,
+        model,
+        connectionId: connection.id,
+      })
+    ) {
+      continue;
+    }
     const id = `model:${provider}:${model}`;
     if (seen.has(id)) continue;
     seen.add(id);

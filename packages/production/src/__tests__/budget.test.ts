@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Capability } from "../capabilities";
+import { CapabilityError, type Capability } from "../capabilities";
 import { ProductionOrchestrator } from "../engine";
 import { productionBudgetSchema, type ProductionStageRecord } from "../schema";
 import { makeRun, makeStage, MemoryProductionStore, makeRegistry, fakeCapability } from "./helpers";
@@ -39,7 +39,7 @@ describe("orchestrator budget controls", () => {
             output: { ok: true },
             usage: [
               {
-                provider: "fake",
+                provider: "fixture",
                 model: "img",
                 operation: "image.generate",
                 unit: "images",
@@ -121,7 +121,7 @@ describe("orchestrator budget controls", () => {
           output: { text: "script" },
           usage: [
             {
-              provider: "fake",
+              provider: "fixture",
               model: "llm",
               operation: "text.generate",
               unit: "tokens",
@@ -174,7 +174,7 @@ describe("orchestrator budget controls", () => {
             output: { generated: calls },
             usage: [
               {
-                provider: "fake",
+                provider: "fixture",
                 model: "img",
                 operation: "image.generate",
                 unit: "images",
@@ -217,7 +217,7 @@ describe("orchestrator budget controls", () => {
           output: { text: "hi" },
           usage: [
             {
-              provider: "fake",
+              provider: "fixture",
               model: "llm",
               operation: "text.generate",
               unit: "tokens",
@@ -271,5 +271,147 @@ describe("orchestrator budget controls", () => {
     expect(invoked).toEqual(["brief.compile"]);
     expect(store.stage("run-1", "brief").output).toEqual({ adapted: true });
     expect(result.status).toBe("awaiting_review");
+  });
+
+  it("includes carried-over planning/fallback usage in committed budget", async () => {
+    const caps = [
+      fakeCapability("brief.compile", "text", {
+        budget: { estimate: () => ({ costUsd: 0.005 }) },
+      }),
+    ];
+    const { store, orchestrator } = setup(
+      [makeStage("run-1", "brief", "creative_brief", "brief.compile")],
+      caps,
+      { maxCostUsd: 0.01 },
+    );
+    await store.updateRun("run-1", {
+      budgetCarryover: [
+        {
+          provider: "openai",
+          model: "gpt-4.1-mini",
+          operation: "planning.blueprint",
+          unit: "tokens",
+          input: 100,
+          output: 100,
+          costUsd: 0.008,
+        },
+      ],
+    });
+    const result = await orchestrator.advance("run-1", "worker-a");
+    expect(result.status).toBe("failed");
+    expect(store.stage("run-1", "brief").error).toContain("would exceed maxCostUsd=0.01");
+    expect(store.events.some((event) => event.type === "budget.blocked")).toBe(true);
+  });
+
+  it("blocks committed unpriced usage under a cost cap unless unknown costs are allowed", async () => {
+    const caps = [fakeCapability("brief.compile", "text")];
+    const { store, orchestrator } = setup(
+      [makeStage("run-1", "brief", "creative_brief", "brief.compile")],
+      caps,
+      { maxCostUsd: 1 },
+    );
+    await store.updateRun("run-1", {
+      budgetCarryover: [
+        {
+          provider: "openai",
+          model: "gpt-4.1-mini",
+          operation: "planning",
+          unit: "tokens",
+          input: 50,
+          output: 50,
+          costUsd: null,
+        },
+      ],
+    });
+    const blocked = await orchestrator.advance("run-1", "worker-a");
+    expect(blocked.status).toBe("failed");
+    expect(store.stage("run-1", "brief").error).toContain("committed usage already includes");
+
+    const allowed = setup([makeStage("run-1", "brief", "creative_brief", "brief.compile")], caps, {
+      maxCostUsd: 1,
+      allowUnknownCosts: true,
+    });
+    await allowed.store.updateRun("run-1", {
+      budgetCarryover: [
+        {
+          provider: "openai",
+          model: "gpt-4.1-mini",
+          operation: "planning",
+          unit: "tokens",
+          input: 50,
+          output: 50,
+          costUsd: null,
+        },
+      ],
+    });
+    const ok = await allowed.orchestrator.advance("run-1", "worker-a");
+    expect(ok.status).toBe("awaiting_review");
+    expect(allowed.store.events.some((event) => event.type === "budget.unknown_cost_allowed")).toBe(
+      true,
+    );
+  });
+
+  it("reserves the estimate for prior failed attempts so retries cannot bypass the budget", async () => {
+    let calls = 0;
+    const caps = [
+      fakeCapability("image.generate", "image", {
+        budget: { estimate: () => ({ costUsd: 0.01, images: 1 }) },
+        execute: async () => {
+          calls += 1;
+          throw new CapabilityError("transient provider failure", true, "transient");
+        },
+      }),
+    ];
+    const { store, orchestrator } = setup(
+      [
+        makeStage("run-1", "assets", "assets", "image.generate", {
+          required: false,
+          maxAttempts: 2,
+        }),
+      ],
+      caps,
+      { maxCostUsd: 0.015 },
+    );
+    const first = await orchestrator.advance("run-1", "worker-a");
+    expect(first.status).toBe("running");
+    expect(store.stage("run-1", "assets").status).toBe("pending");
+    expect(calls).toBe(1);
+    const second = await orchestrator.advance("run-1", "worker-a");
+    expect(second.status).toBe("failed");
+    expect(calls).toBe(1);
+    expect(store.stage("run-1", "assets").error).toContain("would exceed maxCostUsd=0.015");
+    expect(store.stage("run-1", "assets").error).toContain("retry reservation");
+  });
+
+  it("blocks mock/test provider results unless the run explicitly allows test providers", async () => {
+    const mockCapability = () =>
+      fakeCapability("brief.compile", "text", {
+        execute: async () => ({
+          status: "succeeded",
+          output: { ok: true },
+          provider: "mock",
+          model: "mock-v1",
+        }),
+      });
+    const blocked = setup(
+      [makeStage("run-1", "brief", "creative_brief", "brief.compile")],
+      [mockCapability()],
+    );
+    const blockedResult = await blocked.orchestrator.advance("run-1", "worker-a");
+    expect(blockedResult.status).toBe("failed");
+    expect(blocked.store.stage("run-1", "brief").error).toContain("Test/mock provider output");
+    expect(blocked.store.events.some((event) => event.type === "test_provider.blocked")).toBe(true);
+
+    const allowed = setup(
+      [makeStage("run-1", "brief", "creative_brief", "brief.compile")],
+      [mockCapability()],
+    );
+    const current = await allowed.store.getRun("run-1");
+    await allowed.store.updateRun("run-1", {
+      brief: { ...current!.brief, allowTestProviders: true },
+    });
+    const allowedResult = await allowed.orchestrator.advance("run-1", "worker-a");
+    expect(allowedResult.status).toBe("awaiting_review");
+    expect(allowed.store.events.some((event) => event.type === "test_provider.allowed")).toBe(true);
   });
 });

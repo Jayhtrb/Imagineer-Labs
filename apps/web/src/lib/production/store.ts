@@ -53,6 +53,7 @@ export function toRun(row: RunRow): ProductionRunRecord {
     blueprintId: row.blueprint_id ?? null,
     budget,
     replannedFromRunId: row.replanned_from_run_id ?? null,
+    budgetCarryover: parseList(row.budget_carryover, usageRecordSchema),
     channelProfileId: row.channel_profile_id,
     channelProfileVersion: row.channel_profile_version,
     title: row.title,
@@ -113,6 +114,9 @@ function runPatch(patch: Partial<ProductionRunRecord>): RunUpdate {
   if (patch.blueprintId !== undefined) out.blueprint_id = patch.blueprintId;
   if (patch.budget !== undefined) out.budget = patch.budget as unknown as Json;
   if (patch.replannedFromRunId !== undefined) out.replanned_from_run_id = patch.replannedFromRunId;
+  if (patch.budgetCarryover !== undefined) {
+    out.budget_carryover = patch.budgetCarryover as unknown as Json;
+  }
   if (patch.status !== undefined) out.status = patch.status;
   if (patch.progress !== undefined) out.progress = patch.progress;
   if (patch.currentStage !== undefined) out.current_stage = patch.currentStage;

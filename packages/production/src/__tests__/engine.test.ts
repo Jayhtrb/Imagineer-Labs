@@ -61,8 +61,8 @@ describe("ProductionOrchestrator", () => {
           return {
             status: "succeeded",
             output: { capability: id },
-            provider: "fake",
-            model: "fake-1",
+            provider: "fixture",
+            model: "fixture-1",
           };
         },
       }),
@@ -98,8 +98,8 @@ describe("ProductionOrchestrator", () => {
     const brief = store.stage("run-1", "brief");
     expect(brief.startedAt).toBeTruthy();
     expect(brief.finishedAt).toBeTruthy();
-    expect(brief.provider).toBe("fake");
-    expect(brief.model).toBe("fake-1");
+    expect(brief.provider).toBe("fixture");
+    expect(brief.model).toBe("fixture-1");
     // Structured history was persisted.
     const types = store.events.map((event) => event.type);
     expect(types).toContain("stage.started");
@@ -630,7 +630,7 @@ describe("ProductionOrchestrator", () => {
                 costUsd: 0.001,
               },
               {
-                provider: "fake",
+                provider: "fixture",
                 model: null,
                 operation: "text.generate",
                 unit: "images",

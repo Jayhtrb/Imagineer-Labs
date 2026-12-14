@@ -132,12 +132,18 @@ export async function startFromBlueprintFormAction(formData: FormData): Promise<
       .filter(Boolean)
       .join("\n\n")
       .slice(0, 5000);
+    const toleranceRaw = field(formData, "durationToleranceSeconds");
+    const tolerance =
+      toleranceRaw !== "" && Number.isFinite(Number(toleranceRaw)) && Number(toleranceRaw) >= 0
+        ? Number(toleranceRaw)
+        : undefined;
     const brief: Record<string, unknown> = {
       topic: blueprint.intent.slice(0, 480),
       creativeBrief,
       platform: blueprint.format.platform,
       aspectRatio: blueprint.format.aspectRatio,
       durationSeconds: blueprint.format.durationSeconds,
+      durationToleranceSeconds: tolerance,
       includeImages: stageTypes.has("assets"),
       includeNarration: stageTypes.has("narration"),
       includeResearch: false,

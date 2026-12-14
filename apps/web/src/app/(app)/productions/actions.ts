@@ -81,12 +81,18 @@ export async function startProductionAction(
   }
   const durationRaw = field(formData, "durationSeconds");
   const duration = durationRaw ? Number(durationRaw) : undefined;
+  const toleranceRaw = field(formData, "durationToleranceSeconds");
+  const tolerance =
+    toleranceRaw !== "" && Number.isFinite(Number(toleranceRaw)) && Number(toleranceRaw) >= 0
+      ? Number(toleranceRaw)
+      : undefined;
   const brief: Record<string, unknown> = {
     topic: topicResult.data,
     creativeBrief: field(formData, "creativeBrief") || undefined,
     channelProfileId: field(formData, "channelProfileId") || undefined,
     platform: field(formData, "platform") || undefined,
     durationSeconds: duration && Number.isFinite(duration) ? duration : undefined,
+    durationToleranceSeconds: tolerance,
     includeImages: formData.get("includeImages") === "on",
     includeNarration: formData.get("includeNarration") === "on",
     includeResearch: formData.get("includeResearch") === "on",
@@ -130,11 +136,11 @@ export async function productionStatusAction(runId: string): Promise<ProductionS
   if (!viewer.user || !workspace) return { ok: false, error: "Sign in to view this production." };
   try {
     const db = await createClient();
-    const [snapshot, workers] = await Promise.all([
-      getProductionRunStatus(db, runId),
-      getProductionWorkers(db),
-    ]);
-    if (!snapshot) return { ok: false, error: "Production not found." };
+    const snapshot = await getProductionRunStatus(db, runId);
+    if (!snapshot || snapshot.workspaceId !== workspace.id) {
+      return { ok: false, error: "Production not found." };
+    }
+    const workers = await getProductionWorkers(db, workspace.id);
     return { ok: true, snapshot, workers };
   } catch (error) {
     return {

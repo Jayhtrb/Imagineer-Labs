@@ -103,6 +103,21 @@ export function NewProductionForm({ profiles }: { profiles: ProfileOption[] }) {
             className={FIELD}
           />
         </div>
+        <div>
+          <label htmlFor="durationToleranceSeconds" className={LABEL}>
+            Duration tolerance (seconds, optional)
+          </label>
+          <input
+            id="durationToleranceSeconds"
+            name="durationToleranceSeconds"
+            type="number"
+            min={0}
+            max={120}
+            step="0.5"
+            placeholder="Default: max(2s, 10%)"
+            className={FIELD}
+          />
+        </div>
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className={LABEL}>Include in this production</legend>

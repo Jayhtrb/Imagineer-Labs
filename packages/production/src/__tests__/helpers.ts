@@ -32,6 +32,7 @@ export function makeRun(overrides: Partial<ProductionRunRecord> = {}): Productio
       maxNarrationCharacters: null,
     },
     replannedFromRunId: null,
+    budgetCarryover: [],
     channelProfileId: null,
     channelProfileVersion: null,
     title: "How AI works",
@@ -193,7 +194,7 @@ export function fakeCapability(
       name: id,
       description: `Fake ${id}`,
       kind,
-      providers: options.providers ?? ["fake"],
+      providers: options.providers ?? ["fixture"],
     },
     async availability() {
       const available =
@@ -201,7 +202,7 @@ export function fakeCapability(
       return {
         available,
         reason: available ? undefined : `${id} is unavailable in this test`,
-        providers: options.providers ?? ["fake"],
+        providers: options.providers ?? ["fixture"],
       };
     },
     async execute(context) {
@@ -222,7 +223,7 @@ export function succeededOutput(id: string): CapabilityResult {
   return {
     status: "succeeded",
     output: { ok: true, capability: id },
-    provider: "fake",
-    model: "fake-1",
+    provider: "fixture",
+    model: "fixture-1",
   };
 }

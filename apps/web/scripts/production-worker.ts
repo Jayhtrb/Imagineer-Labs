@@ -11,9 +11,14 @@
  *   NODE_OPTIONS="--conditions=react-server" pnpm exec tsx scripts/production-worker.ts
  *
  * Required env: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL),
- * SUPABASE_SERVICE_ROLE_KEY, plus the app encryption keys (app.env) for API Hub
- * calls. Missing keys are read from <repo>/.secrets when those files exist.
- * See worker-runtime.ts for the PRODUCTION_WORKER_* tuning variables.
+ * SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_ANON_KEY,
+ * PRODUCTION_WORKER_EMAIL and PRODUCTION_WORKER_PASSWORD (a workspace
+ * member/admin/owner service account), plus the app encryption keys for API Hub
+ * calls. For local development only, missing env values are read from
+ * <repo>/.secrets when NODE_ENV is not production (or
+ * PRODUCTION_WORKER_LOAD_LOCAL_ENV=1). The worker never falls back to a personal
+ * login file implicitly. See worker-runtime.ts for the PRODUCTION_WORKER_* tuning
+ * variables.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -37,20 +42,10 @@ function loadEnvFile(file: string): void {
   }
 }
 
-loadEnvFile(path.join(ROOT, ".secrets/supabase.env"));
-loadEnvFile(path.join(ROOT, ".secrets/app.env"));
-
-function loadLocalWorkerLogin(): void {
-  if (process.env.PRODUCTION_WORKER_EMAIL && process.env.PRODUCTION_WORKER_PASSWORD) return;
-  const file = path.join(ROOT, ".secrets/guest-login.txt");
-  if (!existsSync(file)) return;
-  const raw = readFileSync(file, "utf8");
-  const email = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(raw)?.[0];
-  const password = /^password=(.+)$/m.exec(raw)?.[1]?.trim();
-  if (email && password) {
-    process.env.PRODUCTION_WORKER_EMAIL = process.env.PRODUCTION_WORKER_EMAIL ?? email;
-    process.env.PRODUCTION_WORKER_PASSWORD = process.env.PRODUCTION_WORKER_PASSWORD ?? password;
-  }
+// Local developer convenience only: never read repo secret files in production.
+if (process.env.NODE_ENV !== "production" || process.env.PRODUCTION_WORKER_LOAD_LOCAL_ENV === "1") {
+  loadEnvFile(path.join(ROOT, ".secrets/supabase.env"));
+  loadEnvFile(path.join(ROOT, ".secrets/app.env"));
 }
 
 function sleep(ms: number): Promise<void> {
@@ -67,7 +62,6 @@ async function main(): Promise<void> {
   } = await import("@/lib/production/worker-runtime");
   const { ProductionWorker } = await import("@imagineer/production");
 
-  loadLocalWorkerLogin();
   const config = parseProductionWorkerConfig();
   const adminDb = createClient(config.supabaseUrl, config.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -94,14 +88,20 @@ async function main(): Promise<void> {
   const workerUserId = auth.user.id;
   const { data: memberships, error: memberError } = await adminDb
     .from("workspace_members")
-    .select("workspace_id")
+    .select("workspace_id, role")
     .eq("user_id", workerUserId);
   if (memberError) {
     throw new Error(`Could not load worker workspace memberships: ${memberError.message}`);
   }
-  const workspaceIds = (memberships ?? []).map((row) => row.workspace_id);
+  // A production worker executes runs only in workspaces where its service
+  // account holds an execution role (member/admin/owner); viewers are read-only.
+  const workspaceIds = (memberships ?? [])
+    .filter((row) => ["member", "admin", "owner"].includes(row.role))
+    .map((row) => row.workspace_id);
   if (workspaceIds.length === 0) {
-    throw new Error("The production worker user is not a member of any workspace.");
+    throw new Error(
+      "The production worker user is not a member/admin/owner of any workspace; a viewer account cannot execute productions.",
+    );
   }
   const db = runDb;
   const log = (event: string, fields: Record<string, unknown> = {}): void => {
