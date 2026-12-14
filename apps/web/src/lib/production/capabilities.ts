@@ -287,7 +287,7 @@ function compositionAssembleCapability(db: DB): Capability {
       "Builds a validated video composition (scenes, headline layers, transitions, subtitles) from the storyboard using the existing Video Core model.",
     kind: "render",
     availability: async () => local(),
-    execute: async ({ run, log }) => {
+    execute: async ({ run, log, input }) => {
       const storyboard = requireStoryboard(run);
       const format = run.plan?.format ?? {
         platform: run.brief.platform,
@@ -318,6 +318,172 @@ function compositionAssembleCapability(db: DB): Capability {
       const { width, height, fps } = format;
       const headlineSize = Math.round(Math.min(width, height) * 0.06);
       const kickerSize = Math.max(18, Math.round(headlineSize * 0.42));
+      const motionProfile =
+        textOf(input.motionProfile) === "kinetic"
+          ? "kinetic"
+          : textOf(input.motionProfile) === "cinematic"
+            ? "cinematic"
+            : "minimal";
+      const layout = textOf(input.layout) === "diagram" ? "diagram" : "hero";
+      const headlineEnter =
+        motionProfile === "kinetic"
+          ? {
+              type: "pop",
+              durationInFrames: Math.min(18, Math.round(fps * 0.6)),
+              easing: "easeOutBack",
+              distance: 0,
+            }
+          : motionProfile === "cinematic"
+            ? {
+                type: "fade",
+                durationInFrames: Math.min(24, Math.round(fps * 0.8)),
+                easing: "easeOut",
+              }
+            : {
+                type: "slideUp",
+                durationInFrames: Math.min(18, Math.round(fps * 0.6)),
+                easing: "easeOut",
+                distance: Math.round(height * 0.05),
+              };
+      const accentEnter =
+        motionProfile === "kinetic"
+          ? {
+              type: "zoom",
+              durationInFrames: Math.min(14, Math.round(fps * 0.45)),
+              easing: "easeOut",
+            }
+          : { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) };
+      const kickerEnter =
+        motionProfile === "kinetic"
+          ? {
+              type: "slideDown",
+              durationInFrames: Math.min(14, Math.round(fps * 0.45)),
+              easing: "easeOut",
+            }
+          : { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) };
+
+      // Native diagram layout: numbered step boxes + connectors + labels drawn
+      // with Video Core shapes/text, from the shot's diagram steps.
+      const buildDiagramLayers = (
+        sceneTitle: string,
+        diagram: { title: string; steps: Array<{ label: string; detail: string }> },
+      ): Array<Record<string, unknown>> => {
+        const layers: Array<Record<string, unknown>> = [];
+        const steps = diagram.steps.slice(0, 6);
+        const top = height * 0.2;
+        const bottom = height * 0.9;
+        const rowH = Math.min(height * 0.11, (bottom - top) / Math.max(1, steps.length));
+        const boxH = rowH * 0.72;
+        const boxW = width * 0.64;
+        const boxX = width / 2;
+        const badgeR = boxH * 0.3;
+        const badgeX = boxX - boxW / 2 + boxH * 0.62;
+        const labelX = badgeX + badgeR * 1.7;
+        const labelSize = Math.max(16, Math.round(boxH * 0.4));
+        layers.push({
+          id: "diagram-title",
+          name: "Diagram title",
+          type: "text",
+          text: (diagram.title || sceneTitle).toUpperCase().slice(0, 90),
+          x: width / 2,
+          y: height * 0.11,
+          fontSize: Math.round(kickerSize * 1.35),
+          fontWeight: 800,
+          fill: "#ffffff",
+          align: "middle",
+          letterSpacing: 3,
+          enter: { type: "fade", durationInFrames: Math.min(14, Math.round(fps * 0.35)) },
+        });
+        steps.forEach((step, i) => {
+          const y = top + rowH * i + rowH / 2;
+          const delay = Math.min(18, Math.round(i * fps * 0.15));
+          layers.push({
+            id: `diagram-box-${i + 1}`,
+            name: `Diagram step ${i + 1}`,
+            type: "shape",
+            shape: "rect",
+            x: boxX,
+            y,
+            width: boxW,
+            height: boxH,
+            cornerRadius: Math.min(26, boxH * 0.28),
+            fill: "rgba(255,255,255,0.08)",
+            stroke: accent,
+            strokeWidth: 2,
+            from: delay,
+            enter: {
+              type: "slideUp",
+              durationInFrames: Math.min(16, Math.round(fps * 0.45)),
+              easing: "easeOut",
+              distance: Math.round(height * 0.03),
+            },
+          });
+          layers.push({
+            id: `diagram-badge-${i + 1}`,
+            name: `Step number ${i + 1}`,
+            type: "shape",
+            shape: "ellipse",
+            x: badgeX,
+            y,
+            width: badgeR * 2,
+            height: badgeR * 2,
+            fill: accent,
+            from: delay,
+            enter: {
+              type: "pop",
+              durationInFrames: Math.min(14, Math.round(fps * 0.4)),
+              easing: "easeOutBack",
+              distance: 0,
+            },
+          });
+          layers.push({
+            id: `diagram-number-${i + 1}`,
+            name: `Step number text ${i + 1}`,
+            type: "text",
+            text: String(i + 1),
+            x: badgeX,
+            y,
+            fontSize: Math.round(badgeR * 1.1),
+            fontWeight: 800,
+            fill: "#ffffff",
+            align: "middle",
+            from: delay,
+          });
+          layers.push({
+            id: `diagram-label-${i + 1}`,
+            name: `Step text ${i + 1}`,
+            type: "text",
+            text: step.detail ? `${step.label}\n${step.detail}` : step.label,
+            x: labelX,
+            y: step.detail ? y - boxH * 0.05 : y,
+            fontSize: step.detail ? Math.max(14, Math.round(labelSize * 0.86)) : labelSize,
+            fontWeight: 700,
+            fill: "#ffffff",
+            align: "start",
+            lineHeight: 1.15,
+            from: delay,
+            ...(motionProfile === "kinetic"
+              ? { typewriterFrames: Math.min(24, Math.round(fps * 0.5)) }
+              : {}),
+          });
+          if (i < steps.length - 1) {
+            layers.push({
+              id: `diagram-connector-${i + 1}`,
+              name: `Diagram connector ${i + 1}`,
+              type: "shape",
+              shape: "rect",
+              x: boxX,
+              y: y + rowH / 2,
+              width: 3,
+              height: Math.max(4, rowH - boxH),
+              fill: accent,
+              from: delay,
+              enter: { type: "fade", durationInFrames: Math.min(10, Math.round(fps * 0.3)) },
+            });
+          }
+        });
+        return layers;
+      };
 
       const scenes = storyboard.scenes.map((scene, index) => {
         const shot = scene.shots[0];
@@ -325,42 +491,43 @@ function compositionAssembleCapability(db: DB): Capability {
         const frames = Math.max(1, Math.round(durationSeconds * fps));
         const headline = (shot?.onScreenText || scene.title).slice(0, 140);
         const showKicker = Boolean(shot?.onScreenText) && scene.title !== headline;
-        const layers: Array<Record<string, unknown>> = [
-          {
-            id: "accent-bar",
-            name: "Accent bar",
-            type: "shape",
-            shape: "rect",
-            x: width / 2,
-            y: height * 0.645,
-            width: Math.round(Math.min(width, height) * 0.1),
-            height: Math.max(4, Math.round(height * 0.007)),
-            cornerRadius: 3,
-            fill: accent,
-            enter: { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) },
-          },
-          {
-            id: "headline",
-            name: "Headline",
-            type: "text",
-            text: headline,
-            x: width / 2,
-            y: height * 0.73,
-            fontSize: headlineSize,
-            fontWeight: 800,
-            fill: "#ffffff",
-            align: "middle",
-            lineHeight: 1.1,
-            shadow: { color: "rgba(0,0,0,0.55)", blur: 18, offsetY: 4 },
-            enter: {
-              type: "slideUp",
-              durationInFrames: Math.min(18, Math.round(fps * 0.6)),
-              easing: "easeOut",
-              distance: Math.round(height * 0.05),
-            },
-          },
-        ];
-        if (showKicker) {
+        const diagram = layout === "diagram" ? shot?.diagram : undefined;
+        const layers: Array<Record<string, unknown>> = diagram
+          ? buildDiagramLayers(scene.title, diagram)
+          : [
+              {
+                id: "accent-bar",
+                name: "Accent bar",
+                type: "shape",
+                shape: "rect",
+                x: width / 2,
+                y: height * 0.645,
+                width: Math.round(Math.min(width, height) * 0.1),
+                height: Math.max(4, Math.round(height * 0.007)),
+                cornerRadius: 3,
+                fill: accent,
+                enter: accentEnter,
+              },
+              {
+                id: "headline",
+                name: "Headline",
+                type: "text",
+                text: headline,
+                x: width / 2,
+                y: height * 0.73,
+                fontSize: headlineSize,
+                fontWeight: 800,
+                fill: "#ffffff",
+                align: "middle",
+                lineHeight: 1.1,
+                shadow: { color: "rgba(0,0,0,0.55)", blur: 18, offsetY: 4 },
+                enter: headlineEnter,
+                ...(motionProfile === "kinetic"
+                  ? { typewriterFrames: Math.min(20, Math.round(fps * 0.5)) }
+                  : {}),
+              },
+            ];
+        if (!diagram && showKicker) {
           layers.push({
             id: "kicker",
             name: "Scene title",
@@ -373,7 +540,7 @@ function compositionAssembleCapability(db: DB): Capability {
             fill: accent,
             align: "middle",
             letterSpacing: 4,
-            enter: { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) },
+            enter: kickerEnter,
           });
         }
         const transition = shot?.transitionIn ?? "fade";
@@ -501,12 +668,28 @@ function textGenerateCapability(db: DB): Capability {
   });
 }
 
-async function pickImageModel(db: DB, workspaceId: string, preferred?: string | null) {
+async function pickImageModel(
+  db: DB,
+  workspaceId: string,
+  preferred?: { provider?: string | null; model?: string | null; connectionId?: string | null },
+) {
   const models = (await listImageModels(db, workspaceId)).filter(
     (model) => model.live && model.connectionId,
   );
-  if (preferred) {
-    const match = models.find((model) => model.provider === preferred);
+  if (preferred?.connectionId) {
+    const byConnection = models.find((model) => model.connectionId === preferred.connectionId);
+    if (byConnection) return byConnection;
+  }
+  if (preferred?.model) {
+    const byModel = models.find(
+      (model) =>
+        model.id === preferred.model &&
+        (!preferred.provider || model.provider === preferred.provider),
+    );
+    if (byModel) return byModel;
+  }
+  if (preferred?.provider) {
+    const match = models.find((model) => model.provider === preferred.provider);
     if (match) return match;
   }
   return (
@@ -554,7 +737,11 @@ function imageGenerateCapability(db: DB): Capability {
       const storedModel = asRecord(previous.model);
       const preferredProvider =
         textOf(context.input.provider) ?? (storedModel.provider as string | undefined);
-      const chosen = await pickImageModel(db, context.workspaceId, preferredProvider);
+      const chosen = await pickImageModel(db, context.workspaceId, {
+        provider: preferredProvider ?? null,
+        model: textOf(context.input.model),
+        connectionId: textOf(context.input.connectionId),
+      });
       if (!chosen?.connectionId) {
         throw new CapabilityError(
           "No live image model is connected in the API Hub.",
@@ -760,18 +947,26 @@ async function chooseVoice(
   db: DB,
   run: ProductionRunRecord,
   workspaceId: string,
+  preferences?: { connectionId?: string | null; provider?: string | null; modelId?: string | null },
 ): Promise<VoiceChoice> {
   const profile = await loadProfileContent(db, run);
   const connections = await listVoiceConnections(db, workspaceId);
   const usable = connections.filter(
     (connection) => connection.status === "healthy" || connection.status === "untested",
   );
-  const preferred = profile?.narration.connectionId
-    ? usable.find((connection) => connection.id === profile.narration.connectionId)
-    : undefined;
+  const preferred =
+    (preferences?.connectionId
+      ? usable.find((connection) => connection.id === preferences.connectionId)
+      : undefined) ??
+    (profile?.narration.connectionId
+      ? usable.find((connection) => connection.id === profile.narration.connectionId)
+      : undefined);
   const real = usable.filter((connection) => connection.id !== "mock");
   const connection =
     preferred ??
+    (preferences?.provider
+      ? real.find((candidate) => candidate.connectionProvider === preferences.provider)
+      : undefined) ??
     real.find((candidate) => candidate.connectionProvider === "elevenlabs") ??
     real[0] ??
     usable[0];
@@ -814,7 +1009,8 @@ async function chooseVoice(
   return {
     connectionId: connection.id,
     provider: connection.connectionProvider ?? "mock",
-    modelId: connection.defaultModelId ?? profile?.narration.modelId ?? null,
+    modelId:
+      preferences?.modelId ?? connection.defaultModelId ?? profile?.narration.modelId ?? null,
     voiceId,
     voiceName: voiceName ?? "Narrator",
   };
@@ -856,6 +1052,12 @@ function narrationCapability(db: DB): Capability {
         ? (previous.segments as Array<Record<string, unknown>>)
         : [];
       const storedVoice = asRecord(previous.voice);
+      const narrationRole = textOf(context.input.role) === "dialogue" ? "dialogue" : "voiceover";
+      const voicePreferences = {
+        connectionId: textOf(context.input.connectionId),
+        provider: textOf(context.input.provider),
+        modelId: textOf(context.input.modelId),
+      };
       let choice: VoiceChoice;
       if (textOf(storedVoice.connectionId) && textOf(storedVoice.voiceId)) {
         choice = {
@@ -866,7 +1068,7 @@ function narrationCapability(db: DB): Capability {
           voiceName: textOf(storedVoice.voiceName) ?? "Narrator",
         };
       } else {
-        choice = await chooseVoice(db, run, context.workspaceId);
+        choice = await chooseVoice(db, run, context.workspaceId, voicePreferences);
       }
       const lines = storyboard.scenes
         .map((scene) => ({
@@ -895,7 +1097,7 @@ function narrationCapability(db: DB): Capability {
         projectId: run.projectId,
         compositionId,
         sceneId: next.scene.id,
-        role: "voiceover",
+        role: narrationRole,
         connectionId: choice.connectionId,
         voiceId: choice.voiceId,
         voiceName: choice.voiceName,

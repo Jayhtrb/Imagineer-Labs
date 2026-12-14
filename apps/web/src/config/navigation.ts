@@ -11,6 +11,8 @@ import {
   ScanSearch,
   Settings,
   BrainCircuit,
+  Boxes,
+  Layers,
   Sparkles,
   Tv,
   Users,
@@ -55,6 +57,8 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Production",
     items: [
       { label: "Productions", href: "/productions", icon: Workflow },
+      { label: "Blueprints", href: "/blueprints", icon: Layers },
+      { label: "Capabilities", href: "/capabilities", icon: Boxes },
       { label: "Channels", href: "/channels", icon: Tv },
     ],
   },

@@ -32,6 +32,20 @@ const directorSceneSchema = z.object({
   durationSeconds: z.number().min(2).max(45),
   transitionIn: z.enum(["cut", "fade", "slide", "wipe", "zoom"]).default("fade"),
   requiredCapabilities: z.array(z.string().trim().min(1).max(80)).max(8).default([]),
+  diagram: z
+    .object({
+      title: z.string().trim().max(120).default(""),
+      steps: z
+        .array(
+          z.object({
+            label: z.string().trim().min(1).max(80),
+            detail: z.string().trim().max(160).default(""),
+          }),
+        )
+        .min(2)
+        .max(6),
+    })
+    .optional(),
 });
 
 const directorOutputSchema = z.object({
@@ -212,12 +226,34 @@ You own the creative plan for one video production. You decide the scenes, the n
 You work in AUTOPILOT: the orchestrator executes the stages after you plan. Never claim that an unavailable capability will work. Prefer capabilities listed as AVAILABLE. Each scene's "requiredCapabilities" must only contain ids from the capability catalog.
 Return ONLY one JSON object matching the requested shape, with no prose or markdown fences.`;
 
+/** Execution context derived from a validated capability blueprint (P1). */
+export interface BlueprintPlanContext {
+  title: string;
+  summary: string;
+  stagePlan: StagePlan[];
+  capabilityRoles: Array<{ id: string; name: string; type: string; role: string }>;
+  skills: Array<{ name: string; kind: string; guidance: string }>;
+  missing: Array<{ name: string; reason: string; alternatives: string[] }>;
+  creativeDirection: {
+    visualMode: string;
+    motionProfile: string;
+    layout: string;
+    narrationMode: string;
+    styleNotes: string;
+  };
+  planningModel: { provider: string; model: string } | null;
+  imageModel: { provider: string; model: string } | null;
+  voiceModel: { provider: string; model: string } | null;
+}
+
 export interface PlanProductionInput {
   db: DB;
   workspaceId: string;
   brief: ProductionBrief;
   profile: ChannelProfileRecord | null;
   capabilities: ReadonlyArray<CapabilityDescriptor & { availability: CapabilityAvailability }>;
+  /** When present, the blueprint's stage plan/skills/models/direction are honored. */
+  blueprint?: BlueprintPlanContext | null;
 }
 
 export interface PlanProductionResult {
@@ -231,10 +267,10 @@ export interface PlanProductionResult {
  * usage and estimated cost are recorded on the plan (and in the API Hub).
  */
 export async function planProduction(input: PlanProductionInput): Promise<PlanProductionResult> {
-  const { brief, profile, capabilities } = input;
+  const { brief, profile, capabilities, blueprint } = input;
   const format = formatFor(brief);
 
-  const prompt = [
+  const promptLines = [
     "Create the production plan and storyboard for this video.",
     "",
     "BRIEF",
@@ -294,17 +330,73 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   ]
     .filter(Boolean)
     .join("\n");
+  const blueprintPrompt = blueprint ? buildBlueprintPrompt(blueprint) : "";
+  const prompt = blueprintPrompt ? `${promptLines}\n\n${blueprintPrompt}` : promptLines;
 
   const { value, usage } = await completeStructured(input.db, input.workspaceId, {
-    task: "production.plan",
+    task: blueprint ? "production.plan.blueprint" : "production.plan",
     system: SYSTEM_PROMPT,
     prompt,
     schema: directorOutputSchema,
     temperature: 0.7,
     maxTokens: 4000,
+    preferredModel: blueprint?.planningModel ?? null,
   });
 
-  return finalizePlan(brief, profile, capabilities, value, usage);
+  return finalizePlan(brief, profile, capabilities, value, usage, blueprint ?? null);
+}
+
+function buildBlueprintPrompt(blueprint: BlueprintPlanContext): string {
+  return [
+    "CAPABILITY BLUEPRINT (already selected by the intent capability planner; honor it)",
+    `Blueprint: ${blueprint.title} — ${blueprint.summary}`,
+    "Selected capabilities and their roles:",
+    ...blueprint.capabilityRoles.map((item) => `- ${item.id} (${item.type}): ${item.role}`),
+    "",
+    "Selected skill guidance (apply it to the script, storyboard and visual direction):",
+    ...(blueprint.skills.length > 0
+      ? blueprint.skills.map((skill) => `- ${skill.name} (${skill.kind}): ${skill.guidance}`)
+      : ["- No skills selected."]),
+    "",
+    "Known gaps (unavailable; do NOT claim or use them in this production):",
+    ...(blueprint.missing.length > 0
+      ? blueprint.missing.map(
+          (item) =>
+            `- ${item.name}: ${item.reason}${item.alternatives.length ? ` (native alternatives: ${item.alternatives.join(", ")})` : ""}`,
+        )
+      : ["- None."]),
+    "",
+    "Creative direction:",
+    `- visualMode: ${blueprint.creativeDirection.visualMode}`,
+    `- motionProfile: ${blueprint.creativeDirection.motionProfile}`,
+    `- layout: ${blueprint.creativeDirection.layout}`,
+    `- narrationMode: ${blueprint.creativeDirection.narrationMode}`,
+    blueprint.creativeDirection.styleNotes &&
+      `- style notes: ${blueprint.creativeDirection.styleNotes}`,
+    "",
+    "Stage plan (fixed — the orchestrator executes exactly these stages, in this order):",
+    `- ${blueprint.stagePlan.map((stage) => `${stage.key} (${stage.type}, capability ${stage.capability ?? "none"})`).join(" → ")}`,
+    "- Stages NOT in the plan will not run. The JSON `stages` field is ignored for this production; return [] for it.",
+    blueprint.creativeDirection.layout === "diagram"
+      ? [
+          "- DIAGRAM LAYOUT (these overrides take precedence over the base RULES and JSON template above):",
+          "- Every scene object MUST include an additional `diagram` field with 2–6 concise labelled steps:",
+          '  "diagram": { "title": "short diagram title", "steps": [ { "label": "short step label", "detail": "optional short detail" }, ... ] }',
+          "- visualDirection should briefly describe the diagram composition; no generated image is used for diagram scenes, so the base rule about describing a still image does not apply.",
+          "- The narration and onScreenText should explain the diagram steps; do not refer to an image or photo in the narration.",
+          '- Example scene object: { "title": "Step 1", "purpose": "what this scene shows", "narration": "one or two sentences", "onScreenText": "short headline", "visualDirection": "diagram composition note", "cameraInstruction": "static", "durationSeconds": 8, "transitionIn": "fade", "requiredCapabilities": [], "diagram": { "title": "How it works", "steps": [ { "label": "Step one", "detail": "optional" }, { "label": "Step two", "detail": "optional" } ] } }',
+        ].join("\n")
+      : "",
+    blueprint.creativeDirection.motionProfile === "kinetic"
+      ? "- MOTION: 2D kinetic presets are applied by the editing stage; write energetic on-screen text and transitions."
+      : "",
+    blueprint.creativeDirection.narrationMode === "dialogue"
+      ? "- NARRATION: dialogue mode; write narration so distinct characters speak (prefix lines with the speaker name, e.g. 'Maya: ...'), keeping each scene focused on one exchange."
+      : "- NARRATION: voiceover mode; write narration as a single narrator.",
+    "- Storyboard scenes and narration must be consistent with the selected capabilities and creative direction above.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function finalizePlan(
@@ -313,26 +405,53 @@ function finalizePlan(
   capabilities: ReadonlyArray<CapabilityDescriptor & { availability: CapabilityAvailability }>,
   output: DirectorOutput,
   usage: Awaited<ReturnType<typeof completeStructured>>["usage"],
+  blueprint: BlueprintPlanContext | null,
 ): PlanProductionResult {
   const format = formatFor(brief);
   const availableIds = new Set(
     capabilities.filter((c) => c.availability.available).map((c) => c.id),
   );
 
-  // The Director's optional picks, constrained by the brief and stage rules.
-  const include = new Set<StageType>(REQUIRED_STAGES);
-  if (brief.includeImages && availableIds.has("image.generate")) include.add("assets");
-  if (brief.includeNarration && availableIds.has("audio.narration")) include.add("narration");
-  if (brief.includeResearch || output.stages.includes("research")) include.add("research");
-  if (brief.includeSceneProduction || output.stages.includes("scene_production")) {
-    include.add("scene_production");
-  }
+  // Blueprint runs honor the blueprint's stage plan; otherwise the Director's
+  // optional picks are constrained by the brief and stage rules.
+  let include: Set<StageType>;
   const notes: string[] = [...output.notes];
-  const omittedByFlags = output.stages.filter((type) => !include.has(type));
-  if (omittedByFlags.length > 0) {
-    notes.push(
-      `Requested stages not run because the brief disables them: ${omittedByFlags.join(", ")}.`,
-    );
+  if (blueprint) {
+    include = new Set<StageType>(blueprint.stagePlan.map((stage) => stage.type));
+    notes.push(`Applied capability blueprint "${blueprint.title}".`);
+    if (blueprint.missing.length > 0) {
+      notes.push(
+        `Blueprint capability gaps (not selected): ${blueprint.missing.map((item) => item.name).join(", ")}.`.slice(
+          0,
+          480,
+        ),
+      );
+    }
+    if (blueprint.creativeDirection.layout === "diagram") {
+      const missingDiagram = output.scenes.filter((scene) => !scene.diagram).length;
+      if (missingDiagram > 0) {
+        notes.push(
+          `${missingDiagram} scene(s) returned no diagram steps; those scenes fall back to the standard headline layout.`.slice(
+            0,
+            480,
+          ),
+        );
+      }
+    }
+  } else {
+    include = new Set<StageType>(REQUIRED_STAGES);
+    if (brief.includeImages && availableIds.has("image.generate")) include.add("assets");
+    if (brief.includeNarration && availableIds.has("audio.narration")) include.add("narration");
+    if (brief.includeResearch || output.stages.includes("research")) include.add("research");
+    if (brief.includeSceneProduction || output.stages.includes("scene_production")) {
+      include.add("scene_production");
+    }
+    const omittedByFlags = output.stages.filter((type) => !include.has(type));
+    if (omittedByFlags.length > 0) {
+      notes.push(
+        `Requested stages not run because the brief disables them: ${omittedByFlags.join(", ")}.`,
+      );
+    }
   }
   const unavailableUsed = [...include]
     .map((type) => STAGE_META[type].capability)
@@ -371,6 +490,7 @@ function finalizePlan(
         assets: [],
         transitionIn: scene.transitionIn,
         requiredCapabilities: scene.requiredCapabilities.filter((id) => availableIds.has(id)),
+        ...(scene.diagram ? { diagram: scene.diagram } : {}),
       },
     ],
   }));
@@ -390,15 +510,27 @@ function finalizePlan(
       ]),
     ],
   });
-  const stages = buildStages(include, brief);
+  const stages = blueprint
+    ? blueprint.stagePlan.map((stage) => ({
+        ...stage,
+        dependsOn: [...stage.dependsOn],
+        input: { ...stage.input },
+      }))
+    : buildStages(include, brief);
   const plan = productionPlanSchema.parse({
     title: output.title,
     summary: output.summary,
     format,
     stages,
     capabilities: [
-      ...new Set(["text.generate", ...stages.map((stage) => stage.capability ?? "")]),
-    ].filter(Boolean),
+      ...new Set([
+        "text.generate",
+        ...stages.map((stage) => stage.capability ?? ""),
+        ...(blueprint ? blueprint.capabilityRoles.map((item) => item.id) : []),
+      ]),
+    ]
+      .filter(Boolean)
+      .slice(0, 24),
     director: {
       mode: "ai",
       model: usage.model,

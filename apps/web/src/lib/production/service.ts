@@ -1,9 +1,11 @@
 import "server-only";
 
 import {
+  CapabilityError,
   ProductionOrchestrator,
   productionBriefSchema,
   summarizeUsage,
+  validateBlueprint,
   type AdvanceResult,
   type ChannelProfileRecord,
   type ProductionEventRecord,
@@ -14,9 +16,12 @@ import {
 } from "@imagineer/production";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { cancelRender, createProject, getRenderDownloadUrl, type DB } from "@/lib/video/service";
+import { listSkills } from "@/lib/skills/service";
 import { listRunAssets } from "./assets";
+import { getBlueprintRecord, markBlueprintUsed } from "./blueprints";
 import { buildProductionRegistry } from "./capabilities";
-import { planProduction } from "./planner";
+import { loadCapabilityCatalogue } from "./catalogue";
+import { planProduction, type BlueprintPlanContext } from "./planner";
 import { getChannelProfile, resolveChannelProfileForRun } from "./profiles";
 import { SupabaseProductionStore } from "./store";
 
@@ -40,6 +45,8 @@ export interface StartProductionInput {
   workspaceId: string;
   userId: string;
   brief: Record<string, unknown>;
+  /** When set, the production is planned and executed from a validated capability blueprint. */
+  blueprintId?: string | null;
 }
 
 export interface StartProductionResult {
@@ -59,10 +66,122 @@ export async function startProduction(
 ): Promise<StartProductionResult> {
   const workspaceId = input.workspaceId;
   const raw = input.brief;
-  const requestedProfileId =
+  const rawRequestedProfileId =
     typeof raw.channelProfileId === "string" && raw.channelProfileId.length > 0
       ? raw.channelProfileId
       : null;
+  const blueprintId =
+    typeof input.blueprintId === "string" && input.blueprintId.length > 0
+      ? input.blueprintId
+      : null;
+  let blueprintContext: BlueprintPlanContext | null = null;
+  let blueprintRecord: Awaited<ReturnType<typeof getBlueprintRecord>> = null;
+
+  if (blueprintId) {
+    blueprintRecord = await getBlueprintRecord(db, workspaceId, blueprintId);
+    if (!blueprintRecord) {
+      throw new CapabilityError(
+        "The capability blueprint was not found.",
+        false,
+        "blueprint_not_found",
+      );
+    }
+    if (blueprintRecord.status === "archived") {
+      throw new CapabilityError(
+        "This capability blueprint is archived; re-plan it before creating a production.",
+        false,
+        "blueprint_archived",
+      );
+    }
+    const blueprint = blueprintRecord.blueprint;
+    const errors = validateBlueprint(blueprint);
+    if (errors.length > 0) {
+      throw new CapabilityError(
+        `The capability blueprint is not valid: ${errors.join(" ")}`,
+        false,
+        "blueprint_invalid",
+      );
+    }
+    // Re-check availability live: never execute a stale selection.
+    const catalogue = await loadCapabilityCatalogue(db, workspaceId);
+    const unavailable: string[] = [];
+    for (const selection of blueprint.capabilities) {
+      const live = catalogue.byId.get(selection.entryId);
+      if (!live || !live.availability.available) {
+        unavailable.push(`${selection.entryId}: ${live?.availability.reason || "not available"}`);
+      }
+    }
+    for (const stage of blueprint.stagePlan) {
+      if (!stage.capability) continue;
+      const live = catalogue.byId.get(stage.capability);
+      if (!live || !live.availability.available) {
+        unavailable.push(`${stage.capability} (stage ${stage.key})`);
+      }
+    }
+    if (unavailable.length > 0) {
+      throw new CapabilityError(
+        `The blueprint cannot run because capabilities changed: ${[...new Set(unavailable)].join("; ")}. Re-plan the blueprint.`,
+        false,
+        "blueprint_capabilities_changed",
+      );
+    }
+    const skills = await listSkills(db, workspaceId);
+    const skillContext = blueprint.capabilities
+      .filter((selection) => selection.type === "skill")
+      .map((selection) => {
+        const skillId = selection.entryId.startsWith("skill:")
+          ? selection.entryId.slice("skill:".length)
+          : selection.entryId;
+        const skill = skills.find((candidate) => candidate.id === skillId);
+        return {
+          name: selection.name,
+          kind: skill?.kind ?? "skill",
+          guidance: skill
+            ? JSON.stringify(skill.content).slice(0, 900)
+            : "(skill content unavailable)",
+        };
+      });
+    const planningBinding = blueprint.models.find((binding) => binding.role === "planning");
+    const imageBinding = blueprint.models.find((binding) => binding.role === "image");
+    const voiceBinding = blueprint.models.find((binding) => binding.role === "voice");
+    blueprintContext = {
+      title: blueprint.title,
+      summary: blueprint.summary,
+      stagePlan: blueprint.stagePlan,
+      capabilityRoles: blueprint.capabilities
+        .filter((selection) => selection.type !== "model")
+        .map((selection) => ({
+          id: selection.entryId,
+          name: selection.name,
+          type: selection.type,
+          role: selection.role,
+        })),
+      skills: skillContext,
+      missing: blueprint.missingRequirements.map((item) => ({
+        name: item.name,
+        reason: item.reason || item.unavailableReason,
+        alternatives: item.alternatives
+          .filter((alternative) => alternative.selected)
+          .map((alternative) => alternative.name),
+      })),
+      creativeDirection: blueprint.creativeDirection,
+      planningModel: planningBinding
+        ? { provider: planningBinding.provider, model: planningBinding.model }
+        : null,
+      imageModel: imageBinding
+        ? { provider: imageBinding.provider, model: imageBinding.model }
+        : null,
+      voiceModel: voiceBinding
+        ? { provider: voiceBinding.provider, model: voiceBinding.model }
+        : null,
+    };
+  }
+
+  const requestedProfileId =
+    rawRequestedProfileId ??
+    (blueprintRecord?.channelProfileId && blueprintRecord.channelProfileVersion
+      ? blueprintRecord.channelProfileId
+      : null);
   const profile = await resolveChannelProfileForRun(db, workspaceId, requestedProfileId);
 
   const rawPlatform = typeof raw.platform === "string" && raw.platform ? raw.platform : undefined;
@@ -74,9 +193,21 @@ export async function startProduction(
       : undefined;
   const brief = productionBriefSchema.parse({
     ...raw,
-    platform: rawPlatform ?? profile?.content.defaultPlatform ?? "youtube",
-    aspectRatio: rawAspect ?? profile?.content.aspectRatio ?? "16:9",
-    durationSeconds: rawDuration ?? profile?.content.defaultDurationSeconds ?? 60,
+    platform:
+      rawPlatform ??
+      blueprintRecord?.blueprint.format.platform ??
+      profile?.content.defaultPlatform ??
+      "youtube",
+    aspectRatio:
+      rawAspect ??
+      blueprintRecord?.blueprint.format.aspectRatio ??
+      profile?.content.aspectRatio ??
+      "16:9",
+    durationSeconds:
+      rawDuration ??
+      blueprintRecord?.blueprint.format.durationSeconds ??
+      profile?.content.defaultDurationSeconds ??
+      60,
     audience:
       (typeof raw.audience === "string" && raw.audience) || profile?.content.audience || undefined,
     tone: (typeof raw.tone === "string" && raw.tone) || profile?.content.tone || undefined,
@@ -93,6 +224,7 @@ export async function startProduction(
     brief,
     profile,
     capabilities,
+    blueprint: blueprintContext,
   });
 
   const projectId = await createProject(db, {
@@ -157,6 +289,9 @@ export async function startProduction(
         profileId: profile?.id ?? null,
         profileVersion: profile?.version ?? null,
         stages: plan.stages.map((stage) => stage.key),
+        ...(blueprintRecord
+          ? { blueprintId: blueprintRecord.id, blueprintTitle: blueprintRecord.blueprint.title }
+          : {}),
         director: {
           mode: plan.director.mode,
           model: plan.director.model,
@@ -182,6 +317,9 @@ export async function startProduction(
   ]);
   if (eventError) {
     throw new Error(`Could not record the production events: ${eventError.message}`);
+  }
+  if (blueprintRecord) {
+    await markBlueprintUsed(db, workspaceId, blueprintRecord.id, runId);
   }
 
   return { runId, projectId };

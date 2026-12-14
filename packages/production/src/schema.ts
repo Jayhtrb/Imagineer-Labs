@@ -53,6 +53,10 @@ export const CAPABILITY_KINDS = [
   "animation",
   "analysis",
   "discovery",
+  "skill",
+  "model",
+  "integration",
+  "workflow",
 ] as const;
 export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];
 
@@ -231,6 +235,19 @@ export type ProductionBrief = z.infer<typeof productionBriefSchema>;
 
 const idPattern = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
+export const shotDiagramStepSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  detail: z.string().trim().max(160).default(""),
+});
+export type ShotDiagramStep = z.infer<typeof shotDiagramStepSchema>;
+
+/** Optional native diagram content for a shot (rendered by the editing stage). */
+export const shotDiagramSchema = z.object({
+  title: z.string().trim().max(120).default(""),
+  steps: z.array(shotDiagramStepSchema).min(2).max(6),
+});
+export type ShotDiagram = z.infer<typeof shotDiagramSchema>;
+
 export const shotSchema = z.object({
   id: z.string().regex(idPattern, "Shot ids use lowercase letters, numbers, - or _."),
   narration: z.string().trim().max(4000).default(""),
@@ -249,6 +266,8 @@ export const shotSchema = z.object({
     .default([]),
   transitionIn: z.enum(TRANSITIONS).default("fade"),
   requiredCapabilities: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
+  /** Optional diagram steps for diagram-led scenes (native shape/text layout). */
+  diagram: shotDiagramSchema.optional(),
 });
 export type Shot = z.infer<typeof shotSchema>;
 

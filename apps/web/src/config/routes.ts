@@ -14,6 +14,8 @@ export const PROTECTED_PREFIXES = [
   "/api-hub",
   "/connectors",
   "/productions",
+  "/blueprints",
+  "/capabilities",
   "/channels",
   "/explainer",
   "/cinematic",

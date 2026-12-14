@@ -15,17 +15,44 @@ export interface ResolvedLlm {
   label: string;
 }
 
+export interface PreferredModel {
+  provider?: string | null;
+  model?: string | null;
+}
+
 /**
- * Picks the first healthy chat connection from the API Hub and returns a
- * DirectorLLM bound to it (usage is recorded by the API Hub inside complete()).
+ * Picks a healthy chat connection from the API Hub and returns a DirectorLLM
+ * bound to it (usage is recorded by the API Hub inside complete()). An optional
+ * capability-blueprint model binding is preferred when its connection is still
+ * healthy; otherwise the first healthy connection is used.
  */
-export async function resolveDirectorLlm(db: DB, workspaceId: string): Promise<ResolvedLlm> {
+export async function resolveDirectorLlm(
+  db: DB,
+  workspaceId: string,
+  preferred?: PreferredModel | null,
+): Promise<ResolvedLlm> {
   const options = await listModelOptions(db, workspaceId);
   const usable = options.filter(
     (option) =>
       option.status === "healthy" && option.defaultModel && option.connectionId !== "mock",
   );
-  const chosen = usable[0];
+  let chosen = usable[0];
+  if ((preferred?.provider || preferred?.model) && usable.length > 0) {
+    const { data: connectionRows } = await db
+      .from("api_credentials")
+      .select("id, provider")
+      .eq("workspace_id", workspaceId);
+    const providerByConnection = new Map(
+      (connectionRows ?? []).map((row) => [row.id, row.provider]),
+    );
+    const match = usable.find((option) => {
+      const provider = providerByConnection.get(option.connectionId);
+      const providerOk = !preferred?.provider || provider === preferred.provider;
+      const modelOk = !preferred?.model || option.defaultModel === preferred.model;
+      return providerOk && modelOk;
+    });
+    if (match) chosen = match;
+  }
   if (!chosen?.defaultModel) {
     throw new CapabilityError(
       "No healthy chat model is connected in the API Hub. Connect a text-capable provider first.",
@@ -81,9 +108,10 @@ export async function completeChat(
     messages: DirectorMessage[];
     temperature?: number;
     maxTokens?: number;
+    preferredModel?: PreferredModel | null;
   },
 ): Promise<{ text: string; usage: ChatUsage }> {
-  const resolved = await resolveDirectorLlm(db, workspaceId);
+  const resolved = await resolveDirectorLlm(db, workspaceId, request.preferredModel);
   let completion;
   try {
     completion = await resolved.llm.complete(request);
@@ -141,9 +169,10 @@ export async function completeStructured<T>(
     schema: z.ZodType<T>;
     temperature?: number;
     maxTokens?: number;
+    preferredModel?: PreferredModel | null;
   },
 ): Promise<{ value: T; usage: ChatUsage }> {
-  const resolved = await resolveDirectorLlm(db, workspaceId);
+  const resolved = await resolveDirectorLlm(db, workspaceId, request.preferredModel);
   let inputTokens = 0;
   let outputTokens = 0;
   let attempts = 0;
