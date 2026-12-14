@@ -3,6 +3,7 @@ import "server-only";
 import {
   deliverableSchema,
   productionBriefSchema,
+  productionBudgetSchema,
   productionPlanSchema,
   stageConditionSchema,
   storyboardSchema,
@@ -40,6 +41,8 @@ export function toRun(row: RunRow): ProductionRunRecord {
   const brief = briefResult.success
     ? briefResult.data
     : productionBriefSchema.parse({ topic: row.topic });
+  const budgetResult = productionBudgetSchema.safeParse(row.budget);
+  const budget = budgetResult.success ? budgetResult.data : productionBudgetSchema.parse({});
   const planResult = row.plan == null ? null : productionPlanSchema.safeParse(row.plan);
   const storyboardResult =
     row.storyboard == null ? null : storyboardSchema.safeParse(row.storyboard);
@@ -47,6 +50,9 @@ export function toRun(row: RunRow): ProductionRunRecord {
     id: row.id,
     workspaceId: row.workspace_id,
     projectId: row.project_id,
+    blueprintId: row.blueprint_id ?? null,
+    budget,
+    replannedFromRunId: row.replanned_from_run_id ?? null,
     channelProfileId: row.channel_profile_id,
     channelProfileVersion: row.channel_profile_version,
     title: row.title,
@@ -104,6 +110,9 @@ export function toStage(row: StageRow): ProductionStageRecord {
 
 function runPatch(patch: Partial<ProductionRunRecord>): RunUpdate {
   const out: RunUpdate = {};
+  if (patch.blueprintId !== undefined) out.blueprint_id = patch.blueprintId;
+  if (patch.budget !== undefined) out.budget = patch.budget as unknown as Json;
+  if (patch.replannedFromRunId !== undefined) out.replanned_from_run_id = patch.replannedFromRunId;
   if (patch.status !== undefined) out.status = patch.status;
   if (patch.progress !== undefined) out.progress = patch.progress;
   if (patch.currentStage !== undefined) out.current_stage = patch.currentStage;

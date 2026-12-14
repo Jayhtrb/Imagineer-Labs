@@ -370,6 +370,46 @@ export async function markBlueprintUsed(
   }
 }
 
+/** Human sign-off before a blueprint can be used to create a production. */
+export async function approveBlueprint(
+  db: DB,
+  workspaceId: string,
+  blueprintId: string,
+): Promise<ProductionBlueprintRecord> {
+  const { data, error } = await db
+    .from("production_blueprints")
+    .update({ status: "approved" })
+    .eq("id", blueprintId)
+    .eq("workspace_id", workspaceId)
+    .eq("status", "planned")
+    .select("*")
+    .maybeSingle();
+  if (error) {
+    throw new CapabilityError(
+      `Could not approve the blueprint: ${error.message}`,
+      true,
+      "blueprint_approve_failed",
+    );
+  }
+  if (data) return toRecord(data);
+  const current = await getBlueprintRecord(db, workspaceId, blueprintId);
+  if (!current) {
+    throw new CapabilityError(
+      "The capability blueprint was not found.",
+      false,
+      "blueprint_not_found",
+    );
+  }
+  if (current.status === "approved" || current.status === "used") return current;
+  throw new CapabilityError(
+    current.status === "archived"
+      ? "An archived blueprint cannot be approved; re-plan it first."
+      : "The blueprint could not be approved in its current state.",
+    false,
+    "blueprint_not_approvable",
+  );
+}
+
 export async function archiveBlueprint(
   db: DB,
   workspaceId: string,

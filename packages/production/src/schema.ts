@@ -371,6 +371,31 @@ export const usageRecordSchema = z.object({
 });
 export type UsageRecord = z.infer<typeof usageRecordSchema>;
 
+/** Per-run budget limits. Unknown provider pricing blocks a cost cap unless explicitly allowed. */
+export const productionBudgetSchema = z.object({
+  maxCostUsd: z.number().min(0).nullable().optional(),
+  allowUnknownCosts: z.boolean().default(false),
+  maxTokens: z.number().int().min(0).nullable().optional(),
+  maxImages: z.number().int().min(0).nullable().optional(),
+  maxNarrationCharacters: z.number().int().min(0).nullable().optional(),
+});
+export type ProductionBudget = z.infer<typeof productionBudgetSchema>;
+
+/** Model/provider fallback options the blueprint identified for a role. */
+export const productionFallbackOptionSchema = z.object({
+  entryId: z.string().min(2).max(180),
+  provider: z.string().max(80),
+  model: z.string().max(200),
+  connectionId: z.string().max(200).nullable().default(null),
+});
+export type ProductionFallbackOption = z.infer<typeof productionFallbackOptionSchema>;
+
+export const productionModelFallbackSchema = z.object({
+  role: z.enum(["planning", "image", "voice"]),
+  options: z.array(productionFallbackOptionSchema).max(8).default([]),
+});
+export type ProductionModelFallback = z.infer<typeof productionModelFallbackSchema>;
+
 export const productionPlanSchema = z
   .object({
     title: z.string().trim().min(1).max(200),
@@ -385,6 +410,8 @@ export const productionPlanSchema = z
     }),
     stages: z.array(stagePlanSchema).min(2).max(24),
     capabilities: z.array(z.string()).max(24).default([]),
+    /** Compatible provider/model fallbacks identified by the blueprint at plan time. */
+    fallbacks: z.array(productionModelFallbackSchema).max(3).default([]),
     director: z.object({
       mode: z.enum(["ai"]),
       model: z.string().max(200).nullable().default(null),
@@ -441,6 +468,12 @@ export interface ProductionRunRecord {
   id: string;
   workspaceId: string;
   projectId: string;
+  /** Capability blueprint the run was created from, when any. */
+  blueprintId: string | null;
+  /** Per-run budget limits (defaults to unlimited). */
+  budget: ProductionBudget;
+  /** Set when this run was created by re-planning a failed run. */
+  replannedFromRunId: string | null;
   channelProfileId: string | null;
   channelProfileVersion: number | null;
   title: string;

@@ -13,6 +13,7 @@ import {
   type CapabilityResult,
   type ChannelProfileContent,
   type Deliverable,
+  type ProductionModelFallback,
   type ProductionRunRecord,
   type Storyboard,
   type StoryboardScene,
@@ -62,6 +63,7 @@ function capability(input: {
   providers?: string[];
   availability: AvailabilityCheck;
   execute: Executor;
+  budget?: Capability["budget"];
 }): Capability {
   return {
     descriptor: {
@@ -73,7 +75,26 @@ function capability(input: {
     },
     availability: async (context) => input.availability(context.workspaceId),
     execute: input.execute,
+    // Local engines are free unless a capability overrides the policy.
+    budget: input.budget ?? { estimate: () => ({ costUsd: 0 }) },
   };
+}
+
+/**
+ * Fallback options the blueprint identified for a role. `null` means the run
+ * predates blueprint fallback policies (legacy plans) — those keep their
+ * existing provider-default behaviour. An empty array means the blueprint
+ * explicitly identified no compatible alternatives.
+ */
+function fallbackOptionsFor(
+  run: ProductionRunRecord,
+  role: "planning" | "image" | "voice",
+): ProductionModelFallback["options"] | null {
+  const fallbacks = run.plan?.fallbacks;
+  if (!fallbacks || fallbacks.length === 0) return null;
+  const entry = fallbacks.find((item) => item.role === role);
+  if (!entry) return null;
+  return entry.options;
 }
 
 function unavailableCapability(input: {
@@ -621,6 +642,19 @@ function textGenerateCapability(db: DB): Capability {
     description:
       "Chat completion through the healthy LLM connections in the API Hub (planning, script and copy tasks).",
     kind: "text",
+    budget: {
+      estimate: (context) => {
+        const prompt = textOf(context.input.prompt) ?? "";
+        const maxTokens =
+          typeof context.input.maxTokens === "number" && context.input.maxTokens > 0
+            ? Math.round(context.input.maxTokens)
+            : 1024;
+        // Token estimate is a safe upper-ish bound for the prompt + completion;
+        // the dollar amount depends on the provider/model pricing, which is not
+        // verified here, so it stays unknown for cost-capped runs.
+        return { costUsd: null, tokens: Math.ceil(prompt.length / 4) + maxTokens };
+      },
+    },
     availability: async (workspaceId) => {
       const options = (await listModelOptions(db, workspaceId)).filter(
         (option) =>
@@ -722,9 +756,21 @@ function imageGenerateCapability(db: DB): Capability {
     id: "image.generate",
     name: "Image generation",
     description:
-      "Generates and approves one scene image at a time through the existing Visual Asset Studio, then places it in the composition.",
+      "Generates and approves one scene image at a time through the existing Visual Asset Studio, then places it in the composition. Uses the blueprint's compatible image-model fallbacks when a provider fails.",
     kind: "image",
     providers: ["openai", "gemini"],
+    budget: {
+      estimate: (context) => {
+        const storyboard = context.run.storyboard;
+        const previous = asRecord(context.previousOutput);
+        const images = Array.isArray(previous.images) ? previous.images.length : 0;
+        const remaining = storyboard ? Math.max(0, storyboard.scenes.length - images) : 0;
+        if (remaining === 0) return { costUsd: 0, images: 0 };
+        // One image per invocation; per-image pricing is not modelled, so a
+        // cost cap cannot verify this cost and must stop (unless explicitly allowed).
+        return { costUsd: null, images: 1 };
+      },
+    },
     availability: (workspaceId) => imageAvailability(db, workspaceId),
     execute: async (context) => {
       const run = context.run;
@@ -735,89 +781,238 @@ function imageGenerateCapability(db: DB): Capability {
         ? (previous.images as Array<Record<string, unknown>>)
         : [];
       const storedModel = asRecord(previous.model);
-      const preferredProvider =
-        textOf(context.input.provider) ?? (storedModel.provider as string | undefined);
-      const chosen = await pickImageModel(db, context.workspaceId, {
-        provider: preferredProvider ?? null,
+      const storedFallbacks = Array.isArray(previous.fallbacks)
+        ? (previous.fallbacks as Array<Record<string, unknown>>)
+        : [];
+
+      const liveModels = (await listImageModels(db, context.workspaceId)).filter(
+        (model) => model.live && model.connectionId,
+      );
+      type ImageCandidate = {
+        provider: ImageProviderId;
+        id: string;
+        connectionId: string;
+      };
+      const candidates: ImageCandidate[] = [];
+      const addCandidate = (preference: {
+        provider?: string | null;
+        model?: string | null;
+        connectionId?: string | null;
+      }): void => {
+        let found: (typeof liveModels)[number] | undefined;
+        if (preference.connectionId) {
+          found = liveModels.find((model) => model.connectionId === preference.connectionId);
+        }
+        if (!found && preference.model) {
+          found = liveModels.find(
+            (model) =>
+              model.id === preference.model &&
+              (!preference.provider || model.provider === preference.provider),
+          );
+        }
+        if (!found && preference.provider) {
+          found = liveModels.find((model) => model.provider === preference.provider);
+        }
+        if (!found?.connectionId) return;
+        if (
+          candidates.some(
+            (item) => item.connectionId === found!.connectionId && item.id === found!.id,
+          )
+        ) {
+          return;
+        }
+        candidates.push({
+          provider: found.provider as ImageProviderId,
+          id: found.id,
+          connectionId: found.connectionId,
+        });
+      };
+
+      const primaryPreferences = {
+        provider: textOf(context.input.provider),
         model: textOf(context.input.model),
         connectionId: textOf(context.input.connectionId),
-      });
-      if (!chosen?.connectionId) {
+      };
+      const hasExplicitPrimary = Boolean(
+        primaryPreferences.provider || primaryPreferences.model || primaryPreferences.connectionId,
+      );
+      const blueprintFallbacks = fallbackOptionsFor(run, "image");
+
+      if (previous.fallbackUsed === true && textOf(storedModel.connectionId)) {
+        // A fallback model already succeeded for earlier scenes: prefer it,
+        // then the blueprint's remaining compatible options.
+        addCandidate({ connectionId: textOf(storedModel.connectionId) });
+      } else if (hasExplicitPrimary) {
+        addCandidate(primaryPreferences);
+      } else {
+        const picked = await pickImageModel(db, context.workspaceId, {
+          provider: primaryPreferences.provider,
+          model: primaryPreferences.model,
+          connectionId: primaryPreferences.connectionId,
+        });
+        if (picked?.connectionId) {
+          addCandidate({
+            provider: picked.provider,
+            model: picked.id,
+            connectionId: picked.connectionId,
+          });
+        }
+      }
+      if (blueprintFallbacks) {
+        // Blueprint runs may only try the compatible alternatives the blueprint
+        // identified (never an arbitrary third model).
+        for (const option of blueprintFallbacks) {
+          addCandidate({
+            provider: option.provider,
+            model: option.model,
+            connectionId: option.connectionId,
+          });
+        }
+      } else {
+        // Legacy/non-blueprint runs keep the previous provider-default fallback.
+        for (const model of liveModels) {
+          addCandidate({
+            provider: model.provider,
+            model: model.id,
+            connectionId: model.connectionId,
+          });
+        }
+      }
+      if (candidates.length === 0) {
         throw new CapabilityError(
           "No live image model is connected in the API Hub.",
           false,
           "no_image_model",
         );
       }
-      const model = {
-        provider: chosen.provider as ImageProviderId,
-        id: chosen.id,
-        connectionId: chosen.connectionId,
-      };
+
       const nextScene = storyboard.scenes[images.length];
       if (!nextScene) {
+        const preferred = candidates[0]!;
+        const existingModel = textOf(storedModel.connectionId)
+          ? {
+              provider: (textOf(storedModel.provider) ?? preferred.provider) as ImageProviderId,
+              id: textOf(storedModel.id) ?? textOf(storedModel.model) ?? preferred.id,
+              connectionId: textOf(storedModel.connectionId) ?? preferred.connectionId,
+            }
+          : preferred;
         return {
           status: "succeeded",
-          output: { ...previous, images, model, totalScenes: storyboard.scenes.length },
-          provider: model.provider,
-          model: model.id,
+          output: {
+            ...previous,
+            images,
+            model: existingModel,
+            totalScenes: storyboard.scenes.length,
+          },
+          provider: existingModel.provider,
+          model: existingModel.id,
         };
       }
 
       const profile = await loadProfileContent(db, run);
       const prompt = buildImagePrompt(run, nextScene, profile);
-      const proposal = await proposeCustom(db, {
-        projectId: run.projectId,
-        prompt,
-        negativePrompt:
-          "text, captions, subtitles, watermark, logo, signature, split screen collage",
-        aspectRatio: run.brief.aspectRatio as AspectRatio,
-        candidates: 1,
-        outputFormat: "png",
-        quality: "standard",
-      });
-      const visualAssetId = proposal[0];
-      if (!visualAssetId) {
-        throw new CapabilityError(
-          "The image proposal was not created.",
-          true,
-          "image_proposal_failed",
-        );
-      }
-      const outcome = await generateCandidates(db, {
-        visualAssetIds: [visualAssetId],
-        provider: model.provider,
-        model: model.id,
-        connectionId: model.connectionId,
-      });
-      if (outcome.status !== "succeeded" || outcome.generated.length === 0) {
-        throw new CapabilityError(
-          outcome.error?.message ?? "Image generation failed for an unknown reason.",
-          true,
-          "image_generation_failed",
-        );
-      }
-      const generatedId = outcome.generated[0]!;
-      await reviewCandidate(
-        db,
-        generatedId,
-        "approve",
-        "Auto-approved by the production orchestrator; awaiting human review.",
-      );
+      let selected: {
+        model: ImageCandidate;
+        generatedId: string;
+        libraryAssetId: string;
+        index: number;
+      } | null = null;
+      let lastError: unknown = null;
+      const fallbackRecords = [...storedFallbacks];
 
-      const { data: candidate } = await db
-        .from("visual_assets")
-        .select("asset_id")
-        .eq("id", generatedId)
-        .maybeSingle();
-      const libraryAssetId = candidate?.asset_id;
-      if (!libraryAssetId) {
-        throw new CapabilityError(
-          "The generated image has no library asset yet.",
-          true,
-          "image_asset_missing",
-        );
+      for (let index = 0; index < candidates.length; index += 1) {
+        const candidate = candidates[index]!;
+        try {
+          const proposal = await proposeCustom(db, {
+            projectId: run.projectId,
+            prompt,
+            negativePrompt:
+              "text, captions, subtitles, watermark, logo, signature, split screen collage",
+            aspectRatio: run.brief.aspectRatio as AspectRatio,
+            candidates: 1,
+            outputFormat: "png",
+            quality: "standard",
+          });
+          const visualAssetId = proposal[0];
+          if (!visualAssetId) {
+            throw new CapabilityError(
+              "The image proposal was not created.",
+              true,
+              "image_proposal_failed",
+            );
+          }
+          const outcome = await generateCandidates(db, {
+            visualAssetIds: [visualAssetId],
+            provider: candidate.provider,
+            model: candidate.id,
+            connectionId: candidate.connectionId,
+          });
+          if (outcome.status !== "succeeded" || outcome.generated.length === 0) {
+            throw new CapabilityError(
+              outcome.error?.message ?? "Image generation failed for an unknown reason.",
+              true,
+              "image_generation_failed",
+            );
+          }
+          const generatedId = outcome.generated[0]!;
+          await reviewCandidate(
+            db,
+            generatedId,
+            "approve",
+            "Auto-approved by the production orchestrator; awaiting human review.",
+          );
+          const { data: candidateAsset } = await db
+            .from("visual_assets")
+            .select("asset_id")
+            .eq("id", generatedId)
+            .maybeSingle();
+          if (!candidateAsset?.asset_id) {
+            throw new CapabilityError(
+              "The generated image has no library asset yet.",
+              true,
+              "image_asset_missing",
+            );
+          }
+          selected = {
+            model: candidate,
+            generatedId,
+            libraryAssetId: candidateAsset.asset_id,
+            index,
+          };
+          break;
+        } catch (error) {
+          lastError = error;
+          const next = candidates[index + 1];
+          if (!next) break;
+          const reason = (error instanceof Error ? error.message : "unknown error").slice(0, 300);
+          const record = {
+            at: new Date().toISOString(),
+            role: "image",
+            from: `${candidate.provider}/${candidate.id}`,
+            to: `${next.provider}/${next.id}`,
+            reason,
+          };
+          fallbackRecords.push(record);
+          await context.log(
+            `Image provider ${record.from} failed; falling back to ${record.to}: ${reason}`,
+            { fallback: record },
+            "warn",
+          );
+        }
       }
+      if (!selected) {
+        throw lastError instanceof CapabilityError
+          ? lastError
+          : new CapabilityError(
+              lastError instanceof Error
+                ? lastError.message
+                : "Image generation failed for an unknown reason.",
+              true,
+              "image_generation_failed",
+            );
+      }
+
+      const model = selected.model;
       const record = await getComposition(db, compositionId);
       if (!record?.composition) {
         throw new CapabilityError(
@@ -829,13 +1024,13 @@ function imageGenerateCapability(db: DB): Capability {
       await insertImageIntoScene(db, {
         compositionId,
         sceneId: nextScene.id,
-        libraryAssetId,
+        libraryAssetId: selected.libraryAssetId,
         expectedRevision: record.revision,
       });
       const { data: libraryAsset } = await db
         .from("assets")
         .select("name, width, height")
-        .eq("id", libraryAssetId)
+        .eq("id", selected.libraryAssetId)
         .maybeSingle();
       const productionAssetId = await ensureProductionAsset(db, {
         workspaceId: run.workspaceId,
@@ -843,7 +1038,7 @@ function imageGenerateCapability(db: DB): Capability {
         runId: run.id,
         kind: "image",
         name: `${nextScene.title} — scene image`,
-        libraryAssetId,
+        libraryAssetId: selected.libraryAssetId,
         width: libraryAsset?.width ?? null,
         height: libraryAsset?.height ?? null,
         provenance: {
@@ -851,7 +1046,7 @@ function imageGenerateCapability(db: DB): Capability {
           provider: model.provider,
           model: model.id,
           prompt,
-          visualAssetId: generatedId,
+          visualAssetId: selected.generatedId,
           sceneId: nextScene.id,
           runId: run.id,
         },
@@ -859,8 +1054,8 @@ function imageGenerateCapability(db: DB): Capability {
       const entry = {
         sceneId: nextScene.id,
         title: nextScene.title,
-        assetId: libraryAssetId,
-        visualAssetId: generatedId,
+        assetId: selected.libraryAssetId,
+        visualAssetId: selected.generatedId,
         productionAssetId,
         prompt,
         provider: model.provider,
@@ -875,6 +1070,8 @@ function imageGenerateCapability(db: DB): Capability {
         images: nextImages,
         model,
         totalScenes: storyboard.scenes.length,
+        fallbackUsed: previous.fallbackUsed === true || selected.index > 0,
+        fallbacks: fallbackRecords,
       };
       if (nextImages.length < storyboard.scenes.length) {
         return {
@@ -977,8 +1174,10 @@ async function chooseVoice(
       "no_voice",
     );
   }
-  let voiceId = profile?.narration.voiceId ?? null;
-  let voiceName = profile?.narration.voiceName ?? null;
+  const profileConnectionMatches =
+    !preferences?.connectionId || preferences.connectionId === profile?.narration.connectionId;
+  let voiceId = profileConnectionMatches ? (profile?.narration.voiceId ?? null) : null;
+  let voiceName = profileConnectionMatches ? (profile?.narration.voiceName ?? null) : null;
   if (!voiceId) {
     let voices;
     try {
@@ -1039,9 +1238,61 @@ function narrationCapability(db: DB): Capability {
     id: "audio.narration",
     name: "Voice narration",
     description:
-      "Generates voiceover one scene at a time through the existing Voice Engine and places takes (with subtitles) on the composition timeline.",
+      "Generates voiceover one scene at a time through the existing Voice Engine and places takes (with subtitles) on the composition timeline. Uses the blueprint's compatible voice/model fallbacks when a provider fails.",
     kind: "audio",
     providers: ["elevenlabs", "openai", "sarvam"],
+    budget: {
+      estimate: async (context) => {
+        const storyboard = context.run.storyboard;
+        const previous = asRecord(context.previousOutput);
+        const segments = Array.isArray(previous.segments) ? previous.segments.length : 0;
+        const lines = storyboard
+          ? storyboard.scenes
+              .map((scene) =>
+                scene.shots
+                  .map((shot) => shot.narration.trim())
+                  .filter(Boolean)
+                  .join(" "),
+              )
+              .filter(Boolean)
+          : [];
+        const next = lines[segments];
+        if (!next) return { costUsd: 0, characters: 0 };
+        const storedVoice = asRecord(previous.voice);
+        let provider: string | null =
+          textOf(storedVoice.provider) ?? textOf(context.input.provider);
+        let modelId: string | null = textOf(storedVoice.modelId) ?? textOf(context.input.modelId);
+        if (!provider || !modelId) {
+          try {
+            const connections = await listVoiceConnections(db, context.run.workspaceId);
+            const connection = connections.find(
+              (item) => item.status === "healthy" || item.status === "untested",
+            );
+            provider = provider ?? connection?.connectionProvider ?? null;
+            modelId = modelId ?? connection?.defaultModelId ?? null;
+          } catch {
+            // Leave unknown; a cost cap will block safely.
+          }
+        }
+        let costUsd: number | null = null;
+        if (provider === "mock") {
+          costUsd = 0;
+        } else if (provider && modelId) {
+          try {
+            costUsd = await estimateUsageCost(db, {
+              provider,
+              model: modelId,
+              unit: "characters",
+              input: next.length,
+              output: 0,
+            });
+          } catch {
+            costUsd = null;
+          }
+        }
+        return { costUsd, characters: next.length };
+      },
+    },
     availability: (workspaceId) => narrationAvailability(db, workspaceId),
     execute: async (context) => {
       const run = context.run;
@@ -1053,23 +1304,27 @@ function narrationCapability(db: DB): Capability {
         : [];
       const storedVoice = asRecord(previous.voice);
       const narrationRole = textOf(context.input.role) === "dialogue" ? "dialogue" : "voiceover";
-      const voicePreferences = {
+      type VoicePreferences = {
+        connectionId?: string | null;
+        provider?: string | null;
+        modelId?: string | null;
+      };
+      const voicePreferences: VoicePreferences = {
         connectionId: textOf(context.input.connectionId),
         provider: textOf(context.input.provider),
         modelId: textOf(context.input.modelId),
       };
-      let choice: VoiceChoice;
-      if (textOf(storedVoice.connectionId) && textOf(storedVoice.voiceId)) {
-        choice = {
-          connectionId: String(storedVoice.connectionId),
-          provider: textOf(storedVoice.provider) ?? "mock",
-          modelId: textOf(storedVoice.modelId),
-          voiceId: String(storedVoice.voiceId),
-          voiceName: textOf(storedVoice.voiceName) ?? "Narrator",
-        };
-      } else {
-        choice = await chooseVoice(db, run, context.workspaceId, voicePreferences);
-      }
+      const storedChoice: VoiceChoice | null =
+        textOf(storedVoice.connectionId) && textOf(storedVoice.voiceId)
+          ? {
+              connectionId: String(storedVoice.connectionId),
+              provider: textOf(storedVoice.provider) ?? "mock",
+              modelId: textOf(storedVoice.modelId),
+              voiceId: String(storedVoice.voiceId),
+              voiceName: textOf(storedVoice.voiceName) ?? "Narrator",
+            }
+          : null;
+
       const lines = storyboard.scenes
         .map((scene) => ({
           scene,
@@ -1081,41 +1336,166 @@ function narrationCapability(db: DB): Capability {
         .filter((entry) => entry.script.length > 0);
       const next = lines[segments.length];
       if (!next) {
+        let voice: VoiceChoice | null = storedChoice;
+        if (!voice) {
+          try {
+            voice = await chooseVoice(db, run, context.workspaceId, voicePreferences);
+          } catch {
+            voice = null;
+          }
+        }
         return {
           status: "succeeded",
-          output: { ...previous, segments, voice: choice, totalScenes: lines.length },
-          provider: choice.provider,
-          model: choice.modelId ?? undefined,
+          output: {
+            ...previous,
+            segments,
+            ...(voice ? { voice } : {}),
+            totalScenes: lines.length,
+          },
+          provider: voice?.provider,
+          model: voice?.modelId ?? undefined,
         };
       }
+
+      // Compatible fallback options. Blueprint runs only try the alternatives
+      // identified by the blueprint; legacy runs keep their single binding.
+      const preferences: VoicePreferences[] = [];
+      const addPreference = (preference: VoicePreferences): void => {
+        const key = (item: VoicePreferences) =>
+          `${item.connectionId ?? ""}|${item.provider ?? ""}|${item.modelId ?? ""}`;
+        if (preferences.some((item) => key(item) === key(preference))) return;
+        preferences.push(preference);
+      };
+      if (storedChoice) {
+        addPreference({
+          connectionId: storedChoice.connectionId,
+          provider: storedChoice.provider,
+          modelId: storedChoice.modelId,
+        });
+      }
+      addPreference(voicePreferences);
+      const blueprintFallbacks = fallbackOptionsFor(run, "voice");
+      if (blueprintFallbacks) {
+        for (const option of blueprintFallbacks) {
+          addPreference({
+            connectionId: option.connectionId,
+            provider: option.provider,
+            modelId: option.model,
+          });
+        }
+      }
+
       const profile = await loadProfileContent(db, run);
       const rawLanguage = run.brief.language ?? profile?.language ?? "en";
       const language = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(rawLanguage)
         ? rawLanguage
         : undefined;
-      const segmentId = await createSegment(db, context.workspaceId, {
-        projectId: run.projectId,
-        compositionId,
-        sceneId: next.scene.id,
-        role: narrationRole,
-        connectionId: choice.connectionId,
-        voiceId: choice.voiceId,
-        voiceName: choice.voiceName,
-        modelId: choice.modelId ?? undefined,
-        ...(language ? { language } : {}),
-        script: next.script,
-      });
-      const outcome = await generateSegment(db, segmentId);
-      if (outcome.status !== "succeeded") {
-        throw new CapabilityError(
-          outcome.error || "Narration generation failed.",
-          true,
-          "narration_failed",
-        );
+      const storedFallbacks = Array.isArray(previous.fallbacks)
+        ? (previous.fallbacks as Array<Record<string, unknown>>)
+        : [];
+      const fallbackRecords = [...storedFallbacks];
+      let chosen: {
+        choice: VoiceChoice;
+        segmentId: string;
+        outcome: { generationId?: string; durationMs?: number };
+        index: number;
+      } | null = null;
+      let lastError: unknown = null;
+
+      const sameAsStored = (preference: VoicePreferences): boolean =>
+        Boolean(storedChoice) &&
+        (preference.connectionId ?? "") === (storedChoice?.connectionId ?? "") &&
+        (preference.provider ?? "") === (storedChoice?.provider ?? "") &&
+        (preference.modelId ?? "") === (storedChoice?.modelId ?? "");
+
+      for (let index = 0; index < preferences.length; index += 1) {
+        const preference = preferences[index]!;
+        let choice: VoiceChoice;
+        try {
+          choice =
+            sameAsStored(preference) && storedChoice
+              ? storedChoice
+              : await chooseVoice(db, run, context.workspaceId, preference);
+        } catch (error) {
+          lastError = error;
+          const nextPreference = preferences[index + 1];
+          if (nextPreference) {
+            const reason = (error instanceof Error ? error.message : "unknown error").slice(0, 300);
+            const record = {
+              at: new Date().toISOString(),
+              role: "voice",
+              from: `${preference.provider ?? "connection"}/${preference.modelId ?? preference.connectionId ?? ""}`,
+              to: `${nextPreference.provider ?? "connection"}/${nextPreference.modelId ?? nextPreference.connectionId ?? ""}`,
+              reason,
+            };
+            fallbackRecords.push(record);
+            await context.log(
+              `Voice provider ${record.from} could not be selected; falling back to ${record.to}: ${reason}`,
+              { fallback: record },
+              "warn",
+            );
+          }
+          continue;
+        }
+        try {
+          const segmentId = await createSegment(db, context.workspaceId, {
+            projectId: run.projectId,
+            compositionId,
+            sceneId: next.scene.id,
+            role: narrationRole,
+            connectionId: choice.connectionId,
+            voiceId: choice.voiceId,
+            voiceName: choice.voiceName,
+            modelId: choice.modelId ?? undefined,
+            ...(language ? { language } : {}),
+            script: next.script,
+          });
+          const outcome = await generateSegment(db, segmentId);
+          if (outcome.status !== "succeeded") {
+            throw new CapabilityError(
+              outcome.error || "Narration generation failed.",
+              true,
+              "narration_failed",
+            );
+          }
+          chosen = { choice, segmentId, outcome, index };
+          break;
+        } catch (error) {
+          lastError = error;
+          const nextPreference = preferences[index + 1];
+          if (!nextPreference) break;
+          const reason = (error instanceof Error ? error.message : "unknown error").slice(0, 300);
+          const record = {
+            at: new Date().toISOString(),
+            role: "voice",
+            from: `${choice.provider}/${choice.modelId ?? ""}`,
+            to: `${nextPreference.provider ?? "connection"}/${nextPreference.modelId ?? nextPreference.connectionId ?? ""}`,
+            reason,
+          };
+          fallbackRecords.push(record);
+          await context.log(
+            `Voice provider ${record.from} failed; falling back to ${record.to}: ${reason}`,
+            { fallback: record },
+            "warn",
+          );
+        }
       }
+      if (!chosen) {
+        throw lastError instanceof CapabilityError
+          ? lastError
+          : new CapabilityError(
+              lastError instanceof Error
+                ? lastError.message
+                : "Narration generation failed for an unknown reason.",
+              true,
+              "narration_failed",
+            );
+      }
+
+      const choice = chosen.choice;
       await placeSegmentOnTimeline(db, {
         compositionId,
-        segmentId,
+        segmentId: chosen.segmentId,
         fitScene: true,
         subtitles: true,
       });
@@ -1141,9 +1521,9 @@ function narrationCapability(db: DB): Capability {
         ...segments,
         {
           sceneId: next.scene.id,
-          segmentId,
-          generationId: outcome.generationId,
-          durationMs: outcome.durationMs,
+          segmentId: chosen.segmentId,
+          generationId: chosen.outcome.generationId,
+          durationMs: chosen.outcome.durationMs,
           script: next.script,
           provider: choice.provider,
           model: choice.modelId ?? undefined,
@@ -1154,6 +1534,8 @@ function narrationCapability(db: DB): Capability {
         segments: nextSegments,
         voice: choice,
         totalScenes: lines.length,
+        fallbackUsed: previous.fallbackUsed === true || chosen.index > 0,
+        fallbacks: fallbackRecords,
       };
       if (nextSegments.length < lines.length) {
         return {
@@ -1291,8 +1673,17 @@ function qualityCheckCapability(db: DB): Capability {
       });
 
       const compositionId = textOf(context.stageOutputs.editing?.compositionId);
+      let compositionDurationSeconds: number | null = null;
       if (compositionId) {
         const record = await getComposition(db, compositionId);
+        if (record?.composition) {
+          const composition = record.composition;
+          const totalFrames = composition.scenes.reduce(
+            (sum, scene) => sum + scene.durationInFrames,
+            0,
+          );
+          if (composition.fps > 0) compositionDurationSeconds = totalFrames / composition.fps;
+        }
         checks.push({
           name: "composition_valid",
           ok: Boolean(record?.composition),
@@ -1318,6 +1709,112 @@ function qualityCheckCapability(db: DB): Capability {
         severity: "error",
         detail: outputPath ? `MP4 available at ${outputPath}` : "No rendered MP4 output",
       });
+
+      // Actual output validation: inspect the render job and the ffprobe media
+      // probe the render worker recorded from the produced MP4.
+      let renderJob: {
+        status: string;
+        output_path: string | null;
+        output_bytes: number | null;
+        media_probe: unknown;
+      } | null = null;
+      if (renderJobId) {
+        const { data } = await db
+          .from("render_jobs")
+          .select("status, output_path, output_bytes, media_probe")
+          .eq("id", renderJobId)
+          .maybeSingle();
+        renderJob = data ?? null;
+      }
+      const probeValue = renderJob?.media_probe;
+      const probe =
+        probeValue && typeof probeValue === "object"
+          ? (probeValue as Record<string, unknown>)
+          : null;
+      const probeDuration = Number(probe?.durationSeconds ?? 0);
+      const probeVideoStreams = Number(probe?.videoStreams ?? 0);
+      const probeAudioStreams = Number(probe?.audioStreams ?? 0);
+      const probeSubtitleStreams = Number(probe?.subtitleStreams ?? 0);
+      checks.push({
+        name: "render_job",
+        ok: Boolean(
+          renderJob &&
+          renderJob.status === "succeeded" &&
+          outputPath &&
+          renderJob.output_path === outputPath,
+        ),
+        severity: "error",
+        detail: renderJob
+          ? `Render job status ${renderJob.status}${renderJob.output_path ? `, output ${renderJob.output_path}` : ""}`
+          : "Render job record is missing",
+      });
+      checks.push({
+        name: "output_bytes",
+        ok: (renderJob?.output_bytes ?? 0) > 0,
+        severity: "error",
+        detail: renderJob?.output_bytes
+          ? `${renderJob.output_bytes} bytes uploaded`
+          : "No output bytes recorded for the render",
+      });
+      checks.push({
+        name: "media_probe",
+        ok: Boolean(probe && probeVideoStreams >= 1 && probeDuration > 0),
+        severity: "error",
+        detail: probe
+          ? `ffprobe: ${probeVideoStreams} video, ${probeAudioStreams} audio, ${probeSubtitleStreams} subtitle stream(s), ${probeDuration}s`
+          : "No media probe recorded — the rendered MP4 was not validated",
+      });
+      if (probe) {
+        checks.push({
+          name: "video_stream",
+          ok:
+            probeVideoStreams >= 1 && Number(probe.width ?? 0) > 0 && Number(probe.height ?? 0) > 0,
+          severity: "error",
+          detail: `${String(probe.videoCodec ?? "unknown")} ${Number(probe.width ?? 0)}x${Number(probe.height ?? 0)} @ ${Number(probe.fps ?? 0)}fps`,
+        });
+        const format = run.plan?.format;
+        if (format) {
+          checks.push({
+            name: "resolution",
+            ok:
+              Number(probe.width ?? 0) === format.width &&
+              Number(probe.height ?? 0) === format.height,
+            severity: "warning",
+            detail: `Probed ${Number(probe.width ?? 0)}x${Number(probe.height ?? 0)} vs planned ${format.width}x${format.height}`,
+          });
+        }
+        // The rendered MP4 must match the actual composition that was rendered.
+        // Narration can legitimately retime scene durations after the storyboard
+        // was planned, so the composition duration is authoritative here and the
+        // storyboard drift is reported separately as a warning.
+        const expectedDuration =
+          compositionDurationSeconds ?? storyboard?.totalDurationSeconds ?? null;
+        if (expectedDuration != null) {
+          const drift = Math.abs(probeDuration - expectedDuration);
+          const tolerance = Math.max(1.5, expectedDuration * 0.08);
+          checks.push({
+            name: "rendered_duration",
+            ok: drift <= tolerance,
+            severity: "error",
+            detail: `${probeDuration}s rendered vs ${expectedDuration.toFixed(3)}s ${compositionDurationSeconds != null ? "composition" : "storyboard"} (tolerance ${tolerance.toFixed(1)}s)`,
+          });
+        }
+        if (
+          compositionDurationSeconds != null &&
+          storyboard &&
+          storyboard.totalDurationSeconds > 0
+        ) {
+          const retimeDrift =
+            Math.abs(compositionDurationSeconds - storyboard.totalDurationSeconds) /
+            storyboard.totalDurationSeconds;
+          checks.push({
+            name: "composition_duration_vs_storyboard",
+            ok: retimeDrift <= 0.25,
+            severity: "warning",
+            detail: `${compositionDurationSeconds.toFixed(2)}s composition vs ${storyboard.totalDurationSeconds}s storyboard (${Math.round(retimeDrift * 100)}% difference, e.g. narration/audio retiming)`,
+          });
+        }
+      }
 
       const imagesOutput = asRecord(context.stageOutputs.assets);
       const images = Array.isArray(imagesOutput.images) ? imagesOutput.images : [];
@@ -1348,6 +1845,24 @@ function qualityCheckCapability(db: DB): Capability {
 
       const narrationOutput = asRecord(context.stageOutputs.narration);
       const segments = Array.isArray(narrationOutput.segments) ? narrationOutput.segments : [];
+      if (segments.length > 0) {
+        checks.push({
+          name: "audio_stream",
+          ok: probeAudioStreams >= 1,
+          severity: "error",
+          detail: probe
+            ? `${probeAudioStreams} audio stream(s)${probe.audioCodec ? ` (${String(probe.audioCodec)})` : ""}`
+            : "Media probe was not available",
+        });
+        checks.push({
+          name: "subtitle_stream",
+          ok: probeSubtitleStreams >= 1,
+          severity: "error",
+          detail: probe
+            ? `${probeSubtitleStreams} subtitle stream(s) in the MP4`
+            : "Media probe was not available",
+        });
+      }
       if (run.brief.includeNarration) {
         const narratedScenes = storyboard
           ? storyboard.scenes.filter((scene) =>

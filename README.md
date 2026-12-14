@@ -94,6 +94,9 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
   production guidance
 - [Skills & Virality Lab](docs/SKILLS_VIRALITY.md) — reusable skills, templates, virality scoring
 - [Production](docs/PRODUCTION.md) — deployment runbook, billing, plan limits, monitoring
+- [Production orchestrator (P0)](docs/PRODUCTION_ORCHESTRATOR.md) — persisted multi-stage production, capability registry, resumable execution
+- [Capability intelligence (P1)](docs/CAPABILITY_INTELLIGENCE.md) — catalogue, evaluation gate, intent-to-blueprint planning
+- [Autonomous production runtime (P2)](docs/AUTONOMOUS_PRODUCTION_RUNTIME.md) — background worker, reliability, budgets, fallbacks, real QA, live UI
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security

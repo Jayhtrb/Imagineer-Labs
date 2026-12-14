@@ -10,6 +10,7 @@ import {
   type CapabilityDescriptor,
   type ChannelProfileRecord,
   type ProductionBrief,
+  type ProductionModelFallback,
   type ProductionPlan,
   type StagePlan,
   type StageType,
@@ -231,6 +232,8 @@ export interface BlueprintPlanContext {
   title: string;
   summary: string;
   stagePlan: StagePlan[];
+  /** Compatible provider/model fallbacks identified by the blueprint. */
+  fallbacks: ProductionModelFallback[];
   capabilityRoles: Array<{ id: string; name: string; type: string; role: string }>;
   skills: Array<{ name: string; kind: string; guidance: string }>;
   missing: Array<{ name: string; reason: string; alternatives: string[] }>;
@@ -531,6 +534,7 @@ function finalizePlan(
     ]
       .filter(Boolean)
       .slice(0, 24),
+    fallbacks: blueprint?.fallbacks ?? [],
     director: {
       mode: "ai",
       model: usage.model,

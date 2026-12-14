@@ -5,6 +5,7 @@ import { getCompositionDuration, parseComposition, toWebVtt } from "@imagineer/v
 import { AssetError, renderStill, renderVideo, RenderError } from "@imagineer/video-renderer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
+import { probeRenderedOutput } from "./probe";
 
 export const RENDERS_BUCKET = "renders";
 export const VOICE_BUCKET = "voice";
@@ -198,6 +199,8 @@ export async function processNextJob(
       if (uploadError) throw new Error(`Upload failed for ${path}: ${uploadError.message}`);
     };
     const video = await readFile(file);
+    // Actual output validation: probe the rendered MP4 before publishing it.
+    const mediaProbe = await probeRenderedOutput(file, config.ffmpegPath);
     await upload(paths.video, video, "video/mp4");
     await upload(
       paths.poster,
@@ -223,11 +226,22 @@ export async function processNextJob(
       log("render.discarded", { jobId: job.id });
       return { status: "canceled", jobId: job.id };
     }
+    const { error: probeError } = await db
+      .from("render_jobs")
+      .update({ media_probe: mediaProbe })
+      .eq("id", job.id);
+    if (probeError) log("render.probe_store_failed", { jobId: job.id, error: probeError.message });
     log("render.succeeded", {
       jobId: job.id,
       frames: result.frames,
       ms: result.renderMs,
       bytes: video.length,
+      probe: {
+        durationSeconds: mediaProbe.durationSeconds,
+        videoStreams: mediaProbe.videoStreams,
+        audioStreams: mediaProbe.audioStreams,
+        subtitleStreams: mediaProbe.subtitleStreams,
+      },
     });
     return { status: "succeeded", jobId: job.id, outputPath: paths.video };
   } catch (error) {

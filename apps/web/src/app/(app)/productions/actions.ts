@@ -7,12 +7,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
-  advanceProductionRun,
   cancelProductionRun,
   regenerateProductionStage,
   retryProductionStage,
   startProduction,
 } from "@/lib/production/service";
+import {
+  getProductionRunStatus,
+  getProductionWorkers,
+  type ProductionRunStatusSnapshot,
+  type ProductionWorkersSummary,
+} from "@/lib/production/worker-runtime";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 
@@ -30,6 +35,28 @@ export interface AdvanceProductionState {
 function field(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** Optional per-run budget fields from the production form. */
+function parseBudget(formData: FormData): Record<string, unknown> {
+  const budget: Record<string, unknown> = {};
+  const numeric = (key: string): number | null => {
+    const raw = field(formData, key);
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  };
+  const maxCostUsd = numeric("maxCostUsd");
+  if (maxCostUsd != null) budget.maxCostUsd = maxCostUsd;
+  const maxTokens = numeric("maxTokens");
+  if (maxTokens != null) budget.maxTokens = Math.round(maxTokens);
+  const maxImages = numeric("maxImages");
+  if (maxImages != null) budget.maxImages = Math.round(maxImages);
+  const maxNarrationCharacters = numeric("maxNarrationCharacters");
+  if (maxNarrationCharacters != null)
+    budget.maxNarrationCharacters = Math.round(maxNarrationCharacters);
+  budget.allowUnknownCosts = formData.get("allowUnknownCosts") === "on";
+  return budget;
 }
 
 const topicSchema = z
@@ -74,6 +101,7 @@ export async function startProductionAction(
       workspaceId: workspace.id,
       userId: viewer.user.id,
       brief,
+      budget: parseBudget(formData),
     });
     runId = result.runId;
   } catch (error) {
@@ -85,22 +113,33 @@ export async function startProductionAction(
   redirect(`/productions/${runId}`);
 }
 
-/** Advances the workflow one bounded batch. Called from the autopilot runner. */
-export async function advanceProductionAction(runId: string): Promise<AdvanceProductionState> {
+export interface ProductionStatusState {
+  ok: boolean;
+  snapshot?: ProductionRunStatusSnapshot;
+  workers?: ProductionWorkersSummary;
+  error?: string;
+}
+
+/**
+ * Live status for the read-only production poller. It never advances the
+ * workflow — the persistent worker owns execution.
+ */
+export async function productionStatusAction(runId: string): Promise<ProductionStatusState> {
   const viewer = await getViewerContext();
   const workspace = viewer.activeWorkspace;
-  if (!viewer.user || !workspace) return { ok: false, error: "Sign in to run productions." };
-  if (!hasRoleAtLeast(workspace.role, "member")) {
-    return { ok: false, error: "You need member access to run productions." };
-  }
+  if (!viewer.user || !workspace) return { ok: false, error: "Sign in to view this production." };
   try {
     const db = await createClient();
-    const result = await advanceProductionRun(db, runId, viewer.user.id);
-    return { ok: true, status: result.status, progress: result.progress };
+    const [snapshot, workers] = await Promise.all([
+      getProductionRunStatus(db, runId),
+      getProductionWorkers(db),
+    ]);
+    if (!snapshot) return { ok: false, error: "Production not found." };
+    return { ok: true, snapshot, workers };
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "The production step failed.",
+      error: error instanceof Error ? error.message : "Could not load the production status.",
     };
   }
 }

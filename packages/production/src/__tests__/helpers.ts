@@ -23,6 +23,15 @@ export function makeRun(overrides: Partial<ProductionRunRecord> = {}): Productio
     id: "run-1",
     workspaceId: "ws-1",
     projectId: "proj-1",
+    blueprintId: null,
+    budget: {
+      allowUnknownCosts: false,
+      maxCostUsd: null,
+      maxTokens: null,
+      maxImages: null,
+      maxNarrationCharacters: null,
+    },
+    replannedFromRunId: null,
     channelProfileId: null,
     channelProfileVersion: null,
     title: "How AI works",
@@ -170,6 +179,7 @@ export interface FakeCapabilityOptions {
   available?: boolean | (() => boolean);
   providers?: string[];
   execute?: (context: Parameters<Capability["execute"]>[0]) => Promise<CapabilityResult>;
+  budget?: Capability["budget"];
 }
 
 export function fakeCapability(
@@ -198,6 +208,7 @@ export function fakeCapability(
       if (options.execute) return options.execute(context);
       return { status: "succeeded", output: { ok: true, capability: id } };
     },
+    ...(options.budget ? { budget: options.budget } : {}),
   };
 }
 

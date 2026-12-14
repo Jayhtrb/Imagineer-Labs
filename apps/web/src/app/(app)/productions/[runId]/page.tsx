@@ -7,6 +7,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { getProductionRunDetail } from "@/lib/production/service";
+import { getProductionWorkers } from "@/lib/production/worker-runtime";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
 import {
@@ -14,7 +15,7 @@ import {
   regenerateStageFormAction,
   retryStageFormAction,
 } from "../actions";
-import { ProductionRunner } from "../_components/production-runner";
+import { ProductionLive } from "../_components/production-live";
 
 export const metadata: Metadata = { title: "Production" };
 export const maxDuration = 60;
@@ -210,7 +211,10 @@ export default async function ProductionDetailPage({
   const viewer = await getViewerContext();
   if (!viewer.user) notFound();
   const db = await createClient();
-  const detail = await getProductionRunDetail(db, runId);
+  const [detail, workers] = await Promise.all([
+    getProductionRunDetail(db, runId),
+    getProductionWorkers(db),
+  ]);
   if (!detail) notFound();
 
   const {
@@ -265,12 +269,13 @@ export default async function ProductionDetailPage({
       {error && <FormFeedback state={{ error }} className="mb-4" />}
 
       <div className="flex flex-col gap-6">
-        <ProductionRunner
-          key={run.status}
+        <ProductionLive
+          key={run.id}
           runId={run.id}
           initialStatus={run.status}
           initialProgress={run.progress}
-          autopilot={run.brief.autopilot}
+          initialWorkerOnline={workers.onlineCount > 0}
+          initialWorkerCount={workers.onlineCount}
         />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -284,6 +289,17 @@ export default async function ProductionDetailPage({
               {run.brief.platform} · {run.brief.durationSeconds}s
             </p>
             <p className="mt-1 text-xs text-muted">Created {fmtDateTime(run.createdAt)}</p>
+            {run.replannedFromRunId && (
+              <p className="mt-1 text-xs text-muted">
+                Auto re-plan of{" "}
+                <Link
+                  href={`/productions/${run.replannedFromRunId}`}
+                  className="font-semibold text-foreground underline underline-offset-2"
+                >
+                  the failed run
+                </Link>
+              </p>
+            )}
           </div>
           <div className="rounded-[24px] p-5 glass">
             <p className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
@@ -318,6 +334,25 @@ export default async function ProductionDetailPage({
             <p className="mt-1 text-xs text-muted">
               {usage.tokensIn.toLocaleString("en-US")} input tokens ·{" "}
               {usage.tokensOut.toLocaleString("en-US")} output tokens
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              Budget:{" "}
+              {(() => {
+                const b = run.budget;
+                const parts: string[] = [];
+                if (b.maxCostUsd != null) parts.push(`max $${b.maxCostUsd}`);
+                if (b.maxTokens != null)
+                  parts.push(`max ${b.maxTokens.toLocaleString("en-US")} tokens`);
+                if (b.maxImages != null) parts.push(`max ${b.maxImages} images`);
+                if (b.maxNarrationCharacters != null)
+                  parts.push(
+                    `max ${b.maxNarrationCharacters.toLocaleString("en-US")} narration chars`,
+                  );
+                parts.push(
+                  b.allowUnknownCosts ? "unknown costs allowed" : "unknown costs block a cost cap",
+                );
+                return parts.join(" · ");
+              })()}
             </p>
           </div>
           <div className="rounded-[24px] p-5 glass">

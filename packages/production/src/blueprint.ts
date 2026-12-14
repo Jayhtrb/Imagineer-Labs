@@ -505,6 +505,29 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
     });
   }
 
+  // Compatible provider/model fallbacks per role, as identified for this
+  // blueprint (all other available models of the same role). The capability
+  // handlers may only try these alternatives when a provider fails.
+  const fallbacks = neededRoles.map((role) => {
+    const chosen = bindings.find((binding) => binding.role === role);
+    const candidates = modelsByRole.get(role) ?? [];
+    return {
+      role,
+      options: candidates
+        .filter((candidate) => candidate.id !== chosen?.entryId)
+        .slice(0, 6)
+        .map((candidate) => ({
+          entryId: candidate.id,
+          provider: String(candidate.metadata.provider ?? ""),
+          model: String(candidate.metadata.model ?? ""),
+          connectionId:
+            typeof candidate.metadata.connectionId === "string"
+              ? candidate.metadata.connectionId
+              : null,
+        })),
+    };
+  });
+
   // 8. Stage plan (P0 stage vocabulary) and execution inputs.
   const imageBinding = bindings.find((binding) => binding.role === "image");
   const voiceBinding = bindings.find((binding) => binding.role === "voice");
@@ -651,6 +674,7 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
     stagePlan,
     capabilities,
     models: bindings,
+    fallbacks,
     missingRequirements: missing,
     creativeDirection: decision.creativeDirection,
     estimatedCost: cost,

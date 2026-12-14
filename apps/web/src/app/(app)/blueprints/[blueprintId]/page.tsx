@@ -9,18 +9,24 @@ import { FormFeedback } from "@/components/ui/form-feedback";
 import { getBlueprintRecord } from "@/lib/production/blueprints";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
-import { archiveBlueprintFormAction, startFromBlueprintFormAction } from "../actions";
+import {
+  approveBlueprintFormAction,
+  archiveBlueprintFormAction,
+  startFromBlueprintFormAction,
+} from "../actions";
 
 export const metadata: Metadata = { title: "Capability Blueprint" };
 export const maxDuration = 60;
 
 const STATUS_TONE: Record<string, string> = {
-  planned: "border-orange-500/25 bg-orange-500/12 text-orange-700",
+  planned: "border-warning/30 bg-warning/10 text-warning",
+  approved: "border-success/25 bg-success/10 text-success",
   used: "border-success/25 bg-success/10 text-success",
   archived: "border-border bg-white/60 text-muted",
 };
 const STATUS_LABEL: Record<string, string> = {
-  planned: "Planned",
+  planned: "Awaiting approval",
+  approved: "Approved",
   used: "Used in production",
   archived: "Archived",
 };
@@ -434,13 +440,88 @@ export default async function BlueprintDetailPage({
             <h2 className="mb-3 text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
               Actions
             </h2>
-            {record.status === "archived" ? (
+            {record.status === "planned" && (
+              <>
+                <form action={approveBlueprintFormAction} className="mb-3">
+                  <input type="hidden" name="blueprintId" value={record.id} />
+                  <Button type="submit" className="w-full">
+                    Approve blueprint
+                  </Button>
+                </form>
+                <p className="mb-3 text-xs text-muted">
+                  Review the selected capabilities, gaps and stage plan below. Approving the
+                  blueprint is required before a production can be created from it.
+                </p>
+              </>
+            )}
+            {record.status === "archived" && (
               <p className="text-sm text-muted">
                 This blueprint is archived. Re-plan it to create a production.
               </p>
-            ) : (
+            )}
+            {(record.status === "approved" || record.status === "used") && (
               <form action={startFromBlueprintFormAction} className="mb-3">
                 <input type="hidden" name="blueprintId" value={record.id} />
+                <fieldset className="mb-3 flex flex-col gap-2 rounded-[16px] border border-border bg-white/55 p-3">
+                  <legend className="px-1 text-[10px] font-bold tracking-[0.14em] text-subtle uppercase">
+                    Budget (optional)
+                  </legend>
+                  <label className="text-[11px] text-muted">
+                    Max cost USD
+                    <input
+                      name="maxCostUsd"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      placeholder="Unlimited"
+                      className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px] text-muted">
+                      Max tokens
+                      <input
+                        name="maxTokens"
+                        type="number"
+                        min={0}
+                        step={1}
+                        placeholder="Unlimited"
+                        className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
+                      />
+                    </label>
+                    <label className="text-[11px] text-muted">
+                      Max images
+                      <input
+                        name="maxImages"
+                        type="number"
+                        min={0}
+                        step={1}
+                        placeholder="Unlimited"
+                        className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
+                      />
+                    </label>
+                  </div>
+                  <label className="text-[11px] text-muted">
+                    Max narration characters
+                    <input
+                      name="maxNarrationCharacters"
+                      type="number"
+                      min={0}
+                      step={1}
+                      placeholder="Unlimited"
+                      className="mt-1 w-full rounded-[12px] px-3 py-2 text-xs text-foreground neo-field"
+                    />
+                  </label>
+                  <label className="flex items-start gap-2 text-[11px] text-muted">
+                    <input
+                      type="checkbox"
+                      name="allowUnknownCosts"
+                      className="mt-0.5 h-3.5 w-3.5 accent-orange-500"
+                    />
+                    Allow unknown provider costs under a cost cap (off: stop before unpriced
+                    providers)
+                  </label>
+                </fieldset>
                 <Button type="submit" className="w-full">
                   Create production from blueprint
                 </Button>

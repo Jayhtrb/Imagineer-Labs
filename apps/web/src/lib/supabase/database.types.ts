@@ -1285,6 +1285,7 @@ export type Database = {
           height: number;
           id: string;
           locked_at: string | null;
+          media_probe: Json | null;
           output_bytes: number | null;
           output_path: string | null;
           progress: number;
@@ -1311,6 +1312,7 @@ export type Database = {
           height: number;
           id?: string;
           locked_at?: string | null;
+          media_probe?: Json | null;
           output_bytes?: number | null;
           output_path?: string | null;
           progress?: number;
@@ -1336,6 +1338,7 @@ export type Database = {
           height?: number;
           id?: string;
           locked_at?: string | null;
+          media_probe?: Json | null;
           output_bytes?: number | null;
           output_path?: string | null;
           progress?: number;
@@ -2263,7 +2266,9 @@ export type Database = {
       };
       production_runs: {
         Row: {
+          blueprint_id: string | null;
           brief: Json;
+          budget: Json;
           cancel_requested_at: string | null;
           channel_profile_id: string | null;
           channel_profile_version: number | null;
@@ -2279,6 +2284,7 @@ export type Database = {
           plan: Json | null;
           progress: number;
           project_id: string;
+          replanned_from_run_id: string | null;
           started_at: string | null;
           status: string;
           storyboard: Json | null;
@@ -2288,7 +2294,9 @@ export type Database = {
           workspace_id: string;
         };
         Insert: {
+          blueprint_id?: string | null;
           brief?: Json;
+          budget?: Json;
           cancel_requested_at?: string | null;
           channel_profile_id?: string | null;
           channel_profile_version?: number | null;
@@ -2304,6 +2312,7 @@ export type Database = {
           plan?: Json | null;
           progress?: number;
           project_id: string;
+          replanned_from_run_id?: string | null;
           started_at?: string | null;
           status?: string;
           storyboard?: Json | null;
@@ -2313,7 +2322,9 @@ export type Database = {
           workspace_id: string;
         };
         Update: {
+          blueprint_id?: string | null;
           brief?: Json;
+          budget?: Json;
           cancel_requested_at?: string | null;
           channel_profile_id?: string | null;
           channel_profile_version?: number | null;
@@ -2329,6 +2340,7 @@ export type Database = {
           plan?: Json | null;
           progress?: number;
           project_id?: string;
+          replanned_from_run_id?: string | null;
           started_at?: string | null;
           status?: string;
           storyboard?: Json | null;
@@ -2531,6 +2543,42 @@ export type Database = {
           title?: string;
           updated_at?: string;
           workspace_id?: string;
+        };
+        Relationships: [];
+      };
+      production_workers: {
+        Row: {
+          active_runs: Json;
+          concurrency: number;
+          last_seen_at: string;
+          max_steps: number;
+          processed_runs: number;
+          started_at: string;
+          stopped_at: string | null;
+          version: string | null;
+          worker_id: string;
+        };
+        Insert: {
+          active_runs?: Json;
+          concurrency?: number;
+          last_seen_at?: string;
+          max_steps?: number;
+          processed_runs?: number;
+          started_at?: string;
+          stopped_at?: string | null;
+          version?: string | null;
+          worker_id: string;
+        };
+        Update: {
+          active_runs?: Json;
+          concurrency?: number;
+          last_seen_at?: string;
+          max_steps?: number;
+          processed_runs?: number;
+          started_at?: string;
+          stopped_at?: string | null;
+          version?: string | null;
+          worker_id?: string;
         };
         Relationships: [];
       };

@@ -202,6 +202,7 @@ function makeBlueprint(overrides: Partial<ProductionBlueprint> = {}): Production
         notes: "",
       },
     })),
+    fallbacks: [],
     models: [
       {
         role: "planning",

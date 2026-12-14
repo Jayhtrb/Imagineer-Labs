@@ -4,6 +4,7 @@ import {
   CapabilityError,
   ProductionOrchestrator,
   productionBriefSchema,
+  productionBudgetSchema,
   summarizeUsage,
   validateBlueprint,
   type AdvanceResult,
@@ -45,8 +46,12 @@ export interface StartProductionInput {
   workspaceId: string;
   userId: string;
   brief: Record<string, unknown>;
-  /** When set, the production is planned and executed from a validated capability blueprint. */
+  /** When set, the production is planned and executed from an approved capability blueprint. */
   blueprintId?: string | null;
+  /** Per-run budget limits. Defaults to unlimited. */
+  budget?: unknown;
+  /** Internal: links an automatically re-planned run to the failed run it replaces. */
+  replannedFromRunId?: string | null;
 }
 
 export interface StartProductionResult {
@@ -91,6 +96,13 @@ export async function startProduction(
         "This capability blueprint is archived; re-plan it before creating a production.",
         false,
         "blueprint_archived",
+      );
+    }
+    if (blueprintRecord.status !== "approved" && blueprintRecord.status !== "used") {
+      throw new CapabilityError(
+        "This capability blueprint has not been approved. Approve the blueprint before creating a production from it.",
+        false,
+        "blueprint_not_approved",
       );
     }
     const blueprint = blueprintRecord.blueprint;
@@ -148,6 +160,7 @@ export async function startProduction(
       title: blueprint.title,
       summary: blueprint.summary,
       stagePlan: blueprint.stagePlan,
+      fallbacks: blueprint.fallbacks,
       capabilityRoles: blueprint.capabilities
         .filter((selection) => selection.type !== "model")
         .map((selection) => ({
@@ -216,6 +229,16 @@ export async function startProduction(
     channelProfileId: profile?.id ?? null,
   });
 
+  const budgetResult = productionBudgetSchema.safeParse(input.budget ?? {});
+  if (!budgetResult.success) {
+    throw new CapabilityError(
+      `Invalid budget configuration: ${budgetResult.error.issues.map((issue) => issue.message).join("; ")}.`,
+      false,
+      "invalid_budget",
+    );
+  }
+  const budget = budgetResult.data;
+
   const runtime = makeProductionRuntime(db);
   const capabilities = await runtime.registry.discover({ workspaceId });
   const { plan, storyboard } = await planProduction({
@@ -238,6 +261,9 @@ export async function startProduction(
     .insert({
       workspace_id: workspaceId,
       project_id: projectId,
+      blueprint_id: blueprintRecord?.id ?? null,
+      budget: budget as unknown as Json,
+      replanned_from_run_id: input.replannedFromRunId ?? null,
       channel_profile_id: profile?.id ?? null,
       channel_profile_version: profile?.version ?? null,
       title: plan.title.slice(0, 200),
@@ -292,6 +318,14 @@ export async function startProduction(
         ...(blueprintRecord
           ? { blueprintId: blueprintRecord.id, blueprintTitle: blueprintRecord.blueprint.title }
           : {}),
+        ...(input.replannedFromRunId ? { replannedFromRunId: input.replannedFromRunId } : {}),
+        budget: {
+          maxCostUsd: budget.maxCostUsd ?? null,
+          allowUnknownCosts: budget.allowUnknownCosts,
+          maxTokens: budget.maxTokens ?? null,
+          maxImages: budget.maxImages ?? null,
+          maxNarrationCharacters: budget.maxNarrationCharacters ?? null,
+        },
         director: {
           mode: plan.director.mode,
           model: plan.director.model,

@@ -1,4 +1,10 @@
-import { type CapabilityRegistry, CapabilityError } from "./capabilities";
+import {
+  type CapabilityBudgetEstimate,
+  type CapabilityContext,
+  type CapabilityRegistry,
+  type CapabilityResult,
+  CapabilityError,
+} from "./capabilities";
 import {
   type Deliverable,
   type ProductionEventRecord,
@@ -46,6 +52,14 @@ export interface ProductionOrchestratorOptions {
   staleStageMs?: number;
   /** Maximum stage executions/polls per advance() call. */
   maxSteps?: number;
+  /**
+   * Standard invocation adapter (approval, permissions, timeouts, credential
+   * isolation). When omitted the registry is invoked directly (tests/legacy).
+   */
+  invokeCapability?: (
+    capabilityId: string,
+    context: CapabilityContext,
+  ) => Promise<CapabilityResult>;
 }
 
 export interface AdvanceResult {
@@ -139,6 +153,10 @@ export class ProductionOrchestrator {
   private readonly lockTtlMs: number;
   private readonly staleStageMs: number;
   private readonly maxSteps: number;
+  private readonly invokeCapability?: (
+    capabilityId: string,
+    context: CapabilityContext,
+  ) => Promise<CapabilityResult>;
 
   constructor(
     private readonly store: ProductionStore,
@@ -149,6 +167,7 @@ export class ProductionOrchestrator {
     this.lockTtlMs = options.lockTtlMs ?? DEFAULT_LOCK_TTL_MS;
     this.staleStageMs = options.staleStageMs ?? DEFAULT_STALE_STAGE_MS;
     this.maxSteps = Math.max(1, options.maxSteps ?? DEFAULT_MAX_STEPS);
+    this.invokeCapability = options.invokeCapability;
   }
 
   /** Runs ready stages (and polls waiting ones) until none can run or maxSteps. */
@@ -311,6 +330,135 @@ export class ProductionOrchestrator {
     await this.store.appendEvent({ runId, stageKey, level, type, message, data, createdAt });
   }
 
+  /**
+   * Pre-flight budget check. It sums committed usage (planning + all stage
+   * usage records) and asks the capability for its per-invocation estimate.
+   * A cost cap blocks whenever the invocation's cost cannot be verified from
+   * configured prices, unless the run explicitly allows unknown costs.
+   */
+  private async budgetBlock(
+    run: ProductionRunRecord,
+    stage: ProductionStageRecord,
+    stages: readonly ProductionStageRecord[],
+  ): Promise<{ message: string; details: Record<string, unknown> } | null> {
+    const capabilityId = stage.capability;
+    if (!capabilityId) return null;
+    const budget = run.budget ?? { allowUnknownCosts: false };
+    const hasLimits =
+      budget.maxCostUsd != null ||
+      budget.maxTokens != null ||
+      budget.maxImages != null ||
+      budget.maxNarrationCharacters != null;
+    if (!hasLimits) return null;
+
+    const capability = this.registry.get(capabilityId);
+    const stageOutputs = Object.fromEntries(stages.map((item) => [item.key, item.output ?? null]));
+    let estimate: CapabilityBudgetEstimate = { costUsd: null };
+    try {
+      if (capability?.budget) {
+        estimate = await capability.budget.estimate({
+          run,
+          stage,
+          workspaceId: run.workspaceId,
+          input: stage.input ?? {},
+          previousOutput: stage.output ?? null,
+          stageOutputs,
+        });
+      }
+    } catch {
+      estimate = { costUsd: null };
+    }
+
+    let usedTokens = 0;
+    let usedImages = 0;
+    let usedChars = 0;
+    let usedCost = 0;
+    for (const usage of [
+      ...(run.plan?.director.usage ?? []),
+      ...stages.flatMap((item) => item.usage ?? []),
+    ]) {
+      const quantity = (usage.input ?? 0) + (usage.output ?? 0);
+      if (usage.unit === "tokens") usedTokens += quantity;
+      else if (usage.unit === "images") usedImages += quantity;
+      else if (usage.unit === "characters") usedChars += quantity;
+      if (usage.costUsd != null) usedCost += usage.costUsd;
+    }
+    usedCost = Math.max(
+      usedCost,
+      run.plan?.director.costUsd ?? 0,
+      stages.reduce((sum, item) => sum + (item.costUsd ?? 0), 0),
+    );
+    const details = {
+      capability: capabilityId,
+      limits: {
+        maxCostUsd: budget.maxCostUsd ?? null,
+        maxTokens: budget.maxTokens ?? null,
+        maxImages: budget.maxImages ?? null,
+        maxNarrationCharacters: budget.maxNarrationCharacters ?? null,
+        allowUnknownCosts: budget.allowUnknownCosts ?? false,
+      },
+      used: {
+        costUsd: Math.round(usedCost * 1e6) / 1e6,
+        tokens: usedTokens,
+        images: usedImages,
+        characters: usedChars,
+      },
+      estimate,
+    };
+
+    if (budget.maxCostUsd != null) {
+      if (estimate.costUsd == null) {
+        if (!budget.allowUnknownCosts) {
+          return {
+            message:
+              `the cost of "${capabilityId}" cannot be verified because provider pricing is unknown (no configured price covers this invocation). ` +
+              "The run stopped before calling the provider so the cost limit cannot be exceeded. Configure pricing in the API Hub or allow unknown costs explicitly.",
+            details,
+          };
+        }
+        if (stage.status !== "waiting") {
+          await this.event(
+            run.id,
+            stage.key,
+            "warn",
+            "budget.unknown_cost_allowed",
+            `Running "${stage.title}" with unknown provider pricing under maxCostUsd=${budget.maxCostUsd} (allowUnknownCosts is enabled).`,
+            details,
+          );
+        }
+      } else if (usedCost + estimate.costUsd > budget.maxCostUsd + 1e-9) {
+        return {
+          message:
+            `spending ${estimate.costUsd.toFixed(6)} USD on "${capabilityId}" would exceed maxCostUsd=${budget.maxCostUsd} ` +
+            `(already committed ${usedCost.toFixed(6)} USD).`,
+          details,
+        };
+      }
+    }
+    if (budget.maxTokens != null && usedTokens + (estimate.tokens ?? 0) > budget.maxTokens) {
+      return {
+        message: `"${capabilityId}" needs ${estimate.tokens ?? 0} token(s); ${usedTokens} already used, maxTokens=${budget.maxTokens}.`,
+        details,
+      };
+    }
+    if (budget.maxImages != null && usedImages + (estimate.images ?? 0) > budget.maxImages) {
+      return {
+        message: `"${capabilityId}" needs ${estimate.images ?? 0} image(s); ${usedImages} already used, maxImages=${budget.maxImages}.`,
+        details,
+      };
+    }
+    if (
+      budget.maxNarrationCharacters != null &&
+      usedChars + (estimate.characters ?? 0) > budget.maxNarrationCharacters
+    ) {
+      return {
+        message: `"${capabilityId}" needs ${estimate.characters ?? 0} narration character(s); ${usedChars} already used, maxNarrationCharacters=${budget.maxNarrationCharacters}.`,
+        details,
+      };
+    }
+    return null;
+  }
+
   private async recoverStaleStages(runId: string, nowMs: number): Promise<void> {
     const nowIso = new Date(nowMs).toISOString();
     const stages = await this.store.listStages(runId);
@@ -458,6 +606,25 @@ export class ProductionOrchestrator {
       return "skipped";
     }
 
+    const blocked = await this.budgetBlock(run, stage, stages);
+    if (blocked) {
+      await this.event(
+        run.id,
+        stage.key,
+        "warn",
+        "budget.blocked",
+        `Stopped before running "${stage.title}": ${blocked.message}`,
+        blocked.details,
+      );
+      return this.failStage(
+        run,
+        stage,
+        `Budget limit: ${blocked.message}`,
+        false,
+        new Date(this.now()).toISOString(),
+      );
+    }
+
     const isPoll = stage.status === "waiting";
     const startedMs = this.now();
     const nowIso = new Date(startedMs).toISOString();
@@ -491,7 +658,7 @@ export class ProductionOrchestrator {
     };
 
     try {
-      const result = await this.registry.invoke(capabilityId, {
+      const invocationContext: CapabilityContext = {
         run: { ...run, id: run.id },
         stage: liveStage,
         workspaceId: run.workspaceId,
@@ -509,7 +676,10 @@ export class ProductionOrchestrator {
             data ?? {},
           );
         },
-      });
+      };
+      const result = this.invokeCapability
+        ? await this.invokeCapability(capabilityId, invocationContext)
+        : await this.registry.invoke(capabilityId, invocationContext);
 
       const finishedMs = this.now();
       const finishedIso = new Date(finishedMs).toISOString();

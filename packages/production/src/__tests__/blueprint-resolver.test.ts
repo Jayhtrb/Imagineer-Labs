@@ -487,6 +487,14 @@ describe("intent → capability blueprint resolution", () => {
 
     // 1. 2D animated explainer: images + motion + narration, no missing core; unavailable workflow gap + native alternative.
     const explainer = results.explainer2d!;
+    // Compatible model fallbacks come from the blueprint (planning has an alternative; image/voice have none in fixtures).
+    expect(
+      explainer.fallbacks
+        .find((item) => item.role === "planning")
+        ?.options.map((item) => item.entryId),
+    ).toEqual(["model:gemini:gemini-2.5-flash"]);
+    expect(explainer.fallbacks.find((item) => item.role === "image")?.options).toEqual([]);
+    expect(explainer.fallbacks.find((item) => item.role === "voice")?.options).toEqual([]);
     expect(explainer.capabilities.map((item) => item.entryId)).toEqual(
       expect.arrayContaining([
         "image.generate",

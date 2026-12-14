@@ -14,12 +14,14 @@ export const metadata: Metadata = { title: "Capability Blueprints" };
 export const maxDuration = 60;
 
 const STATUS_TONE: Record<string, string> = {
-  planned: "border-orange-500/25 bg-orange-500/12 text-orange-700",
+  planned: "border-warning/30 bg-warning/10 text-warning",
+  approved: "border-success/25 bg-success/10 text-success",
   used: "border-success/25 bg-success/10 text-success",
   archived: "border-border bg-white/60 text-muted",
 };
 const STATUS_LABEL: Record<string, string> = {
-  planned: "Planned",
+  planned: "Awaiting approval",
+  approved: "Approved",
   used: "Used in production",
   archived: "Archived",
 };

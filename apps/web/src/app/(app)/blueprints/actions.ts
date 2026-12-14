@@ -7,7 +7,12 @@ import { ASPECT_RATIOS, PLATFORM_IDS } from "@imagineer/director";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { archiveBlueprint, getBlueprintRecord, planBlueprint } from "@/lib/production/blueprints";
+import {
+  approveBlueprint,
+  archiveBlueprint,
+  getBlueprintRecord,
+  planBlueprint,
+} from "@/lib/production/blueprints";
 import { startProduction } from "@/lib/production/service";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/tenant";
@@ -19,6 +24,28 @@ export interface PlanBlueprintState {
 function field(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function parseBudget(formData: FormData): Record<string, unknown> {
+  const budget: Record<string, unknown> = {};
+  const numeric = (key: string): number | null => {
+    const raw = field(formData, key);
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  };
+  const maxCostUsd = numeric("maxCostUsd");
+  if (maxCostUsd != null) budget.maxCostUsd = maxCostUsd;
+  const maxTokens = numeric("maxTokens");
+  if (maxTokens != null) budget.maxTokens = Math.round(maxTokens);
+  const maxImages = numeric("maxImages");
+  if (maxImages != null) budget.maxImages = Math.round(maxImages);
+  const maxNarrationCharacters = numeric("maxNarrationCharacters");
+  if (maxNarrationCharacters != null) {
+    budget.maxNarrationCharacters = Math.round(maxNarrationCharacters);
+  }
+  budget.allowUnknownCosts = formData.get("allowUnknownCosts") === "on";
+  return budget;
 }
 
 const intentSchema = z
@@ -123,6 +150,7 @@ export async function startFromBlueprintFormAction(formData: FormData): Promise<
       userId: viewer.user.id,
       brief,
       blueprintId,
+      budget: parseBudget(formData),
     });
     runId = result.runId;
   } catch (error) {
@@ -137,6 +165,32 @@ export async function startFromBlueprintFormAction(formData: FormData): Promise<
   revalidatePath("/productions");
   revalidatePath(`/blueprints/${blueprintId}`);
   redirect(`/productions/${runId}`);
+}
+
+/** Human sign-off on a planned blueprint; required before a production can be created. */
+export async function approveBlueprintFormAction(formData: FormData): Promise<void> {
+  const blueprintId = field(formData, "blueprintId");
+  if (!blueprintId) redirect("/blueprints");
+  const viewer = await getViewerContext();
+  const workspace = viewer.activeWorkspace;
+  if (!viewer.user || !workspace || !hasRoleAtLeast(workspace.role, "member")) {
+    redirect(
+      `/blueprints/${blueprintId}?error=${encodeURIComponent("You need member access to approve a blueprint.")}`,
+    );
+  }
+  try {
+    const db = await createClient();
+    await approveBlueprint(db, workspace.id, blueprintId);
+  } catch (error) {
+    redirect(
+      `/blueprints/${blueprintId}?error=${encodeURIComponent(
+        error instanceof Error ? error.message : "The blueprint could not be approved.",
+      )}`,
+    );
+  }
+  revalidatePath("/blueprints");
+  revalidatePath(`/blueprints/${blueprintId}`);
+  redirect(`/blueprints/${blueprintId}`);
 }
 
 export async function archiveBlueprintFormAction(formData: FormData): Promise<void> {

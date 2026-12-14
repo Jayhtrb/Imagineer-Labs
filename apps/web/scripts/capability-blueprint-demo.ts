@@ -142,7 +142,8 @@ async function main(): Promise<void> {
 
   const { evaluateExternalCapabilities } = await import("@/lib/production/evaluations");
   const catalogueLib = await import("@/lib/production/catalogue");
-  const { planBlueprint, getBlueprintRecord } = await import("@/lib/production/blueprints");
+  const { approveBlueprint, getBlueprintRecord, planBlueprint } =
+    await import("@/lib/production/blueprints");
   const { startProduction, advanceProductionRun } = await import("@/lib/production/service");
   const { validateBlueprint } = await import("@imagineer/production");
 
@@ -288,7 +289,8 @@ async function main(): Promise<void> {
   if (diagram && process.env.SKIP_PRODUCTION !== "1") {
     const record = await getBlueprintRecord(db, workspaceId, diagram.blueprintId);
     if (record) {
-      const blueprint = record.blueprint;
+      const approved = await approveBlueprint(db, workspaceId, record.id);
+      const blueprint = approved.blueprint;
       const stageTypes = new Set(blueprint.stagePlan.map((stage) => stage.type));
       const brief: Record<string, unknown> = {
         topic: blueprint.intent.slice(0, 480),

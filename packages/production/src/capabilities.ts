@@ -75,10 +75,39 @@ export interface CapabilityAvailabilityContext {
   run?: ProductionRunRecord | null;
 }
 
+export interface CapabilityBudgetContext {
+  run: ProductionRunRecord;
+  stage: ProductionStageRecord;
+  workspaceId: string;
+  input: Record<string, unknown>;
+  previousOutput: Record<string, unknown> | null;
+  stageOutputs: Record<string, Record<string, unknown> | null>;
+}
+
+/**
+ * Per-invocation budget estimate. `costUsd: null` means the cost cannot be
+ * verified from configured prices — a run with a cost cap must not call the
+ * provider unless it explicitly allows unknown costs.
+ */
+export interface CapabilityBudgetEstimate {
+  costUsd: number | null;
+  tokens?: number;
+  images?: number;
+  characters?: number;
+}
+
+export interface CapabilityBudgetPolicy {
+  estimate(
+    context: CapabilityBudgetContext,
+  ): Promise<CapabilityBudgetEstimate> | CapabilityBudgetEstimate;
+}
+
 export interface Capability {
   readonly descriptor: CapabilityDescriptor;
   availability(context: CapabilityAvailabilityContext): Promise<CapabilityAvailability>;
   execute(context: CapabilityContext): Promise<CapabilityResult>;
+  /** Optional budget estimate used by the orchestrator before each invocation. */
+  budget?: CapabilityBudgetPolicy;
 }
 
 export class CapabilityError extends Error {

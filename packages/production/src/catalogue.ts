@@ -1,6 +1,11 @@
 import { ASPECT_RATIOS, PLATFORM_IDS } from "@imagineer/director";
 import { z } from "zod";
-import { stagePlanSchema, usageRecordSchema, validateStageGraph } from "./schema";
+import {
+  productionModelFallbackSchema,
+  stagePlanSchema,
+  usageRecordSchema,
+  validateStageGraph,
+} from "./schema";
 
 /**
  * Unified capability catalogue contracts (P1). The catalogue merges every
@@ -199,6 +204,8 @@ export const productionBlueprintSchema = z.object({
   stagePlan: z.array(stagePlanSchema).min(2).max(24),
   capabilities: z.array(blueprintSelectionSchema).min(1).max(40),
   models: z.array(blueprintModelBindingSchema).max(8).default([]),
+  /** Compatible provider/model fallbacks per binding role (from the blueprint). */
+  fallbacks: z.array(productionModelFallbackSchema).max(3).default([]),
   missingRequirements: z.array(blueprintMissingSchema).max(20).default([]),
   creativeDirection: blueprintCreativeDirectionSchema,
   estimatedCost: blueprintCostEstimateSchema,
@@ -220,7 +227,7 @@ export const productionBlueprintSchema = z.object({
 });
 export type ProductionBlueprint = z.infer<typeof productionBlueprintSchema>;
 
-export const BLUEPRINT_STATUSES = ["planned", "used", "archived"] as const;
+export const BLUEPRINT_STATUSES = ["planned", "approved", "used", "archived"] as const;
 export type BlueprintStatus = (typeof BLUEPRINT_STATUSES)[number];
 
 export interface ProductionBlueprintRecord {

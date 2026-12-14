@@ -143,11 +143,87 @@ export function NewProductionForm({ profiles }: { profiles: ProfileOption[] }) {
           </span>
         </label>
       </fieldset>
+      <fieldset className="flex flex-col gap-3 rounded-[18px] border border-border bg-white/45 p-3.5">
+        <legend className="px-1 text-[11px] font-bold tracking-[0.14em] text-subtle uppercase">
+          Budget limits (optional, enforced before every stage)
+        </legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="maxCostUsd" className={LABEL}>
+              Max provider cost (USD)
+            </label>
+            <input
+              id="maxCostUsd"
+              name="maxCostUsd"
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder="Unlimited"
+              className={FIELD}
+            />
+          </div>
+          <div>
+            <label htmlFor="maxTokens" className={LABEL}>
+              Max tokens
+            </label>
+            <input
+              id="maxTokens"
+              name="maxTokens"
+              type="number"
+              min={0}
+              step={1}
+              placeholder="Unlimited"
+              className={FIELD}
+            />
+          </div>
+          <div>
+            <label htmlFor="maxImages" className={LABEL}>
+              Max generated images
+            </label>
+            <input
+              id="maxImages"
+              name="maxImages"
+              type="number"
+              min={0}
+              step={1}
+              placeholder="Unlimited"
+              className={FIELD}
+            />
+          </div>
+          <div>
+            <label htmlFor="maxNarrationCharacters" className={LABEL}>
+              Max narration characters
+            </label>
+            <input
+              id="maxNarrationCharacters"
+              name="maxNarrationCharacters"
+              type="number"
+              min={0}
+              step={1}
+              placeholder="Unlimited"
+              className={FIELD}
+            />
+          </div>
+        </div>
+        <label className="flex items-start gap-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            name="allowUnknownCosts"
+            className="mt-0.5 h-4 w-4 accent-orange-500"
+          />
+          <span>
+            Allow unknown provider costs when a cost cap is set. Off by default: if pricing is not
+            configured, the run stops safely <strong>before</strong> the provider is called rather
+            than risk exceeding the cap.
+          </span>
+        </label>
+      </fieldset>
       <p className="rounded-[14px] bg-white/50 px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-        Autopilot is on: the AI Director plans the production and the orchestrator advances it
-        automatically. The finished package stays{" "}
-        <strong className="text-foreground">Awaiting review</strong> — nothing is published
-        automatically.
+        The AI Director plans the production now; the{" "}
+        <strong className="text-foreground">background production worker</strong> executes the
+        persisted stages. You can close this tab — the production keeps running. The finished
+        package stays <strong className="text-foreground">Awaiting review</strong> — nothing is
+        published automatically.
       </p>
       <FormFeedback state={{ error: state.error }} />
       <Button type="submit" disabled={pending} className="w-full">

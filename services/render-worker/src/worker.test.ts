@@ -51,9 +51,18 @@ function fakeDb({
   });
   const uploads: { path: string; contentType: string; bytes: number }[] = [];
   const downloads: string[] = [];
+  const probeUpdates: Record<string, unknown>[] = [];
   const db = {
     rpc,
     from: (table: string) => {
+      if (table === "render_jobs") {
+        return {
+          update: (patch: Record<string, unknown>) => {
+            probeUpdates.push(patch);
+            return { eq: async () => ({ error: null }) };
+          },
+        };
+      }
       expect(table).toBe("voice_generations");
       let id = "";
       const b = {
@@ -78,7 +87,7 @@ function fakeDb({
       }),
     },
   };
-  return { db: db as unknown as SupabaseClient, rpc, uploads, downloads };
+  return { db: db as unknown as SupabaseClient, rpc, uploads, downloads, probeUpdates };
 }
 
 const config = { workerId: "test-worker", staleSeconds: 900, assetHosts: [] };
