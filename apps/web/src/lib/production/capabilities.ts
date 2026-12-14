@@ -1,0 +1,1455 @@
+import "server-only";
+
+import {
+  CapabilityError,
+  CapabilityRegistry,
+  channelProfileContentSchema,
+  resolveStoryboardIds,
+  sceneDurationSeconds,
+  storyboardSchema,
+  type Capability,
+  type CapabilityAvailability,
+  type CapabilityContext,
+  type CapabilityResult,
+  type ChannelProfileContent,
+  type Deliverable,
+  type ProductionRunRecord,
+  type Storyboard,
+  type StoryboardScene,
+  type UsageRecord,
+} from "@imagineer/production";
+import type { AspectRatio, ImageProviderId } from "@imagineer/images";
+import { listModelOptions } from "@/lib/director/service";
+import {
+  createCompositionFromSpec,
+  getComposition,
+  requestRender,
+  type DB,
+} from "@/lib/video/service";
+import {
+  generateCandidates,
+  listImageModels,
+  proposeCustom,
+  reviewCandidate,
+} from "@/lib/visual-assets/service";
+import { insertImageIntoScene } from "@/lib/visual-assets/studio";
+import {
+  createSegment,
+  generateSegment,
+  listVoiceConnections,
+  listVoices,
+  placeSegmentOnTimeline,
+} from "@/lib/voice/service";
+import { ensureProductionAsset } from "./assets";
+import { completeChat } from "./llm";
+import { estimateUsageCost } from "./pricing";
+
+/**
+ * Capability implementations. Each one wraps an existing engine/service — the
+ * AI Director discovers capabilities and the orchestrator invokes them; the
+ * engines themselves are not rebuilt here. Capabilities that have no working
+ * engine today are registered as explicitly UNAVAILABLE with a reason.
+ */
+
+type AvailabilityCheck = (workspaceId: string) => Promise<CapabilityAvailability>;
+type Executor = (context: CapabilityContext) => Promise<CapabilityResult>;
+
+function capability(input: {
+  id: string;
+  name: string;
+  description: string;
+  kind: Capability["descriptor"]["kind"];
+  providers?: string[];
+  availability: AvailabilityCheck;
+  execute: Executor;
+}): Capability {
+  return {
+    descriptor: {
+      id: input.id,
+      name: input.name,
+      description: input.description,
+      kind: input.kind,
+      providers: input.providers ?? [],
+    },
+    availability: async (context) => input.availability(context.workspaceId),
+    execute: input.execute,
+  };
+}
+
+function unavailableCapability(input: {
+  id: string;
+  name: string;
+  description: string;
+  kind: Capability["descriptor"]["kind"];
+  providers?: string[];
+  reason: string;
+}): Capability {
+  return capability({
+    id: input.id,
+    name: input.name,
+    description: input.description,
+    kind: input.kind,
+    providers: input.providers ?? [],
+    availability: async () => ({
+      available: false,
+      reason: input.reason,
+      providers: input.providers ?? [],
+    }),
+    execute: async () => {
+      throw new CapabilityError(input.reason, false, "unavailable");
+    },
+  });
+}
+
+function local(): CapabilityAvailability {
+  return { available: true, providers: [] };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+async function loadProfileContent(
+  db: DB,
+  run: Pick<ProductionRunRecord, "workspaceId" | "channelProfileId">,
+): Promise<ChannelProfileContent | null> {
+  if (!run.channelProfileId) return null;
+  const { data } = await db
+    .from("channel_profiles")
+    .select("content")
+    .eq("id", run.channelProfileId)
+    .maybeSingle();
+  if (!data) return null;
+  const parsed = channelProfileContentSchema.safeParse(data.content);
+  return parsed.success ? parsed.data : null;
+}
+
+function requireStoryboard(run: ProductionRunRecord): Storyboard {
+  if (!run.storyboard) {
+    throw new CapabilityError(
+      "The storyboard has not been created yet.",
+      false,
+      "missing_storyboard",
+    );
+  }
+  return run.storyboard;
+}
+
+function requireComposition(context: CapabilityContext): string {
+  const compositionId = textOf(context.stageOutputs.editing?.compositionId);
+  if (!compositionId) {
+    throw new CapabilityError(
+      "The composition has not been assembled yet.",
+      false,
+      "missing_composition",
+    );
+  }
+  return compositionId;
+}
+
+// ─── Local deterministic capabilities ──────────────────────────────────────
+
+function briefCompileCapability(db: DB): Capability {
+  return capability({
+    id: "brief.compile",
+    name: "Brief compiler",
+    description:
+      "Combines the user brief with channel identity, visual rules and narration preferences into one validated brief document.",
+    kind: "text",
+    availability: async () => local(),
+    execute: async ({ run }) => {
+      const profile = await loadProfileContent(db, run);
+      const nameRow = run.channelProfileId
+        ? await db
+            .from("channel_profiles")
+            .select("name, version")
+            .eq("id", run.channelProfileId)
+            .maybeSingle()
+        : null;
+      const briefDocument = {
+        topic: run.brief.topic,
+        creativeBrief: run.brief.creativeBrief ?? "",
+        audience: run.brief.audience ?? profile?.audience ?? "",
+        tone: run.brief.tone ?? profile?.tone ?? "",
+        language: run.brief.language ?? profile?.language ?? "en",
+        format: {
+          platform: run.brief.platform,
+          aspectRatio: run.brief.aspectRatio,
+          durationSeconds: run.brief.durationSeconds,
+        },
+        channel: profile
+          ? {
+              name: nameRow?.data?.name ?? null,
+              version: nameRow?.data?.version ?? run.channelProfileVersion,
+              identity: profile.identity,
+              visualStyle: profile.visualStyle,
+              narration: {
+                enabled: profile.narration.enabled,
+                pace: profile.narration.pace,
+                notes: profile.narration.notes,
+              },
+              rules: profile.rules,
+              recurringAssets: profile.recurringAssets,
+            }
+          : null,
+        conditions: {
+          includeImages: run.brief.includeImages,
+          includeNarration: run.brief.includeNarration,
+          includeResearch: run.brief.includeResearch,
+          includeSceneProduction: run.brief.includeSceneProduction,
+        },
+        autopilot: run.brief.autopilot,
+        humanReviewRequired: true,
+      };
+      return { status: "succeeded", output: { briefDocument } };
+    },
+  });
+}
+
+function scriptCompileCapability(): Capability {
+  return capability({
+    id: "script.compile",
+    name: "Script compiler",
+    description:
+      "Compiles the storyboard narration into a formatted shooting script with timing estimates.",
+    kind: "text",
+    availability: async () => local(),
+    execute: async ({ run }) => {
+      const storyboard = requireStoryboard(run);
+      const sections = storyboard.scenes.map((scene, index) => {
+        const narration = scene.shots
+          .map((shot) => shot.narration.trim())
+          .filter(Boolean)
+          .join(" ");
+        return `SCENE ${index + 1} — ${scene.title}\n${narration || "(no narration)"}`;
+      });
+      const script = sections.join("\n\n");
+      const wordCount = script.split(/\s+/).filter(Boolean).length;
+      return {
+        status: "succeeded",
+        output: {
+          script,
+          wordCount,
+          estimatedNarrationSeconds: Math.round((wordCount / 2.5) * 10) / 10,
+          sceneCount: storyboard.scenes.length,
+        },
+      };
+    },
+  });
+}
+
+function storyboardCompileCapability(): Capability {
+  return capability({
+    id: "storyboard.compile",
+    name: "Storyboard compiler",
+    description:
+      "Validates and normalizes scenes, shots, timing and transitions into the shared shot schema.",
+    kind: "text",
+    availability: async () => local(),
+    execute: async ({ run }) => {
+      if (!run.storyboard) {
+        throw new CapabilityError(
+          "The storyboard has not been created yet.",
+          false,
+          "missing_storyboard",
+        );
+      }
+      const parsed = storyboardSchema.parse(resolveStoryboardIds(run.storyboard));
+      return {
+        status: "succeeded",
+        output: {
+          storyboard: parsed,
+          totalDurationSeconds: parsed.totalDurationSeconds,
+          sceneCount: parsed.scenes.length,
+          shotCount: parsed.scenes.reduce((sum, scene) => sum + scene.shots.length, 0),
+        },
+      };
+    },
+  });
+}
+
+function compositionAssembleCapability(db: DB): Capability {
+  const COLOR =
+    /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\)|transparent)$/;
+  const pickColor = (value: string | undefined, fallback: string) =>
+    value && COLOR.test(value.trim()) ? value.trim() : fallback;
+
+  return capability({
+    id: "composition.assemble",
+    name: "Composition assembler",
+    description:
+      "Builds a validated video composition (scenes, headline layers, transitions, subtitles) from the storyboard using the existing Video Core model.",
+    kind: "render",
+    availability: async () => local(),
+    execute: async ({ run, log }) => {
+      const storyboard = requireStoryboard(run);
+      const format = run.plan?.format ?? {
+        platform: run.brief.platform,
+        aspectRatio: run.brief.aspectRatio,
+        width:
+          run.brief.aspectRatio === "9:16"
+            ? 1080
+            : run.brief.aspectRatio === "1:1"
+              ? 1080
+              : run.brief.aspectRatio === "4:5"
+                ? 1080
+                : 1920,
+        height:
+          run.brief.aspectRatio === "9:16"
+            ? 1920
+            : run.brief.aspectRatio === "1:1"
+              ? 1080
+              : run.brief.aspectRatio === "4:5"
+                ? 1350
+                : 1080,
+        fps: 30,
+        durationSeconds: run.brief.durationSeconds,
+      };
+      const profile = await loadProfileContent(db, run);
+      const palette = profile?.visualStyle.palette ?? [];
+      const background = pickColor(palette[0], "#0b1220");
+      const accent = pickColor(palette[1], "#ff5a36");
+      const { width, height, fps } = format;
+      const headlineSize = Math.round(Math.min(width, height) * 0.06);
+      const kickerSize = Math.max(18, Math.round(headlineSize * 0.42));
+
+      const scenes = storyboard.scenes.map((scene, index) => {
+        const shot = scene.shots[0];
+        const durationSeconds = sceneDurationSeconds(scene);
+        const frames = Math.max(1, Math.round(durationSeconds * fps));
+        const headline = (shot?.onScreenText || scene.title).slice(0, 140);
+        const showKicker = Boolean(shot?.onScreenText) && scene.title !== headline;
+        const layers: Array<Record<string, unknown>> = [
+          {
+            id: "accent-bar",
+            name: "Accent bar",
+            type: "shape",
+            shape: "rect",
+            x: width / 2,
+            y: height * 0.645,
+            width: Math.round(Math.min(width, height) * 0.1),
+            height: Math.max(4, Math.round(height * 0.007)),
+            cornerRadius: 3,
+            fill: accent,
+            enter: { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) },
+          },
+          {
+            id: "headline",
+            name: "Headline",
+            type: "text",
+            text: headline,
+            x: width / 2,
+            y: height * 0.73,
+            fontSize: headlineSize,
+            fontWeight: 800,
+            fill: "#ffffff",
+            align: "middle",
+            lineHeight: 1.1,
+            shadow: { color: "rgba(0,0,0,0.55)", blur: 18, offsetY: 4 },
+            enter: {
+              type: "slideUp",
+              durationInFrames: Math.min(18, Math.round(fps * 0.6)),
+              easing: "easeOut",
+              distance: Math.round(height * 0.05),
+            },
+          },
+        ];
+        if (showKicker) {
+          layers.push({
+            id: "kicker",
+            name: "Scene title",
+            type: "text",
+            text: scene.title.toUpperCase().slice(0, 80),
+            x: width / 2,
+            y: height * 0.665,
+            fontSize: kickerSize,
+            fontWeight: 700,
+            fill: accent,
+            align: "middle",
+            letterSpacing: 4,
+            enter: { type: "fade", durationInFrames: Math.min(12, Math.round(fps * 0.4)) },
+          });
+        }
+        const transition = shot?.transitionIn ?? "fade";
+        return {
+          id: scene.id,
+          name: scene.title.slice(0, 80),
+          durationInFrames: frames,
+          background,
+          ...(index > 0 && transition !== "cut"
+            ? {
+                transitionIn: {
+                  type: transition,
+                  durationInFrames: Math.min(24, Math.round(fps * 0.5)),
+                },
+              }
+            : {}),
+          layers,
+        };
+      });
+
+      const spec = {
+        schemaVersion: 1,
+        name: run.title.slice(0, 120),
+        width,
+        height,
+        fps,
+        background,
+        scenes,
+        assets: {},
+        audio: [],
+        subtitles: [],
+        audioMix: {
+          music: 1,
+          voiceover: 1,
+          dialogue: 1,
+          sfx: 1,
+          ducking: { enabled: true, musicLevel: 0.3, fadeFrames: 6 },
+        },
+        subtitleStyle: {
+          burnIn: true,
+          fontSize: Math.round(height * 0.035),
+          color: "#ffffff",
+          background: "rgba(11,12,15,0.72)",
+          marginBottom: Math.round(height * 0.06),
+        },
+      };
+
+      const compositionId = await createCompositionFromSpec(db, {
+        workspaceId: run.workspaceId,
+        projectId: run.projectId,
+        spec,
+        source: "director",
+        summary: `Production run: ${run.title}`,
+      });
+      await log("Composition assembled.", { compositionId, scenes: scenes.length });
+      return {
+        status: "succeeded",
+        output: {
+          compositionId,
+          width,
+          height,
+          fps,
+          sceneCount: scenes.length,
+          durationInFrames: scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0),
+          totalDurationSeconds: storyboard.totalDurationSeconds,
+        },
+      };
+    },
+  });
+}
+
+// ─── AI capabilities backed by existing services ───────────────────────────
+
+function textGenerateCapability(db: DB): Capability {
+  return capability({
+    id: "text.generate",
+    name: "Text generation",
+    description:
+      "Chat completion through the healthy LLM connections in the API Hub (planning, script and copy tasks).",
+    kind: "text",
+    availability: async (workspaceId) => {
+      const options = (await listModelOptions(db, workspaceId)).filter(
+        (option) =>
+          option.connectionId !== "mock" && option.status === "healthy" && option.defaultModel,
+      );
+      if (options.length === 0) {
+        return {
+          available: false,
+          reason: "No healthy chat model is connected in the API Hub.",
+          providers: [],
+        };
+      }
+      return {
+        available: true,
+        providers: [...new Set(options.map((option) => option.providerName))],
+      };
+    },
+    execute: async (context) => {
+      const prompt = textOf(context.input.prompt);
+      if (!prompt) {
+        throw new CapabilityError("text.generate needs a prompt.", false, "invalid_input");
+      }
+      const system =
+        textOf(context.input.system) ??
+        "You are a concise, accurate assistant for a video production studio.";
+      const { text, usage } = await completeChat(db, context.workspaceId, {
+        task: "production.text",
+        system,
+        messages: [{ role: "user", content: prompt.slice(0, 12_000) }],
+        ...(typeof context.input.temperature === "number"
+          ? { temperature: context.input.temperature }
+          : {}),
+        ...(typeof context.input.maxTokens === "number"
+          ? { maxTokens: context.input.maxTokens }
+          : {}),
+      });
+      return {
+        status: "succeeded",
+        output: { text },
+        provider: usage.provider,
+        model: usage.model,
+        usage: usage.usage,
+      };
+    },
+  });
+}
+
+async function pickImageModel(db: DB, workspaceId: string, preferred?: string | null) {
+  const models = (await listImageModels(db, workspaceId)).filter(
+    (model) => model.live && model.connectionId,
+  );
+  if (preferred) {
+    const match = models.find((model) => model.provider === preferred);
+    if (match) return match;
+  }
+  return (
+    models.find((model) => model.provider === "openai" && /gpt-image|dall-e/i.test(model.id)) ??
+    models.find((model) => model.provider === "openai") ??
+    models[0]
+  );
+}
+
+async function imageAvailability(db: DB, workspaceId: string): Promise<CapabilityAvailability> {
+  const models = (await listImageModels(db, workspaceId)).filter(
+    (model) => model.live && model.connectionId,
+  );
+  if (models.length === 0) {
+    return {
+      available: false,
+      reason:
+        "No live image model is connected in the API Hub (OpenAI or Gemini image model required).",
+      providers: [],
+    };
+  }
+  return {
+    available: true,
+    providers: [...new Set(models.map((model) => model.provider))],
+  };
+}
+
+function imageGenerateCapability(db: DB): Capability {
+  return capability({
+    id: "image.generate",
+    name: "Image generation",
+    description:
+      "Generates and approves one scene image at a time through the existing Visual Asset Studio, then places it in the composition.",
+    kind: "image",
+    providers: ["openai", "gemini"],
+    availability: (workspaceId) => imageAvailability(db, workspaceId),
+    execute: async (context) => {
+      const run = context.run;
+      const storyboard = requireStoryboard(run);
+      const compositionId = requireComposition(context);
+      const previous = asRecord(context.previousOutput);
+      const images = Array.isArray(previous.images)
+        ? (previous.images as Array<Record<string, unknown>>)
+        : [];
+      const storedModel = asRecord(previous.model);
+      const preferredProvider =
+        textOf(context.input.provider) ?? (storedModel.provider as string | undefined);
+      const chosen = await pickImageModel(db, context.workspaceId, preferredProvider);
+      if (!chosen?.connectionId) {
+        throw new CapabilityError(
+          "No live image model is connected in the API Hub.",
+          false,
+          "no_image_model",
+        );
+      }
+      const model = {
+        provider: chosen.provider as ImageProviderId,
+        id: chosen.id,
+        connectionId: chosen.connectionId,
+      };
+      const nextScene = storyboard.scenes[images.length];
+      if (!nextScene) {
+        return {
+          status: "succeeded",
+          output: { ...previous, images, model, totalScenes: storyboard.scenes.length },
+          provider: model.provider,
+          model: model.id,
+        };
+      }
+
+      const profile = await loadProfileContent(db, run);
+      const prompt = buildImagePrompt(run, nextScene, profile);
+      const proposal = await proposeCustom(db, {
+        projectId: run.projectId,
+        prompt,
+        negativePrompt:
+          "text, captions, subtitles, watermark, logo, signature, split screen collage",
+        aspectRatio: run.brief.aspectRatio as AspectRatio,
+        candidates: 1,
+        outputFormat: "png",
+        quality: "standard",
+      });
+      const visualAssetId = proposal[0];
+      if (!visualAssetId) {
+        throw new CapabilityError(
+          "The image proposal was not created.",
+          true,
+          "image_proposal_failed",
+        );
+      }
+      const outcome = await generateCandidates(db, {
+        visualAssetIds: [visualAssetId],
+        provider: model.provider,
+        model: model.id,
+        connectionId: model.connectionId,
+      });
+      if (outcome.status !== "succeeded" || outcome.generated.length === 0) {
+        throw new CapabilityError(
+          outcome.error?.message ?? "Image generation failed for an unknown reason.",
+          true,
+          "image_generation_failed",
+        );
+      }
+      const generatedId = outcome.generated[0]!;
+      await reviewCandidate(
+        db,
+        generatedId,
+        "approve",
+        "Auto-approved by the production orchestrator; awaiting human review.",
+      );
+
+      const { data: candidate } = await db
+        .from("visual_assets")
+        .select("asset_id")
+        .eq("id", generatedId)
+        .maybeSingle();
+      const libraryAssetId = candidate?.asset_id;
+      if (!libraryAssetId) {
+        throw new CapabilityError(
+          "The generated image has no library asset yet.",
+          true,
+          "image_asset_missing",
+        );
+      }
+      const record = await getComposition(db, compositionId);
+      if (!record?.composition) {
+        throw new CapabilityError(
+          "The composition has validation errors.",
+          false,
+          "invalid_composition",
+        );
+      }
+      await insertImageIntoScene(db, {
+        compositionId,
+        sceneId: nextScene.id,
+        libraryAssetId,
+        expectedRevision: record.revision,
+      });
+      const { data: libraryAsset } = await db
+        .from("assets")
+        .select("name, width, height")
+        .eq("id", libraryAssetId)
+        .maybeSingle();
+      const productionAssetId = await ensureProductionAsset(db, {
+        workspaceId: run.workspaceId,
+        projectId: run.projectId,
+        runId: run.id,
+        kind: "image",
+        name: `${nextScene.title} — scene image`,
+        libraryAssetId,
+        width: libraryAsset?.width ?? null,
+        height: libraryAsset?.height ?? null,
+        provenance: {
+          source: "generated",
+          provider: model.provider,
+          model: model.id,
+          prompt,
+          visualAssetId: generatedId,
+          sceneId: nextScene.id,
+          runId: run.id,
+        },
+      });
+      const entry = {
+        sceneId: nextScene.id,
+        title: nextScene.title,
+        assetId: libraryAssetId,
+        visualAssetId: generatedId,
+        productionAssetId,
+        prompt,
+        provider: model.provider,
+        model: model.id,
+        width: libraryAsset?.width ?? null,
+        height: libraryAsset?.height ?? null,
+      };
+      const nextImages = [...images, entry];
+      const usage: UsageRecord[] = await buildImageUsage(db, model);
+      const output = {
+        ...previous,
+        images: nextImages,
+        model,
+        totalScenes: storyboard.scenes.length,
+      };
+      if (nextImages.length < storyboard.scenes.length) {
+        return {
+          status: "pending",
+          output,
+          provider: model.provider,
+          model: model.id,
+          usage,
+          message: `Generated image ${nextImages.length}/${storyboard.scenes.length} (${nextScene.title}).`,
+        };
+      }
+      return {
+        status: "succeeded",
+        output,
+        provider: model.provider,
+        model: model.id,
+        usage,
+      };
+    },
+  });
+}
+
+function buildImagePrompt(
+  run: ProductionRunRecord,
+  scene: StoryboardScene,
+  profile: ChannelProfileContent | null,
+): string {
+  const shot = scene.shots[0];
+  const tone = run.brief.tone ?? profile?.tone ?? "clear and engaging";
+  const parts = [
+    `Cinematic editorial still illustration for a ${tone} educational video about ${run.brief.topic}.`,
+    `Scene: ${scene.title}. ${scene.purpose}`.trim(),
+    shot?.visualDirection ? `Visual: ${shot.visualDirection}` : "",
+    shot?.cameraInstruction ? `Camera: ${shot.cameraInstruction}` : "",
+    profile?.visualStyle.palette.length
+      ? `Brand palette: ${profile.visualStyle.palette.join(", ")}.`
+      : "",
+    profile?.visualStyle.notes ? `Style notes: ${profile.visualStyle.notes}` : "",
+    "One clear focal subject, rich lighting, clean composition, high detail. No text, no captions, no watermarks, no logos.",
+  ].filter(Boolean);
+  return parts.join(" ").slice(0, 1000);
+}
+
+async function buildImageUsage(
+  db: DB,
+  model: { provider: string; id: string },
+): Promise<UsageRecord[]> {
+  return [
+    {
+      provider: model.provider,
+      model: model.id,
+      operation: "image.generate",
+      unit: "images",
+      input: 0,
+      output: 1,
+      costUsd: null, // per-image pricing is not modelled; the API Hub records it unpriced too.
+    },
+  ];
+}
+
+interface VoiceChoice {
+  connectionId: string;
+  provider: string;
+  modelId: string | null;
+  voiceId: string;
+  voiceName: string;
+}
+
+async function chooseVoice(
+  db: DB,
+  run: ProductionRunRecord,
+  workspaceId: string,
+): Promise<VoiceChoice> {
+  const profile = await loadProfileContent(db, run);
+  const connections = await listVoiceConnections(db, workspaceId);
+  const usable = connections.filter(
+    (connection) => connection.status === "healthy" || connection.status === "untested",
+  );
+  const preferred = profile?.narration.connectionId
+    ? usable.find((connection) => connection.id === profile.narration.connectionId)
+    : undefined;
+  const real = usable.filter((connection) => connection.id !== "mock");
+  const connection =
+    preferred ??
+    real.find((candidate) => candidate.connectionProvider === "elevenlabs") ??
+    real[0] ??
+    usable[0];
+  if (!connection) {
+    throw new CapabilityError(
+      "No voice connection is available in the API Hub.",
+      false,
+      "no_voice",
+    );
+  }
+  let voiceId = profile?.narration.voiceId ?? null;
+  let voiceName = profile?.narration.voiceName ?? null;
+  if (!voiceId) {
+    let voices;
+    try {
+      voices = await listVoices(db, connection.id, {}, { modelId: connection.defaultModelId });
+    } catch (error) {
+      throw new CapabilityError(
+        error instanceof Error
+          ? error.message
+          : "Could not list voices for the connected provider.",
+        true,
+        "voice_list_failed",
+      );
+    }
+    const picked =
+      (voiceName
+        ? voices.find((voice) => voice.name.toLowerCase() === voiceName!.toLowerCase())
+        : undefined) ?? voices[0];
+    if (!picked) {
+      throw new CapabilityError(
+        "The connected voice provider returned no voices.",
+        false,
+        "no_voice",
+      );
+    }
+    voiceId = picked.id;
+    voiceName = picked.name;
+  }
+  return {
+    connectionId: connection.id,
+    provider: connection.connectionProvider ?? "mock",
+    modelId: connection.defaultModelId ?? profile?.narration.modelId ?? null,
+    voiceId,
+    voiceName: voiceName ?? "Narrator",
+  };
+}
+
+async function narrationAvailability(db: DB, workspaceId: string): Promise<CapabilityAvailability> {
+  const connections = await listVoiceConnections(db, workspaceId);
+  const usable = connections.filter(
+    (connection) => connection.status === "healthy" || connection.status === "untested",
+  );
+  if (usable.length === 0) {
+    return {
+      available: false,
+      reason: "No healthy voice connection is available in the API Hub.",
+      providers: [],
+    };
+  }
+  return {
+    available: true,
+    providers: [...new Set(usable.map((connection) => connection.connectionProvider ?? "mock"))],
+  };
+}
+
+function narrationCapability(db: DB): Capability {
+  return capability({
+    id: "audio.narration",
+    name: "Voice narration",
+    description:
+      "Generates voiceover one scene at a time through the existing Voice Engine and places takes (with subtitles) on the composition timeline.",
+    kind: "audio",
+    providers: ["elevenlabs", "openai", "sarvam"],
+    availability: (workspaceId) => narrationAvailability(db, workspaceId),
+    execute: async (context) => {
+      const run = context.run;
+      const storyboard = requireStoryboard(run);
+      const compositionId = requireComposition(context);
+      const previous = asRecord(context.previousOutput);
+      const segments = Array.isArray(previous.segments)
+        ? (previous.segments as Array<Record<string, unknown>>)
+        : [];
+      const storedVoice = asRecord(previous.voice);
+      let choice: VoiceChoice;
+      if (textOf(storedVoice.connectionId) && textOf(storedVoice.voiceId)) {
+        choice = {
+          connectionId: String(storedVoice.connectionId),
+          provider: textOf(storedVoice.provider) ?? "mock",
+          modelId: textOf(storedVoice.modelId),
+          voiceId: String(storedVoice.voiceId),
+          voiceName: textOf(storedVoice.voiceName) ?? "Narrator",
+        };
+      } else {
+        choice = await chooseVoice(db, run, context.workspaceId);
+      }
+      const lines = storyboard.scenes
+        .map((scene) => ({
+          scene,
+          script: scene.shots
+            .map((shot) => shot.narration.trim())
+            .filter(Boolean)
+            .join(" "),
+        }))
+        .filter((entry) => entry.script.length > 0);
+      const next = lines[segments.length];
+      if (!next) {
+        return {
+          status: "succeeded",
+          output: { ...previous, segments, voice: choice, totalScenes: lines.length },
+          provider: choice.provider,
+          model: choice.modelId ?? undefined,
+        };
+      }
+      const profile = await loadProfileContent(db, run);
+      const rawLanguage = run.brief.language ?? profile?.language ?? "en";
+      const language = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(rawLanguage)
+        ? rawLanguage
+        : undefined;
+      const segmentId = await createSegment(db, context.workspaceId, {
+        projectId: run.projectId,
+        compositionId,
+        sceneId: next.scene.id,
+        role: "voiceover",
+        connectionId: choice.connectionId,
+        voiceId: choice.voiceId,
+        voiceName: choice.voiceName,
+        modelId: choice.modelId ?? undefined,
+        ...(language ? { language } : {}),
+        script: next.script,
+      });
+      const outcome = await generateSegment(db, segmentId);
+      if (outcome.status !== "succeeded") {
+        throw new CapabilityError(
+          outcome.error || "Narration generation failed.",
+          true,
+          "narration_failed",
+        );
+      }
+      await placeSegmentOnTimeline(db, {
+        compositionId,
+        segmentId,
+        fitScene: true,
+        subtitles: true,
+      });
+      const costUsd = await estimateUsageCost(db, {
+        provider: choice.provider,
+        model: choice.modelId,
+        unit: "characters",
+        input: next.script.length,
+        output: 0,
+      });
+      const usage: UsageRecord[] = [
+        {
+          provider: choice.provider,
+          model: choice.modelId ?? null,
+          operation: "audio.narration",
+          unit: "characters",
+          input: next.script.length,
+          output: 0,
+          costUsd,
+        },
+      ];
+      const nextSegments = [
+        ...segments,
+        {
+          sceneId: next.scene.id,
+          segmentId,
+          generationId: outcome.generationId,
+          durationMs: outcome.durationMs,
+          script: next.script,
+          provider: choice.provider,
+          model: choice.modelId ?? undefined,
+        },
+      ];
+      const output = {
+        ...previous,
+        segments: nextSegments,
+        voice: choice,
+        totalScenes: lines.length,
+      };
+      if (nextSegments.length < lines.length) {
+        return {
+          status: "pending",
+          output,
+          provider: choice.provider,
+          model: choice.modelId ?? undefined,
+          usage,
+          message: `Narrated scene ${nextSegments.length}/${lines.length}.`,
+        };
+      }
+      return {
+        status: "succeeded",
+        output,
+        provider: choice.provider,
+        model: choice.modelId ?? undefined,
+        usage,
+      };
+    },
+  });
+}
+
+function renderCapability(db: DB): Capability {
+  return capability({
+    id: "video.render",
+    name: "Native video render",
+    description:
+      "Renders the composition to MP4 through the existing render queue and worker (resvg → ffmpeg). Long-running and asynchronous.",
+    kind: "render",
+    providers: ["local-render-worker"],
+    availability: async () => ({
+      available: true,
+      providers: ["local-render-worker"],
+    }),
+    execute: async (context) => {
+      const compositionId = requireComposition(context);
+      const previous = asRecord(context.previousOutput);
+      const existingJobId = textOf(previous.jobId);
+      if (!existingJobId) {
+        const jobId = await requestRender(db, compositionId);
+        return {
+          status: "pending",
+          output: { jobId, compositionId, status: "queued" },
+          message: "Render job queued for the render worker.",
+        };
+      }
+      const { data: job } = await db
+        .from("render_jobs")
+        .select("id, status, progress, error, output_path, output_bytes")
+        .eq("id", existingJobId)
+        .maybeSingle();
+      if (!job) {
+        throw new CapabilityError("The render job no longer exists.", true, "render_job_missing");
+      }
+      if (job.status === "succeeded") {
+        if (!job.output_path) {
+          throw new CapabilityError(
+            "The render finished without an output file.",
+            false,
+            "render_output_missing",
+          );
+        }
+        return {
+          status: "succeeded",
+          output: {
+            jobId: existingJobId,
+            compositionId,
+            status: "succeeded",
+            outputPath: job.output_path,
+            outputBytes: job.output_bytes ?? null,
+          },
+        };
+      }
+      if (job.status === "failed" || job.status === "canceled") {
+        const requeueCount = typeof previous.requeueCount === "number" ? previous.requeueCount : 0;
+        if (requeueCount < 1) {
+          const newJobId = await requestRender(db, compositionId);
+          return {
+            status: "pending",
+            output: {
+              jobId: newJobId,
+              compositionId,
+              status: "queued",
+              requeueCount: requeueCount + 1,
+            },
+            message: `Render ${job.status}; queued a fresh render job.`,
+          };
+        }
+        throw new CapabilityError(
+          `The render failed: ${job.error ?? "unknown error"}.`,
+          false,
+          "render_failed",
+        );
+      }
+      return {
+        status: "pending",
+        output: {
+          jobId: existingJobId,
+          compositionId,
+          status: job.status,
+          progress: job.progress,
+        },
+        message: `Rendering ${Math.round((job.progress ?? 0) * 100)}%.`,
+      };
+    },
+  });
+}
+
+interface QaCheck {
+  name: string;
+  ok: boolean;
+  severity: "error" | "warning";
+  detail: string;
+}
+
+function qualityCheckCapability(db: DB): Capability {
+  return capability({
+    id: "qa.verify",
+    name: "Quality checks",
+    description:
+      "Deterministic delivery checks: storyboard validity, composition validation, rendered output, image/narration coverage and duration.",
+    kind: "analysis",
+    availability: async () => local(),
+    execute: async (context) => {
+      const run = context.run;
+      const checks: QaCheck[] = [];
+      const storyboard = run.storyboard;
+      checks.push({
+        name: "storyboard",
+        ok: Boolean(storyboard && storyboard.scenes.length > 0),
+        severity: "error",
+        detail: storyboard
+          ? `${storyboard.scenes.length} scene(s), ${storyboard.totalDurationSeconds}s total`
+          : "No storyboard available",
+      });
+
+      const compositionId = textOf(context.stageOutputs.editing?.compositionId);
+      if (compositionId) {
+        const record = await getComposition(db, compositionId);
+        checks.push({
+          name: "composition_valid",
+          ok: Boolean(record?.composition),
+          severity: "error",
+          detail: record?.composition
+            ? "Composition passes Video Core validation"
+            : "Composition has validation errors",
+        });
+      } else {
+        checks.push({
+          name: "composition_valid",
+          ok: false,
+          severity: "error",
+          detail: "No composition was assembled",
+        });
+      }
+
+      const renderJobId = textOf(context.stageOutputs.render?.jobId);
+      const outputPath = textOf(context.stageOutputs.render?.outputPath);
+      checks.push({
+        name: "rendered_output",
+        ok: Boolean(renderJobId && outputPath),
+        severity: "error",
+        detail: outputPath ? `MP4 available at ${outputPath}` : "No rendered MP4 output",
+      });
+
+      const imagesOutput = asRecord(context.stageOutputs.assets);
+      const images = Array.isArray(imagesOutput.images) ? imagesOutput.images : [];
+      if (run.brief.includeImages) {
+        if (imagesOutput.images === undefined) {
+          checks.push({
+            name: "images",
+            ok: false,
+            severity: "warning",
+            detail: "Scene images were not generated (the image stage was skipped or unavailable).",
+          });
+        } else if (storyboard && images.length < storyboard.scenes.length) {
+          checks.push({
+            name: "images",
+            ok: false,
+            severity: "error",
+            detail: `Only ${images.length}/${storyboard.scenes.length} scene images were placed.`,
+          });
+        } else {
+          checks.push({
+            name: "images",
+            ok: true,
+            severity: "error",
+            detail: `${images.length} scene image(s) placed.`,
+          });
+        }
+      }
+
+      const narrationOutput = asRecord(context.stageOutputs.narration);
+      const segments = Array.isArray(narrationOutput.segments) ? narrationOutput.segments : [];
+      if (run.brief.includeNarration) {
+        const narratedScenes = storyboard
+          ? storyboard.scenes.filter((scene) =>
+              scene.shots.some((shot) => shot.narration.trim().length > 0),
+            ).length
+          : 0;
+        if (narrationOutput.segments === undefined) {
+          checks.push({
+            name: "narration",
+            ok: false,
+            severity: "warning",
+            detail: "Narration was not generated (the narration stage was skipped or unavailable).",
+          });
+        } else {
+          checks.push({
+            name: "narration",
+            ok: segments.length >= narratedScenes,
+            severity: "error",
+            detail: `${segments.length}/${narratedScenes} narrated scene(s) placed.`,
+          });
+        }
+      }
+
+      if (storyboard) {
+        const target = run.brief.durationSeconds;
+        const actual = storyboard.totalDurationSeconds;
+        const drift = Math.abs(actual - target) / target;
+        checks.push({
+          name: "duration",
+          ok: drift <= 0.25,
+          severity: "warning",
+          detail: `${actual}s storyboard vs ${target}s target (${Math.round(drift * 100)}% difference)`,
+        });
+      }
+
+      const failed = checks.filter((check) => !check.ok && check.severity === "error");
+      if (failed.length > 0) {
+        throw new CapabilityError(
+          `Quality checks failed: ${failed.map((check) => `${check.name} — ${check.detail}`).join("; ")}`,
+          false,
+          "qa_failed",
+        );
+      }
+      const warnings = checks
+        .filter((check) => !check.ok && check.severity === "warning")
+        .map((check) => `${check.name} — ${check.detail}`);
+      if (warnings.length > 0) {
+        await context.log(
+          `Quality checks passed with warnings: ${warnings.join("; ")}`,
+          {},
+          "warn",
+        );
+      }
+      return {
+        status: "succeeded",
+        output: { passed: true, checks, warnings },
+      };
+    },
+  });
+}
+
+function deliveryCapability(db: DB): Capability {
+  return capability({
+    id: "delivery.package",
+    name: "Delivery package",
+    description:
+      "Registers the final video in the asset registry and assembles the review package (MP4, storyboard, script, images, narration). Leaves the production in AWAITING REVIEW — never publishes.",
+    kind: "text",
+    availability: async () => local(),
+    execute: async (context) => {
+      const run = context.run;
+      const renderJobId = textOf(context.stageOutputs.render?.jobId);
+      const outputPath = textOf(context.stageOutputs.render?.outputPath);
+      if (!renderJobId || !outputPath) {
+        throw new CapabilityError(
+          "No rendered video is available to deliver.",
+          false,
+          "missing_render",
+        );
+      }
+      const compositionId = textOf(context.stageOutputs.editing?.compositionId);
+      const storyboard = run.storyboard;
+      const script = textOf(context.stageOutputs.script?.script) ?? "";
+      const images = Array.isArray(asRecord(context.stageOutputs.assets).images)
+        ? (asRecord(context.stageOutputs.assets).images as Array<Record<string, unknown>>)
+        : [];
+      const narration = Array.isArray(asRecord(context.stageOutputs.narration).segments)
+        ? (asRecord(context.stageOutputs.narration).segments as Array<Record<string, unknown>>)
+        : [];
+      const outputBytes =
+        typeof context.stageOutputs.render?.outputBytes === "number"
+          ? (context.stageOutputs.render?.outputBytes as number)
+          : null;
+
+      const videoAssetId = await ensureProductionAsset(db, {
+        workspaceId: run.workspaceId,
+        projectId: run.projectId,
+        runId: run.id,
+        kind: "video",
+        name: `${run.title} — final render`,
+        storageBucket: "renders",
+        storagePath: outputPath,
+        mimeType: "video/mp4",
+        bytes: outputBytes,
+        durationSeconds: storyboard?.totalDurationSeconds ?? run.brief.durationSeconds,
+        provenance: {
+          source: "render",
+          renderJobId,
+          compositionId,
+          runId: run.id,
+          model: context.stageOutputs.render?.model ?? null,
+        },
+      });
+
+      const deliverables: Deliverable[] = [
+        {
+          kind: "video",
+          title: `${run.title} — final video`,
+          assetId: videoAssetId,
+          bucket: "renders",
+          path: outputPath,
+          renderJobId,
+          metadata: {
+            compositionId,
+            durationSeconds: storyboard?.totalDurationSeconds ?? null,
+            width: run.plan?.format.width ?? null,
+            height: run.plan?.format.height ?? null,
+            fps: run.plan?.format.fps ?? null,
+            status: "awaiting_review",
+          },
+        },
+        {
+          kind: "storyboard",
+          title: "Storyboard and shot list",
+          metadata: { storyboard },
+        },
+        {
+          kind: "script",
+          title: "Narration script and timing",
+          metadata: {
+            script,
+            wordCount:
+              typeof context.stageOutputs.script?.wordCount === "number"
+                ? context.stageOutputs.script.wordCount
+                : null,
+          },
+        },
+        ...images.map((image) => ({
+          kind: "image" as const,
+          title: String(image.title ?? "Scene image"),
+          metadata: {
+            productionAssetId: image.productionAssetId ?? null,
+            libraryAssetId: image.assetId ?? null,
+            sceneId: image.sceneId ?? null,
+            prompt: image.prompt ?? null,
+          },
+        })),
+        ...(narration.length > 0
+          ? [
+              {
+                kind: "audio" as const,
+                title: "Narration takes",
+                metadata: { segments: narration },
+              },
+            ]
+          : []),
+      ];
+
+      return {
+        status: "succeeded",
+        output: {
+          deliverables,
+          status: "awaiting_review",
+          videoAssetId,
+          published: false,
+        },
+      };
+    },
+  });
+}
+
+function assetDiscoverCapability(db: DB): Capability {
+  return capability({
+    id: "asset.discover",
+    name: "Asset discovery",
+    description:
+      "Finds ready assets in the workspace library (images, recurring brand assets) that a production can reuse.",
+    kind: "discovery",
+    availability: async () => local(),
+    execute: async (context) => {
+      const query = textOf(context.input.query)?.toLowerCase() ?? null;
+      const { data, error } = await db
+        .from("assets")
+        .select("id, name, width, height, mime_type, created_at")
+        .eq("workspace_id", context.workspaceId)
+        .eq("status", "ready")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw new CapabilityError(error.message, true, "asset_query_failed");
+      const assets = (data ?? [])
+        .filter((asset) => !query || asset.name.toLowerCase().includes(query))
+        .slice(0, 20);
+      return {
+        status: "succeeded",
+        output: {
+          assets: assets.map((asset) => ({
+            assetId: asset.id,
+            name: asset.name,
+            width: asset.width,
+            height: asset.height,
+            mimeType: asset.mime_type,
+            createdAt: asset.created_at,
+          })),
+        },
+      };
+    },
+  });
+}
+
+// ─── Registry ──────────────────────────────────────────────────────────────
+
+/**
+ * Registers every capability the runtime knows about. Availability of the
+ * workspace-specific ones is resolved lazily against the caller's workspace.
+ */
+export function buildProductionRegistry(db: DB): CapabilityRegistry {
+  const registry = new CapabilityRegistry();
+  registry.register(briefCompileCapability(db));
+  registry.register(scriptCompileCapability());
+  registry.register(storyboardCompileCapability());
+  registry.register(compositionAssembleCapability(db));
+  registry.register(textGenerateCapability(db));
+  registry.register(imageGenerateCapability(db));
+  registry.register(narrationCapability(db));
+  registry.register(renderCapability(db));
+  registry.register(qualityCheckCapability(db));
+  registry.register(deliveryCapability(db));
+  registry.register(assetDiscoverCapability(db));
+
+  registry.register(
+    unavailableCapability({
+      id: "research.web",
+      name: "Web research",
+      description: "Researches a topic on the web before scripting, with sources.",
+      kind: "discovery",
+      reason: "No web research/search provider is connected in this workspace.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "video.generate",
+      name: "AI video generation",
+      description: "Generates motion footage or AI video clips for scenes.",
+      kind: "video",
+      reason:
+        "No AI video-generation provider is connected. Scene motion is produced by the composition renderer instead.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "animation.generate",
+      name: "Animation generation",
+      description: "Generates bespoke character or motion animation.",
+      kind: "animation",
+      reason:
+        "No animation-generation engine is registered; motion comes from Video Core presets/keyframes.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "character.animate",
+      name: "Character animation",
+      description: "Rigs and animates characters across shots.",
+      kind: "animation",
+      reason: "No character animation or rigging engine is connected.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "render.browser",
+      name: "Browser / 3D scene rendering",
+      description: "Renders HTML/canvas/3D scenes with the browser renderer.",
+      kind: "render",
+      reason: "The browser renderer worker is not deployed or running in this environment.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "visual.analyze",
+      name: "Visual intelligence",
+      description: "Analyses frames or footage for visual understanding.",
+      kind: "analysis",
+      reason:
+        "Video Analyzer exists as a separate tool; inline visual analysis is not wired into the production runtime yet.",
+    }),
+  );
+  registry.register(
+    unavailableCapability({
+      id: "audio.music",
+      name: "Music generation",
+      description: "Generates background music for the production.",
+      kind: "audio",
+      reason: "No music-generation provider is connected; only narration is available today.",
+    }),
+  );
+  return registry;
+}

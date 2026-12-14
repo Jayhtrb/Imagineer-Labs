@@ -21,6 +21,7 @@
     "@imagineer/code-mode": "workspace:*",
     "@imagineer/director": "workspace:*",
     "@imagineer/images": "workspace:*",
+    "@imagineer/production": "workspace:*",
     "@imagineer/providers": "workspace:*",
     "@imagineer/shared": "workspace:*",
     "@imagineer/skills": "workspace:*",

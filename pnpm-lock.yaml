@@ -41,6 +41,9 @@ importers:
       '@imagineer/images':
         specifier: workspace:*
         version: link:../../packages/images
+      '@imagineer/production':
+        specifier: workspace:*
+        version: link:../../packages/production
       '@imagineer/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -244,6 +247,31 @@ importers:
       '@types/node':
         specifier: 22.20.7
         version: 22.20.7
+      eslint:
+        specifier: 9.39.5
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      typescript-eslint:
+        specifier: 8.74.0
+        version: 8.74.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(jsdom@27.4.0)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/production:
+    dependencies:
+      '@imagineer/director':
+        specifier: workspace:*
+        version: link:../director
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@eslint/js':
+        specifier: 9.39.5
+        version: 9.39.5
       eslint:
         specifier: 9.39.5
         version: 9.39.5(jiti@2.7.0)

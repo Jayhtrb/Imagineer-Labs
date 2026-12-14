@@ -12,8 +12,10 @@ import {
   Settings,
   BrainCircuit,
   Sparkles,
+  Tv,
   Users,
   Video,
+  Workflow,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +49,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Absorb skill", href: "/absorb", icon: BrainCircuit },
       { label: "Skills", href: "/skills", icon: Library },
       { label: "Virality Lab", href: "/virality", icon: Flame },
+    ],
+  },
+  {
+    title: "Production",
+    items: [
+      { label: "Productions", href: "/productions", icon: Workflow },
+      { label: "Channels", href: "/channels", icon: Tv },
     ],
   },
   {

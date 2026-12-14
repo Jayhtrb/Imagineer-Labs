@@ -213,7 +213,7 @@ export async function saveDirectorSettings(
 const usageOperation = (task: string) => (task.includes(".") ? task : `director.${task}`);
 
 /** An API Hub connection as a Director model: decrypts per call, records usage per attempt. */
-function apiHubLLM(
+export function apiHubLLM(
   db: DB,
   workspaceId: string,
   connection: { id: string; label: string; provider: ProviderId },
