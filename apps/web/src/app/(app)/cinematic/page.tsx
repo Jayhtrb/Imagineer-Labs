@@ -13,13 +13,9 @@ export default async function CinematicPage() {
   const viewer = await getViewerContext();
   const workspace = viewer.activeWorkspace;
 
-  const jobs = workspace
-    ? await listBrowserRenderJobs(await createClient(), workspace.id, 10)
-    : [];
+  const jobs = workspace ? await listBrowserRenderJobs(await createClient(), workspace.id, 10) : [];
 
-  const hasActive = jobs.some(
-    (j) => j.status === "queued" || j.status === "rendering",
-  );
+  const hasActive = jobs.some((j) => j.status === "queued" || j.status === "rendering");
 
   return (
     <>
@@ -32,7 +28,7 @@ export default async function CinematicPage() {
         <CinematicStudio templates={CINEMATIC_TEMPLATES} />
 
         <aside className="flex flex-col gap-4">
-          <h2 className="text-sm font-semibold text-muted uppercase tracking-wider px-1">
+          <h2 className="px-1 text-sm font-semibold tracking-wider text-muted uppercase">
             Recent Renders
           </h2>
           <CinematicJobList jobs={jobs} pollActive={hasActive} />

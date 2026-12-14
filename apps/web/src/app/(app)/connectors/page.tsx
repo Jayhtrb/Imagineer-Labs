@@ -206,7 +206,7 @@ export default async function ConnectorsPage() {
                   </div>
                   {job.error && <p className="text-xs text-warning">{job.error}</p>}
                   {job.text && (
-                    <pre className="max-h-64 overflow-auto rounded-md bg-graphite-950 p-3 text-xs whitespace-pre-wrap text-muted">
+                    <pre className="max-h-64 overflow-auto rounded-[14px] p-3 text-xs whitespace-pre-wrap text-muted neo-field">
                       {job.text}
                     </pre>
                   )}
@@ -245,7 +245,7 @@ export default async function ConnectorsPage() {
                         return (
                           <li key={file.path}>
                             {url ? (
-                              <a className="text-orange-300 underline" href={url}>
+                              <a className="text-orange-600 underline" href={url}>
                                 {file.name}
                               </a>
                             ) : (

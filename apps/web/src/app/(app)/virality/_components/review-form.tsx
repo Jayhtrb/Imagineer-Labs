@@ -64,7 +64,7 @@ export function ReviewForm({ canEdit }: { canEdit: boolean }) {
                 rows={8}
                 maxLength={50_000}
                 placeholder="Paste the hook, script or storyboard you want scored…"
-                className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+                className="neo-field rounded-[14px] px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
               />
             </div>
 

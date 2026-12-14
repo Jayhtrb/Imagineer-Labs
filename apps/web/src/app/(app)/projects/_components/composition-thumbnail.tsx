@@ -7,7 +7,7 @@ export function CompositionThumbnail({ spec, id }: { spec: unknown; id: string }
   const parsed = parseComposition(spec);
   if (!parsed.success) {
     return (
-      <div className="flex aspect-video items-center justify-center bg-graphite-900 text-subtle">
+      <div className="flex aspect-video items-center justify-center bg-graphite-200 text-subtle">
         <FileWarning className="h-6 w-6" aria-hidden="true" />
       </div>
     );
@@ -15,7 +15,7 @@ export function CompositionThumbnail({ spec, id }: { spec: unknown; id: string }
   const c = parsed.composition;
   const frame = Math.floor(getCompositionDuration(c) * 0.15);
   return (
-    <div className="flex aspect-video items-center justify-center overflow-hidden bg-black">
+    <div className="flex aspect-video items-center justify-center overflow-hidden bg-[#0e1022]">
       <CompositionFrame
         composition={c}
         frame={frame}

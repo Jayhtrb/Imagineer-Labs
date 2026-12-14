@@ -83,12 +83,12 @@ export function ReviewPanel({ item, onClose }: { item: ReviewItem; onClose: () =
                       ? "text-success"
                       : c.kind === "removed"
                         ? "text-danger"
-                        : "text-orange-300"
+                        : "text-orange-600"
                   }
                 >
                   {c.kind}
                 </span>{" "}
-                <span className="text-graphite-200">{c.path}</span>
+                <span className="text-foreground/80">{c.path}</span>
                 {c.kind === "changed" && (
                   <span className="text-subtle">
                     {" "}

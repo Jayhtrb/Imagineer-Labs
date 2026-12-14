@@ -43,7 +43,7 @@ function ReviewRow({ review, canDelete }: { review: ReviewSummary; canDelete: bo
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {review.scores && (
-                <span className="rounded-md bg-orange-500/10 px-2 py-0.5 text-sm font-bold text-orange-300 tabular-nums">
+                <span className="rounded-md bg-orange-500/10 px-2 py-0.5 text-sm font-bold text-orange-600 tabular-nums">
                   {review.scores.overall}
                 </span>
               )}

@@ -66,7 +66,7 @@ export function ConnectionCard({
 
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
             <Meta icon={KeyRound} label="Key">
-              <span className="font-mono text-graphite-200">{connection.keyHint}</span>
+              <span className="font-mono text-foreground/80">{connection.keyHint}</span>
             </Meta>
             <Meta icon={Boxes} label="Models">
               {connection.modelsCount}
@@ -146,7 +146,7 @@ export function ConnectionCard({
             {models.map((model) => (
               <li
                 key={model}
-                className="rounded-md border border-border bg-graphite-950 px-2 py-1 font-mono text-[11px] text-graphite-200"
+                className="rounded-md border border-border neo-field px-2 py-1 font-mono text-[11px] text-foreground/80"
               >
                 {model}
               </li>
@@ -207,7 +207,7 @@ function Meta({
         <Icon className="h-3 w-3" aria-hidden="true" />
         {label}
       </dt>
-      <dd className="mt-0.5 truncate text-graphite-100">{children}</dd>
+      <dd className="mt-0.5 truncate text-foreground/80">{children}</dd>
     </div>
   );
 }

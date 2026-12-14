@@ -424,7 +424,7 @@ function SegmentForm({
           required
           maxLength={caps?.maxCharacters ?? 5000}
           rows={4}
-          className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+          className="neo-field rounded-[14px] px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
         />
       </div>
 
@@ -501,7 +501,7 @@ function SegmentItem({
 
       {current?.status === "succeeded" && segment.audioUrl ? (
         <div className="mt-2 flex items-center gap-2">
-          <AudioLines className="h-4 w-4 shrink-0 text-orange-300" aria-hidden="true" />
+          <AudioLines className="h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
           <audio
             src={segment.audioUrl}
             controls

@@ -75,7 +75,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
               >
                 <CompositionThumbnail spec={c.spec} id={c.id} />
                 <div className="border-t border-border p-4">
-                  <h2 className="truncate font-semibold group-hover:text-orange-200">{c.name}</h2>
+                  <h2 className="truncate font-semibold group-hover:text-orange-700">{c.name}</h2>
                   <p className="mt-1 text-xs text-muted tabular-nums">
                     {c.width}×{c.height} · {c.fps} fps · {(c.durationInFrames / c.fps).toFixed(1)}s
                   </p>

@@ -86,7 +86,7 @@ export function CompositionWorkspace({
 
       <div className="rounded-lg border border-border bg-surface shadow-card">
         <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-          <SlidersHorizontal className="h-4 w-4 text-orange-400" aria-hidden="true" />
+          <SlidersHorizontal className="h-4 w-4 text-orange-600" aria-hidden="true" />
           <h2 className="text-sm font-medium">Creative Mode</h2>
           <span className="text-xs text-subtle">r{revision}</span>
           <Button
@@ -263,7 +263,7 @@ function SettingsForm({
 
         <div>
           <div className="mb-2 flex items-baseline justify-between">
-            <h3 className="text-sm font-medium text-graphite-200">Scene durations</h3>
+            <h3 className="text-sm font-medium text-foreground/80">Scene durations</h3>
             <span className="text-xs text-subtle">
               Total {totalSeconds.toFixed(2)} s (transitions overlap)
             </span>
@@ -275,7 +275,7 @@ function SettingsForm({
                 <label htmlFor={`scene-${scene.id}`} className="min-w-0 flex-1 truncate text-sm">
                   {scene.name ?? scene.id}
                   {scene.transitionIn && i > 0 && (
-                    <span className="ml-2 text-xs text-purple-300">{scene.transitionIn.type}</span>
+                    <span className="ml-2 text-xs text-purple-600">{scene.transitionIn.type}</span>
                   )}
                 </label>
                 <Input

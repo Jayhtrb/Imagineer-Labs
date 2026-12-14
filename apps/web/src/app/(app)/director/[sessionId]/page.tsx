@@ -44,7 +44,7 @@ function Step({
     <Card>
       <CardHeader>
         <CardTitle id={id}>
-          <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-graphite-950">
+          <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-white">
             {n}
           </span>
           {title}

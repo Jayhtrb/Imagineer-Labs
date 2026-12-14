@@ -64,7 +64,7 @@ function NewCompositionForm({ projectId, onCancel }: { projectId: string; onCanc
       <input type="hidden" name="height" value={resolution.height} />
 
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-graphite-200">Template</legend>
+        <legend className="mb-2 text-sm font-medium text-foreground/80">Template</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {TEMPLATES.map((t) => (
             <label
@@ -87,7 +87,7 @@ function NewCompositionForm({ projectId, onCancel }: { projectId: string; onCanc
               <t.icon
                 className={cn(
                   "mt-0.5 h-5 w-5 shrink-0",
-                  template === t.id ? "text-orange-300" : "text-subtle",
+                  template === t.id ? "text-orange-600" : "text-subtle",
                 )}
                 aria-hidden="true"
               />

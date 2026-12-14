@@ -59,7 +59,7 @@ export function AuthForm({ mode, action, next, initialError }: AuthFormProps) {
       {state.error && (
         <p
           role="alert"
-          className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+          className="rounded-[14px] border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-sm font-medium text-danger"
         >
           {state.error}
         </p>
@@ -67,7 +67,7 @@ export function AuthForm({ mode, action, next, initialError }: AuthFormProps) {
       {state.message && (
         <p
           role="status"
-          className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success"
+          className="rounded-[14px] border border-success/25 bg-success/10 px-3.5 py-2.5 text-sm font-medium text-success"
         >
           {state.message}
         </p>
@@ -81,7 +81,7 @@ export function AuthForm({ mode, action, next, initialError }: AuthFormProps) {
         {isSignup ? "Already have an account? " : "New to Imagineer Labs? "}
         <Link
           href={isSignup ? "/login" : "/signup"}
-          className="font-medium text-orange-300 hover:text-orange-200"
+          className="font-semibold text-orange-600 hover:text-orange-500"
         >
           {isSignup ? "Sign in" : "Create an account"}
         </Link>

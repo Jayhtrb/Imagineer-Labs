@@ -3,19 +3,20 @@ import { cn } from "@/lib/utils";
 
 const variants = {
   primary:
-    "bg-primary text-primary-foreground hover:bg-primary-hover shadow-[0_8px_24px_-12px_rgb(255_107_26/0.8)]",
-  accent: "bg-accent text-accent-foreground hover:bg-accent-hover",
+    "bg-primary bg-[linear-gradient(135deg,#ff9a3d_0%,#ff5a36_46%,#ff2f45_100%)] text-white shadow-[0_14px_26px_-12px_rgba(255,70,60,0.75),inset_0_1px_0_rgba(255,255,255,0.4)] hover:brightness-[1.06] active:translate-y-px",
+  accent:
+    "bg-[linear-gradient(150deg,#262a52_0%,#151731_55%,#0e1022_100%)] text-white shadow-[0_12px_24px_-12px_rgba(20,22,46,0.65),inset_0_1px_0_rgba(255,255,255,0.18)] hover:brightness-110 active:translate-y-px",
   secondary:
-    "bg-surface-raised text-foreground border border-border-strong hover:bg-surface-overlay",
-  ghost: "text-muted hover:text-foreground hover:bg-surface-raised",
-  danger: "bg-danger/10 text-danger border border-danger/30 hover:bg-danger/20",
+    "border border-white/80 bg-surface-raised bg-[linear-gradient(145deg,#fcfcfe,#e9ebf1)] text-foreground shadow-[6px_6px_14px_rgba(160,165,180,0.38),-6px_-6px_14px_rgba(255,255,255,0.92)] hover:text-orange-600 active:translate-y-px",
+  ghost: "text-muted hover:bg-white/70 hover:text-foreground",
+  danger: "border border-danger/25 bg-danger/10 text-danger hover:bg-danger/15",
 } as const;
 
 const sizes = {
-  sm: "h-8 px-3 text-sm gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
+  sm: "h-9 px-4 text-sm gap-1.5",
+  md: "h-11 px-5 text-sm gap-2",
   lg: "h-12 px-6 text-base gap-2",
-  icon: "h-10 w-10",
+  icon: "h-11 w-11 rounded-full",
 } as const;
 
 export type ButtonVariant = keyof typeof variants;
@@ -36,8 +37,8 @@ export function buttonClassName({
   className?: string;
 } = {}) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center rounded-md font-medium whitespace-nowrap",
-    "transition-colors duration-150 ease-out-quart",
+    "inline-flex shrink-0 items-center justify-center rounded-full font-semibold whitespace-nowrap",
+    "transition-all duration-150 ease-out-quart",
     "disabled:pointer-events-none disabled:opacity-50",
     variants[variant],
     sizes[size],

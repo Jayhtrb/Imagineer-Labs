@@ -53,7 +53,7 @@ export function SceneCard({
       aria-label={`Scene ${index + 1}: ${scene.title}`}
     >
       <div className="grid gap-0 sm:grid-cols-[minmax(0,220px)_1fr]">
-        <div className="border-b border-border bg-black sm:border-r sm:border-b-0">{thumbnail}</div>
+        <div className="border-b border-border bg-[#0e1022] sm:border-r sm:border-b-0">{thumbnail}</div>
         <div className="flex min-w-0 flex-col gap-2 p-4">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-semibold text-foreground">
@@ -73,8 +73,8 @@ export function SceneCard({
             <p className="text-xs text-muted">• {scene.visual.items.join(" • ")}</p>
           )}
           {scene.narration ? (
-            <p className="rounded-md bg-graphite-950/60 px-3 py-2 text-sm text-graphite-100">
-              <span className="text-xs font-medium text-orange-300">
+            <p className="rounded-md bg-graphite-100 px-3 py-2 text-sm text-foreground/80">
+              <span className="text-xs font-medium text-orange-600">
                 {scene.narration.speaker} · {scene.narration.emotion} · {scene.narration.pace}×
               </span>
               <br />
@@ -225,7 +225,7 @@ function SceneEditor({
           name="items"
           rows={3}
           defaultValue={v.items?.join("\n")}
-          className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm"
+          className="neo-field rounded-[14px] px-3 py-2 text-sm"
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -295,7 +295,7 @@ function SceneEditor({
           rows={3}
           maxLength={800}
           defaultValue={n?.text}
-          className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm"
+          className="neo-field rounded-[14px] px-3 py-2 text-sm"
         />
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Speaker" htmlFor="sc-speaker">

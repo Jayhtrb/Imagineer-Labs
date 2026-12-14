@@ -126,7 +126,7 @@ function ConnectForm({
   return (
     <form action={formAction} className="flex flex-col gap-5">
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-graphite-200">Provider</legend>
+        <legend className="mb-2 text-sm font-medium text-foreground/80">Provider</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {PROVIDER_LIST.map((p) => (
             <label
@@ -196,7 +196,7 @@ function ConnectForm({
               href={info.keysUrl}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex items-center gap-1 text-xs text-orange-300 hover:text-orange-200"
+              className="inline-flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700"
             >
               Get a key <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
@@ -230,7 +230,7 @@ function ConnectForm({
           type="checkbox"
           name="testAfterSave"
           defaultChecked
-          className="h-4 w-4 rounded border-border-strong bg-graphite-950 accent-orange-500"
+          className="h-4 w-4 rounded border-border-strong neo-field accent-orange-500"
         />
         Test the connection and discover models after saving
       </label>

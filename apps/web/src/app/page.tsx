@@ -37,7 +37,7 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-16 sm:px-6">
-        <p className="text-sm font-medium tracking-wide text-orange-300">Imagineer Labs</p>
+        <p className="text-sm font-medium tracking-wide text-orange-600">Imagineer Labs</p>
         <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
           Where your team&apos;s <span className="text-brand-gradient">ideas become stories</span>.
         </h1>
@@ -56,7 +56,7 @@ export default function HomePage() {
         <ul className="mt-20 grid gap-4 sm:grid-cols-3">
           {pillars.map(({ icon: Icon, title, body }) => (
             <li key={title} className="rounded-lg border border-border bg-surface/70 p-5">
-              <Icon className="h-5 w-5 text-orange-400" aria-hidden="true" />
+              <Icon className="h-5 w-5 text-orange-600" aria-hidden="true" />
               <h2 className="mt-3 font-semibold">{title}</h2>
               <p className="mt-1 text-sm text-muted">{body}</p>
             </li>

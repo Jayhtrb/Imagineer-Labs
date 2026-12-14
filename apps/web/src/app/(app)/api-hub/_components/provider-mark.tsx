@@ -2,9 +2,9 @@ import { PROVIDERS, type ProviderId } from "@imagineer/providers/catalog";
 import { cn } from "@/lib/utils";
 
 const ACCENTS = {
-  orange: "bg-orange-500/12 text-orange-300 ring-orange-500/30",
-  purple: "bg-purple-500/12 text-purple-300 ring-purple-500/30",
-  graphite: "bg-graphite-800 text-graphite-100 ring-graphite-600",
+  orange: "bg-orange-500/12 text-orange-600 ring-orange-500/30",
+  purple: "bg-purple-500/12 text-purple-600 ring-purple-500/30",
+  graphite: "bg-graphite-100 text-foreground ring-white",
 } as const;
 
 export function ProviderMark({

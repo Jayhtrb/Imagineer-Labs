@@ -7,8 +7,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
       <select
         ref={ref}
         className={cn(
-          "h-10 w-full rounded-md border border-border-strong bg-graphite-950 px-3 text-sm text-foreground",
-          "focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none",
+          "neo-select h-11 w-full rounded-[14px] px-4 text-sm text-foreground neo-field",
+          "focus:border-orange-400/70 focus:ring-2 focus:ring-orange-500/25 focus:outline-none",
           className,
         )}
         {...props}

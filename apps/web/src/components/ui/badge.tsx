@@ -2,11 +2,12 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const tones = {
-  neutral: "bg-graphite-800 text-graphite-200 border-graphite-700",
-  orange: "bg-orange-500/10 text-orange-300 border-orange-500/30",
-  purple: "bg-purple-500/10 text-purple-300 border-purple-500/30",
-  success: "bg-success/10 text-success border-success/30",
-  warning: "bg-warning/10 text-warning border-warning/30",
+  neutral: "border-white/80 bg-white/70 text-muted shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]",
+  orange: "border-orange-500/25 bg-orange-500/12 text-orange-700",
+  purple: "border-purple-500/25 bg-purple-500/10 text-purple-700",
+  success: "border-success/25 bg-success/10 text-success",
+  warning: "border-warning/25 bg-warning/10 text-warning",
+  danger: "border-danger/25 bg-danger/10 text-danger",
 } as const;
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
@@ -17,7 +18,7 @@ export function Badge({ tone = "neutral", className, ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
         tones[tone],
         className,
       )}

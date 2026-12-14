@@ -18,7 +18,7 @@ export function VideoCard({ video }: { video: ReferenceVideoSummary }) {
       className="group flex items-center justify-between gap-4 px-5 py-4 hover:bg-surface-raised"
     >
       <span className="flex min-w-0 items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-purple-500/10 text-purple-300">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600">
           <Film className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="min-w-0">

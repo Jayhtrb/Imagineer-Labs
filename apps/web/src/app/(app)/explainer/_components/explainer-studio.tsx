@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { Film, Eye, ChevronDown } from "lucide-react";
+import { useActionState, useState } from "react";
+import { Eye, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import type { TemplateConfig } from "@/lib/browser-render/explainer-templates";
@@ -12,25 +12,32 @@ interface Props {
   templates: TemplateConfig[];
 }
 
+const FIELD =
+  "neo-field w-full rounded-[14px] px-3.5 py-2.5 text-sm text-foreground placeholder:text-subtle focus:border-orange-400/70 focus:ring-2 focus:ring-orange-500/25 focus:outline-none";
+
 export function ExplainerStudio({ templates }: Props) {
-  const [selectedId, setSelectedId] = useState<string>(templates[0]?.id ?? "");
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [durationSeconds, setDurationSeconds] = useState(4);
+  const first = templates[0];
+  const [selectedId, setSelectedId] = useState<string>(first?.id ?? "");
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    first ? defaultValues(first) : {},
+  );
+  const [durationSeconds, setDurationSeconds] = useState<number>(
+    first?.defaultDurationSeconds ?? 4,
+  );
   const [previewHtml, setPreviewHtml] = useState<string>("");
   const [state, action, pending] = useActionState<ExplainerActionState, FormData>(
     submitExplainerRenderAction,
     {},
   );
 
-  const template = templates.find((t) => t.id === selectedId) ?? templates[0];
+  const template = templates.find((t) => t.id === selectedId) ?? first;
 
-  // Reset field values when template changes
-  useEffect(() => {
-    if (template) {
-      setValues(defaultValues(template));
-      setDurationSeconds(template.defaultDurationSeconds);
-    }
-  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  function selectTemplate(next: TemplateConfig) {
+    setSelectedId(next.id);
+    setValues(defaultValues(next));
+    setDurationSeconds(next.defaultDurationSeconds);
+    setPreviewHtml("");
+  }
 
   function handleFieldChange(key: string, val: string) {
     setValues((prev) => ({ ...prev, [key]: val }));
@@ -47,41 +54,45 @@ export function ExplainerStudio({ templates }: Props) {
   return (
     <div className="flex flex-col gap-6">
       {/* Template picker */}
-      <section className="rounded-xl border border-border bg-surface-raised p-6">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">Template</h2>
+      <section className="rounded-[24px] p-6 glass">
+        <h2 className="mb-4 text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+          Template
+        </h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {templates.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setSelectedId(t.id)}
+              onClick={() => selectTemplate(t)}
               className={[
-                "flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors",
+                "flex flex-col gap-1 rounded-[18px] border p-3.5 text-left transition-all",
                 selectedId === t.id
-                  ? "border-orange-500/60 bg-orange-500/10 text-foreground"
-                  : "border-border bg-surface hover:border-border-strong hover:bg-surface-raised text-muted hover:text-foreground",
+                  ? "border-orange-500/40 bg-[linear-gradient(145deg,#fff3ec,#ffe7da)] text-foreground shadow-[0_10px_20px_-14px_rgba(255,70,60,0.6),inset_0_1px_0_rgba(255,255,255,0.9)]"
+                  : "border-white/80 bg-[linear-gradient(145deg,#fbfbfd,#e9ebf1)] text-muted shadow-[5px_5px_12px_rgba(160,165,180,0.3),-5px_-5px_12px_rgba(255,255,255,0.9)] hover:text-foreground",
               ].join(" ")}
             >
-              <span className="text-sm font-semibold">{t.label}</span>
-              <span className="text-xs line-clamp-2 opacity-70">{t.description}</span>
+              <span className="text-sm font-bold">{t.label}</span>
+              <span className="line-clamp-2 text-xs opacity-70">{t.description}</span>
             </button>
           ))}
         </div>
       </section>
 
       {/* Fields */}
-      <section className="rounded-xl border border-border bg-surface-raised p-6">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted">Content</h2>
+      <section className="rounded-[24px] p-6 glass">
+        <h2 className="mb-4 text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+          Content
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {template.fields.map((field) => (
             <div key={field.key} className={field.type === "textarea" ? "sm:col-span-2" : ""}>
-              <label className="mb-1.5 block text-sm font-medium text-foreground">
+              <label className="mb-1.5 block text-[13px] font-semibold text-foreground/80">
                 {field.label}
               </label>
               {field.type === "textarea" ? (
                 <textarea
                   rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:border-orange-500/60 focus:outline-none focus:ring-1 focus:ring-orange-500/40 resize-none"
+                  className={`${FIELD} resize-none`}
                   placeholder={field.placeholder}
                   value={values[field.key] ?? field.defaultValue}
                   onChange={(e) => handleFieldChange(field.key, e.target.value)}
@@ -90,7 +101,7 @@ export function ExplainerStudio({ templates }: Props) {
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    className="h-9 w-16 cursor-pointer rounded border border-border bg-surface"
+                    className="h-10 w-16 cursor-pointer rounded-[12px] p-1 neo-field"
                     value={values[field.key] ?? field.defaultValue}
                     onChange={(e) => handleFieldChange(field.key, e.target.value)}
                   />
@@ -103,14 +114,14 @@ export function ExplainerStudio({ templates }: Props) {
                   type="number"
                   min={field.min}
                   max={field.max}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+                  className={FIELD}
                   value={values[field.key] ?? field.defaultValue}
                   onChange={(e) => handleFieldChange(field.key, e.target.value)}
                 />
               ) : (
                 <input
                   type="text"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:border-orange-500/60 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+                  className={FIELD}
                   placeholder={field.placeholder}
                   value={values[field.key] ?? field.defaultValue}
                   onChange={(e) => handleFieldChange(field.key, e.target.value)}
@@ -121,14 +132,14 @@ export function ExplainerStudio({ templates }: Props) {
 
           {/* Duration */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-foreground">
+            <label className="mb-1.5 block text-[13px] font-semibold text-foreground/80">
               Duration (seconds)
             </label>
             <input
               type="number"
               min={1}
               max={300}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:outline-none focus:ring-1 focus:ring-orange-500/40"
+              className={FIELD}
               value={durationSeconds}
               onChange={(e) => setDurationSeconds(Number(e.target.value))}
             />
@@ -137,19 +148,22 @@ export function ExplainerStudio({ templates }: Props) {
       </section>
 
       {/* Preview */}
-      <section className="rounded-xl border border-border bg-surface-raised p-6">
+      <section className="rounded-[24px] p-6 glass">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">Preview</h2>
+          <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">Preview</h2>
           <Button variant="secondary" size="sm" type="button" onClick={handlePreview}>
             <Eye className="h-4 w-4" aria-hidden="true" />
             Refresh preview
           </Button>
         </div>
         {previewHtml ? (
-          <div className="overflow-hidden rounded-lg border border-border" style={{ aspectRatio: "16/9" }}>
+          <div
+            className="overflow-hidden rounded-[18px] border border-white/60 bg-[#0e1022] shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)]"
+            style={{ aspectRatio: "16/9" }}
+          >
             <iframe
               srcDoc={previewHtml}
-              className="w-full h-full"
+              className="h-full w-full"
               style={{ transform: "scale(1)", transformOrigin: "top left" }}
               sandbox="allow-scripts"
               title="Explainer preview"
@@ -157,10 +171,10 @@ export function ExplainerStudio({ templates }: Props) {
           </div>
         ) : (
           <div
-            className="flex items-center justify-center rounded-lg border border-dashed border-border bg-surface text-sm text-muted"
+            className="flex items-center justify-center rounded-[18px] border border-dashed border-border-strong bg-white/45 text-sm text-muted"
             style={{ aspectRatio: "16/9" }}
           >
-            Click "Refresh preview" to see your explainer
+            Click &ldquo;Refresh preview&rdquo; to see your explainer
           </div>
         )}
       </section>
@@ -182,7 +196,9 @@ export function ExplainerStudio({ templates }: Props) {
           <FormFeedback
             state={{
               error: state.error,
-              message: state.ok ? "Render queued! Check the Recent Renders panel for status." : undefined,
+              message: state.ok
+                ? "Render queued! Check the Recent Renders panel for status."
+                : undefined,
             }}
           />
           <Button type="submit" disabled={pending} size="lg" className="w-full sm:w-auto">

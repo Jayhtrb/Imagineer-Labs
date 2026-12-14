@@ -110,7 +110,7 @@ export function SceneImages({
       </ul>
       <Link
         href={`/projects/${projectId}/studio?composition=${compositionId}`}
-        className="text-sm text-orange-300 hover:text-orange-200"
+        className="text-sm text-orange-600 hover:text-orange-700"
       >
         Generate scene visuals in the Visual Asset Studio →
       </Link>
@@ -125,7 +125,7 @@ export function SceneImages({
           (usable.length === 0 ? (
             <p className="text-sm text-muted">
               No approved images yet.{" "}
-              <Link href={`/projects/${projectId}/studio`} className="text-orange-300">
+              <Link href={`/projects/${projectId}/studio`} className="text-orange-600">
                 Generate and approve some in the Visual Asset Studio
               </Link>
               , or upload one in Assets.

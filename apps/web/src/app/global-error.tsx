@@ -26,18 +26,18 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#0b0c0f",
-          color: "#e7e7ea",
+          background: "#e7e8ee",
+          color: "#1a1c2c",
           fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       >
         <main style={{ maxWidth: 480, padding: 32, textAlign: "center" }}>
           <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0 }}>Something went wrong</h1>
-          <p style={{ fontSize: 14, color: "#9c9ca8", marginTop: 8 }}>
+          <p style={{ fontSize: 14, color: "#5c6174", marginTop: 8 }}>
             An unexpected error occurred. Please try again.
           </p>
           {error?.digest && (
-            <p style={{ fontSize: 12, color: "#6f6f7a", marginTop: 8 }}>
+            <p style={{ fontSize: 12, color: "#8a8fa2", marginTop: 8 }}>
               Reference: {error.digest}
             </p>
           )}
@@ -50,9 +50,9 @@ export default function GlobalError({
               fontSize: 14,
               fontWeight: 500,
               borderRadius: 6,
-              border: "1px solid #333339",
-              background: "#1a1a1f",
-              color: "#e7e7ea",
+              border: "1px solid #ffffff",
+              background: "linear-gradient(135deg,#ff9a3d,#ff2f45)",
+              color: "#1a1c2c",
               cursor: "pointer",
             }}
           >

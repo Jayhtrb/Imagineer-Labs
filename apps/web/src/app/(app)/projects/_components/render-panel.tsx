@@ -137,7 +137,7 @@ export function RenderList({
             {isActive(job) && (
               <div className="mt-3 flex items-center gap-2">
                 <div
-                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-graphite-800"
+                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-graphite-200"
                   role="progressbar"
                   aria-label="Render progress"
                   aria-valuemin={0}
@@ -169,7 +169,7 @@ export function RenderList({
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <a
                   href={`/renders/${job.id}/download?kind=mp4`}
-                  className="inline-flex items-center gap-1 font-medium text-orange-300 hover:text-orange-200"
+                  className="inline-flex items-center gap-1 font-medium text-orange-600 hover:text-orange-700"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" /> MP4
                 </a>
