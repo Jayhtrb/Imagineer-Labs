@@ -1,0 +1,513 @@
+import { ASPECT_RATIOS, PLATFORM_IDS } from "@imagineer/director";
+import { z } from "zod";
+
+/**
+ * Production orchestration contracts. Everything persisted in
+ * `production_runs` / `production_stages` / `channel_profiles` is validated
+ * here before it is written, so future engines can rely on the same shapes.
+ */
+
+// ─── Enums ─────────────────────────────────────────────────────────────────
+
+export const RUN_STATUSES = [
+  "planning",
+  "running",
+  "awaiting_review",
+  "failed",
+  "canceled",
+] as const;
+export type ProductionRunStatus = (typeof RUN_STATUSES)[number];
+
+export const STAGE_STATUSES = [
+  "pending",
+  "running",
+  "waiting",
+  "succeeded",
+  "failed",
+  "skipped",
+  "canceled",
+] as const;
+export type StageStatus = (typeof STAGE_STATUSES)[number];
+
+export const STAGE_TYPES = [
+  "creative_brief",
+  "research",
+  "script",
+  "storyboard",
+  "assets",
+  "scene_production",
+  "narration",
+  "editing",
+  "render",
+  "quality_check",
+  "delivery",
+] as const;
+export type StageType = (typeof STAGE_TYPES)[number];
+
+export const CAPABILITY_KINDS = [
+  "text",
+  "image",
+  "video",
+  "audio",
+  "render",
+  "animation",
+  "analysis",
+  "discovery",
+] as const;
+export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];
+
+export const EVENT_LEVELS = ["info", "warn", "error"] as const;
+export type EventLevel = (typeof EVENT_LEVELS)[number];
+
+export const BRIEF_FLAGS = [
+  "includeImages",
+  "includeNarration",
+  "includeResearch",
+  "includeSceneProduction",
+] as const;
+export type BriefFlag = (typeof BRIEF_FLAGS)[number];
+
+export const TRANSITIONS = ["cut", "fade", "slide", "wipe", "zoom"] as const;
+export type TransitionKind = (typeof TRANSITIONS)[number];
+
+export const ASSET_ROLES = [
+  "background",
+  "character",
+  "logo",
+  "overlay",
+  "music",
+  "sfx",
+  "reference",
+] as const;
+export type AssetRole = (typeof ASSET_ROLES)[number];
+
+export const CHANNEL_PROFILE_STATUSES = ["draft", "approved"] as const;
+export type ChannelProfileStatus = (typeof CHANNEL_PROFILE_STATUSES)[number];
+
+export function isTerminalStageStatus(status: StageStatus): boolean {
+  return (
+    status === "succeeded" || status === "failed" || status === "skipped" || status === "canceled"
+  );
+}
+
+export function isTerminalRunStatus(status: ProductionRunStatus): boolean {
+  return status === "awaiting_review" || status === "failed" || status === "canceled";
+}
+
+// ─── Channel profiles ──────────────────────────────────────────────────────
+
+export const DEFAULT_VISUAL_STYLE = {
+  palette: [] as string[],
+  motion: "",
+  typography: "",
+  notes: "",
+};
+
+export const DEFAULT_NARRATION_PREFERENCES = {
+  enabled: true,
+  connectionId: null as string | null,
+  voiceId: null as string | null,
+  voiceName: null as string | null,
+  modelId: null as string | null,
+  pace: "measured" as const,
+  notes: "",
+};
+
+export const channelProfileContentSchema = z.object({
+  identity: z.string().trim().max(500).default(""),
+  audience: z.string().trim().max(500).default(""),
+  tone: z.string().trim().max(200).default(""),
+  language: z.string().trim().min(2).max(20).default("en"),
+  defaultPlatform: z.enum(PLATFORM_IDS).default("youtube"),
+  defaultDurationSeconds: z.number().int().min(5).max(600).default(60),
+  aspectRatio: z.enum(ASPECT_RATIOS).default("16:9"),
+  visualStyle: z
+    .object({
+      palette: z.array(z.string().trim().min(1).max(30)).max(12).default([]),
+      motion: z.string().trim().max(300).default(""),
+      typography: z.string().trim().max(300).default(""),
+      notes: z.string().trim().max(1000).default(""),
+    })
+    .default(DEFAULT_VISUAL_STYLE),
+  narration: z
+    .object({
+      enabled: z.boolean().default(true),
+      connectionId: z.uuid().nullable().default(null),
+      voiceId: z.string().trim().max(200).nullable().default(null),
+      voiceName: z.string().trim().max(200).nullable().default(null),
+      modelId: z.string().trim().max(120).nullable().default(null),
+      pace: z.enum(["slow", "measured", "brisk"]).default("measured"),
+      notes: z.string().trim().max(500).default(""),
+    })
+    .default(DEFAULT_NARRATION_PREFERENCES),
+  formats: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/),
+        label: z.string().trim().min(1).max(80),
+        platform: z.enum(PLATFORM_IDS),
+        aspectRatio: z.enum(ASPECT_RATIOS),
+        durationSeconds: z.number().int().min(5).max(600),
+      }),
+    )
+    .max(12)
+    .default([]),
+  recurringAssets: z
+    .array(
+      z.object({
+        assetId: z.uuid(),
+        role: z.enum(["logo", "intro", "outro", "character", "music", "sfx", "reference"]),
+        label: z.string().trim().max(120).optional(),
+      }),
+    )
+    .max(20)
+    .default([]),
+  rules: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+});
+export type ChannelProfileContent = z.infer<typeof channelProfileContentSchema>;
+
+export const channelProfileInputSchema = z.object({
+  name: z.string().trim().min(2, "Give the channel a name.").max(120),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9][a-z0-9-]{1,48}$/, "Use lowercase letters, numbers and dashes.")
+    .optional(),
+  content: channelProfileContentSchema,
+});
+export type ChannelProfileInput = z.input<typeof channelProfileInputSchema>;
+
+export interface ChannelProfileRecord {
+  id: string;
+  workspaceId: string;
+  slug: string;
+  name: string;
+  version: number;
+  status: ChannelProfileStatus;
+  content: ChannelProfileContent;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function slugifyChannelName(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return slug.length >= 2 ? slug : `channel-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// ─── Brief ─────────────────────────────────────────────────────────────────
+
+export const productionBriefSchema = z.object({
+  topic: z.string().trim().min(3, "Describe the topic in at least 3 characters.").max(500),
+  creativeBrief: z.string().trim().max(5000).optional(),
+  platform: z.enum(PLATFORM_IDS).default("youtube"),
+  aspectRatio: z.enum(ASPECT_RATIOS).default("16:9"),
+  durationSeconds: z
+    .number()
+    .int()
+    .min(10, "Productions need at least 10 seconds.")
+    .max(600)
+    .default(60),
+  audience: z.string().trim().max(300).optional(),
+  tone: z.string().trim().max(200).optional(),
+  language: z.string().trim().max(20).optional(),
+  includeImages: z.boolean().default(true),
+  includeNarration: z.boolean().default(true),
+  includeResearch: z.boolean().default(false),
+  includeSceneProduction: z.boolean().default(false),
+  autopilot: z.boolean().default(true),
+  channelProfileId: z.uuid().nullable().optional(),
+});
+export type ProductionBrief = z.infer<typeof productionBriefSchema>;
+
+// ─── Storyboard / scenes / shots ───────────────────────────────────────────
+
+const idPattern = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+export const shotSchema = z.object({
+  id: z.string().regex(idPattern, "Shot ids use lowercase letters, numbers, - or _."),
+  narration: z.string().trim().max(4000).default(""),
+  durationSeconds: z.number().min(1).max(120),
+  visualDirection: z.string().trim().max(1500).default(""),
+  cameraInstruction: z.string().trim().max(500).default(""),
+  onScreenText: z.string().trim().max(300).default(""),
+  assets: z
+    .array(
+      z.object({
+        assetId: z.uuid(),
+        role: z.enum(ASSET_ROLES),
+      }),
+    )
+    .max(12)
+    .default([]),
+  transitionIn: z.enum(TRANSITIONS).default("fade"),
+  requiredCapabilities: z.array(z.string().trim().min(1).max(80)).max(12).default([]),
+});
+export type Shot = z.infer<typeof shotSchema>;
+
+export const storyboardSceneSchema = z.object({
+  id: z.string().regex(idPattern, "Scene ids use lowercase letters, numbers, - or _."),
+  title: z.string().trim().min(1).max(160),
+  purpose: z.string().trim().max(500).default(""),
+  shots: z.array(shotSchema).min(1).max(6),
+});
+export type StoryboardScene = z.infer<typeof storyboardSceneSchema>;
+
+export const storyboardSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  summary: z.string().trim().max(1200).default(""),
+  aspectRatio: z.enum(ASPECT_RATIOS).default("16:9"),
+  totalDurationSeconds: z.number().min(1).max(3600),
+  scenes: z.array(storyboardSceneSchema).min(1).max(40),
+  requiredCapabilities: z.array(z.string().trim().min(1).max(80)).max(24).default([]),
+});
+export type Storyboard = z.infer<typeof storyboardSchema>;
+
+export function sceneDurationSeconds(scene: StoryboardScene): number {
+  return scene.shots.reduce((sum, shot) => sum + shot.durationSeconds, 0);
+}
+
+export function storyboardDurationSeconds(storyboard: Storyboard): number {
+  return storyboard.scenes.reduce((sum, scene) => sum + sceneDurationSeconds(scene), 0);
+}
+
+// ─── Production plan / stages ──────────────────────────────────────────────
+
+export const stageConditionSchema = z
+  .object({
+    capability: z.string().trim().min(1).max(80).optional(),
+    briefOption: z.enum(BRIEF_FLAGS).optional(),
+  })
+  .strict();
+export type StageCondition = z.infer<typeof stageConditionSchema>;
+
+export const stagePlanSchema = z.object({
+  key: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{1,48}$/, "Stage keys use lowercase letters, numbers and underscores."),
+  type: z.enum(STAGE_TYPES),
+  title: z.string().trim().min(1).max(160),
+  capability: z.string().trim().min(1).max(80).nullable().default(null),
+  dependsOn: z.array(z.string()).max(20).default([]),
+  required: z.boolean().default(true),
+  condition: stageConditionSchema.optional(),
+  maxAttempts: z.number().int().min(1).max(5).default(2),
+  input: z.record(z.string(), z.unknown()).default({}),
+});
+export type StagePlan = z.infer<typeof stagePlanSchema>;
+
+/** Returns human-readable graph errors; empty means valid. */
+export function validateStageGraph(
+  stages: readonly { key: string; dependsOn: readonly string[] }[],
+): string[] {
+  const errors: string[] = [];
+  const byKey = new Map(stages.map((stage) => [stage.key, stage]));
+  const seen = new Set<string>();
+  for (const stage of stages) {
+    if (seen.has(stage.key)) errors.push(`Duplicate stage key "${stage.key}".`);
+    seen.add(stage.key);
+  }
+  for (const stage of stages) {
+    for (const dep of stage.dependsOn) {
+      if (dep === stage.key) errors.push(`Stage "${stage.key}" depends on itself.`);
+      else if (!byKey.has(dep))
+        errors.push(`Stage "${stage.key}" depends on unknown stage "${dep}".`);
+    }
+  }
+  const state = new Map<string, "visiting" | "done">();
+  const visit = (key: string, trail: string[]): void => {
+    const mark = state.get(key);
+    if (mark === "done") return;
+    if (mark === "visiting") {
+      errors.push(`Dependency cycle: ${[...trail, key].join(" → ")}.`);
+      return;
+    }
+    state.set(key, "visiting");
+    for (const dep of byKey.get(key)?.dependsOn ?? []) {
+      if (byKey.has(dep)) visit(dep, [...trail, key]);
+    }
+    state.set(key, "done");
+  };
+  for (const stage of stages) visit(stage.key, []);
+  return errors;
+}
+
+export const usageRecordSchema = z.object({
+  provider: z.string().trim().min(1).max(80),
+  model: z.string().trim().max(200).nullable().default(null),
+  operation: z.string().trim().min(1).max(80),
+  unit: z.enum(["tokens", "characters", "seconds", "images"]),
+  input: z.number().int().min(0).default(0),
+  output: z.number().int().min(0).default(0),
+  /** Only ever set from a known price or a provider-reported amount. */
+  costUsd: z.number().min(0).nullable().default(null),
+  providerRequestId: z.string().trim().max(200).optional(),
+});
+export type UsageRecord = z.infer<typeof usageRecordSchema>;
+
+export const productionPlanSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    summary: z.string().trim().max(1200).default(""),
+    format: z.object({
+      platform: z.enum(PLATFORM_IDS),
+      aspectRatio: z.enum(ASPECT_RATIOS),
+      width: z.number().int().min(16).max(7680),
+      height: z.number().int().min(16).max(7680),
+      fps: z.number().int().min(1).max(60),
+      durationSeconds: z.number().min(1).max(3600),
+    }),
+    stages: z.array(stagePlanSchema).min(2).max(24),
+    capabilities: z.array(z.string()).max(24).default([]),
+    director: z.object({
+      mode: z.enum(["ai"]),
+      model: z.string().max(200).nullable().default(null),
+      llm: z.string().max(300).nullable().default(null),
+      notes: z.array(z.string().max(500)).max(20).default([]),
+      /** Planning call usage (recorded via the API Hub as well). */
+      usage: z.array(usageRecordSchema).max(20).default([]),
+      costUsd: z.number().min(0).nullable().default(null),
+    }),
+  })
+  .superRefine((plan, ctx) => {
+    for (const error of validateStageGraph(plan.stages)) {
+      ctx.addIssue({ code: "custom", message: error, path: ["stages"] });
+    }
+  });
+export type ProductionPlan = z.infer<typeof productionPlanSchema>;
+
+// ─── Usage, cost, deliverables, events ─────────────────────────────────────
+
+export const deliverableSchema = z.object({
+  kind: z.enum([
+    "video",
+    "poster",
+    "subtitles",
+    "storyboard",
+    "script",
+    "audio",
+    "image",
+    "package",
+  ]),
+  title: z.string().trim().min(1).max(200),
+  assetId: z.uuid().optional(),
+  bucket: z.string().max(80).optional(),
+  path: z.string().max(500).optional(),
+  renderJobId: z.uuid().optional(),
+  metadata: z.record(z.string(), z.unknown()).default({}),
+});
+export type Deliverable = z.infer<typeof deliverableSchema>;
+
+export const productionEventSchema = z.object({
+  runId: z.string(),
+  stageKey: z.string().max(80).nullable(),
+  level: z.enum(EVENT_LEVELS),
+  type: z.string().max(80),
+  message: z.string().max(2000),
+  data: z.record(z.string(), z.unknown()).default({}),
+  createdAt: z.string().optional(),
+});
+export type ProductionEventRecord = z.infer<typeof productionEventSchema>;
+
+// ─── Persisted rows ────────────────────────────────────────────────────────
+
+export interface ProductionRunRecord {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  channelProfileId: string | null;
+  channelProfileVersion: number | null;
+  title: string;
+  topic: string;
+  brief: ProductionBrief;
+  status: ProductionRunStatus;
+  progress: number;
+  currentStage: string | null;
+  plan: ProductionPlan | null;
+  storyboard: Storyboard | null;
+  deliverables: Deliverable[];
+  error: string | null;
+  cancelRequestedAt: string | null;
+  lockedBy: string | null;
+  lockedAt: string | null;
+  createdBy: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductionStageRecord {
+  id: string;
+  runId: string;
+  key: string;
+  type: StageType;
+  title: string;
+  capability: string | null;
+  dependsOn: string[];
+  required: boolean;
+  condition: StageCondition | null;
+  maxAttempts: number;
+  status: StageStatus;
+  attempt: number;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  error: string | null;
+  errorRetryable: boolean | null;
+  provider: string | null;
+  model: string | null;
+  usage: UsageRecord[];
+  costUsd: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductionAssetRecord {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  runId: string | null;
+  kind: "image" | "video" | "audio" | "character" | "animation" | "other";
+  name: string;
+  storageBucket: string | null;
+  storagePath: string | null;
+  libraryAssetId: string | null;
+  mimeType: string | null;
+  bytes: number | null;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
+  provenance: Record<string, unknown>;
+  ownerId: string | null;
+  createdAt: string;
+}
+
+/** Adds small tolerant defaults used by the planner / web forms. */
+export function resolveStoryboardIds(storyboard: Storyboard): Storyboard {
+  const scenes = storyboard.scenes.map((scene, sceneIndex) => {
+    const sceneId = scene.id || `scene-${sceneIndex + 1}`;
+    return {
+      ...scene,
+      id: sceneId,
+      shots: scene.shots.map((shot, shotIndex) => ({
+        ...shot,
+        id: shot.id || `${sceneId}-shot-${shotIndex + 1}`,
+      })),
+    };
+  });
+  return {
+    ...storyboard,
+    scenes,
+    totalDurationSeconds: storyboardDurationSeconds({ ...storyboard, scenes }),
+  };
+}
