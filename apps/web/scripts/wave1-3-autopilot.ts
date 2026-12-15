@@ -5,7 +5,8 @@
  * Usage (from apps/web, with the production worker + browser worker running):
  *   NODE_OPTIONS="--conditions=react-server" pnpm exec tsx scripts/wave1-3-autopilot.ts <command> ...
  * Commands:
- *   start <explainer|documentary|educational> [durationSeconds] [toleranceSeconds]
+ *   start <explainer|documentary|educational|documentary3> [durationSeconds] [toleranceSeconds]
+ *   (documentary3 = the Wave 1.4 3-minute documentary "The Hidden Technology Behind Your Everyday Life")
  *   wait <runId> [timeoutSeconds]
  *   status <runId>
  *   plan <runId>
@@ -46,7 +47,10 @@ function readLogin(file: string): { email: string; password: string } | null {
   return email && password ? { email, password } : null;
 }
 
-const FORMATS: Record<string, { topic: string; creativeBrief: string; includeImages: boolean }> = {
+const FORMATS: Record<
+  string,
+  { topic: string; creativeBrief: string; includeImages: boolean; includeMusic?: boolean; durationSeconds?: number; toleranceSeconds?: number }
+> = {
   explainer: {
     topic: "How tiny daily habits compound into remarkable change",
     creativeBrief:
@@ -58,6 +62,20 @@ const FORMATS: Record<string, { topic: string; creativeBrief: string; includeIma
     creativeBrief:
       "Create a 12-second cinematic mini-documentary with narration, generated imagery and transitions. Use at least one AI Browser Studio cinematic scene (technique browser.studio, studioKind cinematic) with atmospheric camera movement over garments/textiles, and at least one documentary still scene (technique image.generate) with a cinematic photograph of discarded clothing or a textile factory; add a third contrasting scene with an available browser engine or generated still. Use fade/slide/zoom transitions deliberately, a serious documentary tone, precise narration and on-screen text. Avoid using generated stills for every scene; keep the piece visually varied and coherent.",
     includeImages: true,
+  },
+  documentary3: {
+    topic: "The Hidden Technology Behind Your Everyday Life",
+    includeImages: true,
+    includeMusic: true,
+    durationSeconds: 180,
+    toleranceSeconds: 6,
+    creativeBrief:
+      "Create a premium documentary-style explainer titled \"The Hidden Technology Behind Your Everyday Life\" for a general audience, approximately 3 minutes long. " +
+      "Narrative: explore how invisible technologies — GPS, internet infrastructure, cloud computing, artificial intelligence and digital payments — quietly power everyday life. " +
+      "Plan EXACTLY 10 scenes for the 180-second film. Required story arc and chapter coverage: (1) cinematic documentary opening hook (10–12 seconds, one strong hook idea); (2) GPS — satellite positioning as a digital compass; (3) internet infrastructure — how a message travels through fiber-optic cables and data centers (animated numbered-step diagram); (4) cloud computing — distant servers running everyday apps; (5) artificial intelligence — inside an AI answer: data, models and inference (animated numbered-step diagram); (6) digital payments — what happens in the instant after a tap; (7) 'A Day in Your Life' — five systems, one morning: an animated flow diagram showing how GPS, internet, cloud, AI and payments interlock from waking to sleeping; (8) 'The Invisible Thread' — a kinetic-typography statement scene tying the five systems together; (9) a human, reflective chapter about people, access, trust, or the hidden footprint of these systems; (10) a satisfying conclusion and takeaway. EVERY named technology (GPS, internet infrastructure, cloud computing, artificial intelligence, digital payments) MUST have its own dedicated chapter with substantive narration. " +
+      "Narration: write 370–400 spoken words total (minimum 360; roughly 34–42 words per scene; the short opening and kinetic-typography scene may be shorter), filling about 85–90% of the 180 seconds at ~2.5 words/second. Do NOT under-write: a nearly silent 3-minute video is not acceptable. Every scene must have a concrete, vivid opening line; keep narration accurate, engaging and accessible. " +
+      "Production mix (required for a reliable, varied render): (a) Scene 1 ONLY uses Browser Studio: technique browser.studio, studioKind cinematic; the runtime executes the built-in Cinematic Sunrise camera-movement template with your hook title and statement copy — give it a strong short title and a concise statement drawn from the hook. Do NOT create a second Browser Studio scene. (b) Use image.generate for EXACTLY FOUR scenes — the cinematic photographic chapters (GPS, cloud computing, digital payments and the human perspective scene, or another assignment that covers those beats); cinematic documentary stills with no text, captions or logos. (c) Use ONE Huashu Art Motion kinetic-typography statement scene (technique huashu.motion, huashuGrammar y5_kinetic_type) for 'The Invisible Thread' (around 13–16 seconds). (d) Use native motion.2d for the remaining FOUR scenes (internet infrastructure, artificial intelligence, 'A Day in Your Life', and the conclusion). For the three explanatory native scenes, include a `diagram` object with 2–6 numbered steps and short labels so the composition renderer builds an animated diagram/infographic; the conclusion may be a clean native takeaway card. Do not use lineart, papercraft, hyperframes or additional browser clips. " +
+      "Visual direction: visually distinct chapters, coherent premium palette (deep navy, warm coral/amber, off-white) and bold geometric sans typography; no two consecutive scenes should use the same visual treatment; smooth, deliberate transitions (mostly fade, with slide/zoom where they serve a chapter change); original background music; word-timed subtitles; strong opening hook and satisfying conclusion. Do not shorten the piece to fit any limitation — deliver approximately 180 seconds. Every scene needs a clear purpose, rich direction (visual approach, motion, composition, transition out, pacing, narration relationship), a Director-selected fallbackTechnique (never the same engine or image.generate; motion.2d/native is acceptable for native scenes) and a narration line that fits its allocated duration.",
   },
   educational: {
     topic: "Why the sky is blue",
@@ -102,8 +120,8 @@ async function main(): Promise<void> {
     const format = args[0] ?? "explainer";
     const preset = FORMATS[format];
     if (!preset) throw new Error(`Unknown format: ${format}. Use explainer|documentary|educational.`);
-    const durationSeconds = args[1] ? Number(args[1]) : 12;
-    const tolerance = args[2] ? Number(args[2]) : 4;
+    const durationSeconds = args[1] ? Number(args[1]) : (preset.durationSeconds ?? 12);
+    const tolerance = args[2] ? Number(args[2]) : (preset.toleranceSeconds ?? 4);
     const brief = {
       topic: preset.topic,
       creativeBrief: preset.creativeBrief,
@@ -113,6 +131,7 @@ async function main(): Promise<void> {
       durationToleranceSeconds: tolerance,
       includeImages: preset.includeImages,
       includeNarration: true,
+      includeMusic: preset.includeMusic === true,
       includeResearch: false,
       includeSceneProduction: true,
       autopilot: true,
@@ -143,6 +162,7 @@ async function main(): Promise<void> {
           retries: detail.retries,
           totalCostUsd: detail.totalCostUsd,
           usage: detail.usage,
+          cost: detail.cost,
           totalDurationMs: detail.totalDurationMs,
           stages: detail.stages.map((stage) => ({
             key: stage.key,
@@ -189,6 +209,7 @@ async function main(): Promise<void> {
               required: stage.required,
             })),
             director: run.plan?.director,
+            recovery: run.plan?.recovery ?? [],
           },
           storyboard: {
             totalDurationSeconds: run.storyboard?.totalDurationSeconds,
@@ -201,6 +222,9 @@ async function main(): Promise<void> {
               technique: scene.productionTechnique,
               studioKind: scene.studioKind,
               huashuGrammar: scene.huashuGrammar,
+              fallbackTechnique: scene.fallbackTechnique,
+              fallbackReason: scene.fallbackReason,
+              fallbackSelectedBy: scene.fallbackSelectedBy,
               durationSeconds: scene.shots.reduce((sum, shot) => sum + shot.durationSeconds, 0),
               transitionIn: scene.shots[0]?.transitionIn,
               narration: scene.shots.map((shot) => shot.narration).join(" "),
@@ -240,6 +264,7 @@ async function main(): Promise<void> {
               retries: detail.retries,
               totalCostUsd: detail.totalCostUsd,
               usage: detail.usage,
+              cost: detail.cost,
               stages: detail.stages.map((stage) => ({
                 key: stage.key,
                 capability: stage.capability,
@@ -344,6 +369,7 @@ async function main(): Promise<void> {
               capability: stage.capability,
               input: stage.input,
             })),
+            recovery: run.plan?.recovery ?? [],
           },
           scenes: run.storyboard?.scenes.map((scene) => ({
             id: scene.id,
@@ -351,6 +377,9 @@ async function main(): Promise<void> {
             technique: scene.productionTechnique,
             studioKind: scene.studioKind,
             huashuGrammar: scene.huashuGrammar,
+            fallbackTechnique: scene.fallbackTechnique,
+            fallbackReason: scene.fallbackReason,
+            fallbackSelectedBy: scene.fallbackSelectedBy,
             durationSeconds: scene.shots.reduce((sum, shot) => sum + shot.durationSeconds, 0),
             transitionIn: scene.shots[0]?.transitionIn,
             direction: scene.direction,
@@ -388,10 +417,23 @@ async function main(): Promise<void> {
                 mediaProbe: renderJob.media_probe,
               }
             : null,
+          music: {
+            musicBed: stageOutput("editing")?.musicBed ?? null,
+            musicNotes: stageOutput("editing")?.musicNotes ?? null,
+          },
+          studioExecution: Object.fromEntries(
+            detail.stages
+              .filter((stage) => stage.type === "scene_production")
+              .flatMap((stage) =>
+                Object.entries((stage.output?.studioExecution as Record<string, unknown>) ?? {}),
+              ),
+          ),
           quality: {
             outcome: stageOutput("quality_check")?.outcome ?? null,
             warnings: stageOutput("quality_check")?.warnings ?? [],
             repairHints: stageOutput("quality_check")?.repairHints ?? [],
+            fidelity: stageOutput("quality_check")?.fidelity ?? null,
+            vision: stageOutput("quality_check")?.vision ?? null,
             checks: (Array.isArray(stageOutput("quality_check")?.checks)
               ? (stageOutput("quality_check")?.checks as Array<Record<string, unknown>>)
               : []
@@ -418,6 +460,7 @@ async function main(): Promise<void> {
           videoAssetId: stageOutput("delivery")?.videoAssetId ?? null,
           totalCostUsd: detail.totalCostUsd,
           usage: detail.usage,
+          cost: detail.cost,
           totalDurationMs: detail.totalDurationMs,
         },
         null,

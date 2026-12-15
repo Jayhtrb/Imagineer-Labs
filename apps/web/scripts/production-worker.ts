@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     advanceProductionRunAsWorker,
     listActiveProductionRunIds,
     parseProductionWorkerConfig,
+    recoverFailedProductionRun,
     replanFailedProductionRun,
     writeProductionWorkerHeartbeat,
   } = await import("@/lib/production/worker-runtime");
@@ -191,8 +192,25 @@ async function main(): Promise<void> {
     onFailedRun: async (runId, result) => {
       log("run.failed", { runId, failed: result.failed });
       if (!config.autoReplan) return;
+      // Wave 1.4: targeted technique fallback first (preserves successful
+      // stages); blueprint-level re-plan remains the fallback of last resort.
+      const recovery = await recoverFailedProductionRun(db, runId);
+      if (recovery.recovered) {
+        log("run.recovered", {
+          runId,
+          stageKey: recovery.stageKey,
+          reason: recovery.reason,
+          fallbacks: recovery.fallbacks,
+        });
+        return;
+      }
+      log("run.recovery_skipped", { runId, reason: recovery.reason });
       const outcome = await replanFailedProductionRun(db, runId);
-      log(outcome.replanned ? "run.replanned" : "run.replan_skipped", { runId, ...outcome });
+      log(outcome.replanned ? "run.replanned" : "run.replan_skipped", {
+        runId,
+        recoveryReason: recovery.reason,
+        ...outcome,
+      });
     },
     onCycle: async (info) => {
       stats = {

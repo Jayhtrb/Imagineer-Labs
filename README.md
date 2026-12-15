@@ -119,3 +119,8 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 ## Wave 1.3
 
 - [Production Intelligence, Creative Quality & Autopilot Reliability](docs/WAVE1_3_PRODUCTION_INTELLIGENCE.md) — timing coordination, multi-frame visual inspection, per-scene creative direction, final-video audio/visual integrity and the strengthened QA gate.
+
+
+## Wave 1.4
+
+- [Creative Execution & Production Refinement](docs/WAVE1_4_CREATIVE_EXECUTION.md) — cinematic execution fidelity, cross-engine transitions, vision-assisted QA, targeted Autopilot recovery, cost attribution, longer-form planning and the 3-minute documentary.

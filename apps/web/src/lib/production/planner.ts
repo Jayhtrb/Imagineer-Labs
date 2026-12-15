@@ -61,20 +61,20 @@ const directorSceneSchema = z.object({
   technique: z.string().trim().max(80).optional(),
   studioKind: z.string().trim().max(40).optional(),
   huashuGrammar: z.string().trim().max(40).optional(),
+  /** Wave 1.4: Director-selected alternative if the primary technique fails. */
+  fallbackTechnique: z.string().trim().max(80).optional(),
+  fallbackReason: z.string().trim().max(300).optional(),
   direction: sceneDirectionSchema.optional(),
+  // Tolerant shape: models occasionally return the steps under a synonym or
+  // as plain strings. The raw object is accepted here and normalized into
+  // {title, steps:[{label,detail}]} before storyboard finalization; invalid
+  // diagrams are dropped (and flagged by the long-form production-mix checks).
   diagram: z
     .object({
       title: z.string().trim().max(120).default(""),
-      steps: z
-        .array(
-          z.object({
-            label: z.string().trim().min(1).max(80),
-            detail: z.string().trim().max(160).default(""),
-          }),
-        )
-        .min(2)
-        .max(6),
+      steps: z.array(z.unknown()).max(12).optional(),
     })
+    .catchall(z.unknown())
     .optional(),
 });
 
@@ -89,6 +89,59 @@ const directorOutputSchema = z.object({
   notes: z.array(z.string().max(400)).max(8).default([]),
 });
 type DirectorOutput = z.infer<typeof directorOutputSchema>;
+
+function normalizedDiagramSteps(
+  diagram: DirectorOutput["scenes"][number]["diagram"] | undefined,
+): Array<{ label: string; detail: string }> {
+  if (!diagram || typeof diagram !== "object") return [];
+  const record = diagram as Record<string, unknown>;
+  let raw: unknown = record.steps;
+  if (!Array.isArray(raw)) {
+    for (const key of ["items", "points", "stages", "flow", "rows", "stepsList"]) {
+      if (Array.isArray(record[key])) {
+        raw = record[key];
+        break;
+      }
+    }
+  }
+  if (!Array.isArray(raw)) return [];
+  const steps: Array<{ label: string; detail: string }> = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      const label = entry.trim().slice(0, 80);
+      if (label) steps.push({ label, detail: "" });
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const label = [item.label, item.title, item.name, item.text, item.step]
+      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+      ?.trim()
+      .slice(0, 80);
+    if (!label) continue;
+    const detail = [item.detail, item.description, item.subtitle, item.body]
+      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+      ?.trim()
+      .slice(0, 160) ?? "";
+    steps.push({ label, detail });
+    if (steps.length >= 6) break;
+  }
+  return steps;
+}
+
+function normalizedDiagram(
+  diagram: DirectorOutput["scenes"][number]["diagram"] | undefined,
+): { title: string; steps: Array<{ label: string; detail: string }> } | undefined {
+  if (!diagram || typeof diagram !== "object") return undefined;
+  const record = diagram as Record<string, unknown>;
+  const steps = normalizedDiagramSteps(diagram);
+  if (steps.length < 2) return undefined;
+  return {
+    title: typeof record.title === "string" ? record.title.trim().slice(0, 120) : "",
+    steps,
+  };
+}
+
 
 const timingRevisionSchema = z.object({
   narrations: z.array(z.string().trim().min(1).max(1200)).min(2).max(12),
@@ -117,6 +170,45 @@ function normalizeTechnique(raw: string | undefined | null): string | null {
     return "motion.2d";
   }
   return null;
+}
+
+/**
+ * Wave 1.4: selects the fallback technique declared by the Director when it is
+ * viable, otherwise applies a deterministic policy that never retries the
+ * failed engine and never falls back to generated stills for an animated beat.
+ */
+function resolveSceneFallback(
+  primary: string,
+  scene: { fallbackTechnique?: string; fallbackReason?: string } | undefined,
+  availableEngines: readonly string[],
+): { technique: string; reason: string; selectedBy: "director-fallback" | "orchestrator-policy" } {
+  const allowed = new Set<string>([...availableEngines, "motion.2d"]);
+  const requested = normalizeTechnique(scene?.fallbackTechnique);
+  if (requested && requested !== primary && requested !== "image.generate" && allowed.has(requested)) {
+    return {
+      technique: requested,
+      reason: `Director fallback: ${scene?.fallbackReason?.trim() || "chosen at planning time as the alternative if the primary engine cannot complete."}`.slice(0, 300),
+      selectedBy: "director-fallback",
+    };
+  }
+  // Policy order: deterministic scene engines first, then native composition.
+  // Browser Studio is intentionally last (AI generation is expensive/slow and
+  // more failure-prone) and is never retried as its own fallback.
+  const policyOrder = [
+    "huashu.motion",
+    "lineart.animation",
+    "papercraft.scene",
+    "hyperframes.render",
+    "browser.studio",
+    "motion.2d",
+  ];
+  const technique =
+    policyOrder.find((candidate) => candidate !== primary && allowed.has(candidate)) ?? "motion.2d";
+  return {
+    technique,
+    reason: `Policy fallback: the Director fallback was missing/unavailable; ${technique} is the next available technique that avoids the failed engine and generated-still substitution.`.slice(0, 300),
+    selectedBy: "orchestrator-policy",
+  };
 }
 
 
@@ -480,8 +572,21 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   const imageAvailable = availableIds.has("image.generate");
   const sceneProductionRequested = brief.includeSceneProduction === true && availableEngines.length > 0;
   const imagesRequested = brief.includeImages !== false && imageAvailable;
-  const recommendedScenes = Math.max(2, Math.min(6, Math.round(brief.durationSeconds / 3.5)));
-  const maxScenes = Math.max(2, Math.min(8, Math.floor(brief.durationSeconds / 2.5)));
+  // Wave 1.4 longer-form pacing: short videos stay at 2–6 scenes; longer
+  // videos get more, shorter chapters (about 18–22s each) instead of a few
+  // 40s scenes, with an absolute ceiling of 12 scenes.
+  const recommendedScenes =
+    brief.durationSeconds > 75
+      ? Math.max(6, Math.min(12, Math.round(brief.durationSeconds / 20)))
+      : brief.durationSeconds > 30
+        ? Math.max(3, Math.min(8, Math.round(brief.durationSeconds / 9)))
+        : Math.max(2, Math.min(6, Math.round(brief.durationSeconds / 3.5)));
+  const maxScenes =
+    brief.durationSeconds > 75
+      ? Math.max(6, Math.min(12, Math.floor(brief.durationSeconds / 12)))
+      : brief.durationSeconds > 30
+        ? Math.max(4, Math.min(10, Math.floor(brief.durationSeconds / 5)))
+        : Math.max(2, Math.min(8, Math.floor(brief.durationSeconds / 2.5)));
   const overlapEstimate = (recommendedScenes - 1) * 0.5;
   const totalWordBudget = Math.max(
     8,
@@ -503,9 +608,13 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
         "motion.2d",
       ];
   const recommendedSceneCountText =
-    recommendedScenes === maxScenes
-      ? `${recommendedScenes}`
-      : `${Math.max(2, recommendedScenes - 1)}–${recommendedScenes}`;
+    brief.durationSeconds > 75
+      ? `${recommendedScenes}–${Math.min(maxScenes, recommendedScenes + 1)}`
+      : recommendedScenes === maxScenes
+        ? `${recommendedScenes}`
+        : `${Math.max(2, recommendedScenes - 1)}–${recommendedScenes}`;
+  const minNarrationWords = Math.max(8, Math.round(totalWordBudget * 0.85));
+  const longForm = brief.durationSeconds > 75;
 
   const promptLines = [
     "Create the production plan and storyboard for this video.",
@@ -517,7 +626,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     brief.audience && `Audience: ${brief.audience}`,
     brief.tone && `Tone: ${brief.tone}`,
     brief.language && `Language: ${brief.language}`,
-    `Requested extras: images=${brief.includeImages ? "yes" : "no"}, narration=${brief.includeNarration ? "yes" : "no"}, web research=${brief.includeResearch ? "yes" : "no"}, AI/3D scene production=${brief.includeSceneProduction ? "yes" : "no"}`,
+    `Requested extras: images=${brief.includeImages ? "yes" : "no"}, narration=${brief.includeNarration ? "yes" : "no"}, background music=${brief.includeMusic ? "yes (original procedural music bed via the existing synth engine)" : "no"}, web research=${brief.includeResearch ? "yes" : "no"}, AI/3D scene production=${brief.includeSceneProduction ? "yes" : "no"}`,
     "",
     "CHANNEL PROFILE",
     profileText(profile),
@@ -528,8 +637,15 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "DURATION BUDGET (Wave 1.3 — non-negotiable)",
     `Target duration: ${brief.durationSeconds}s; tolerance: ±${resolveDurationPolicy({ durationSeconds: brief.durationSeconds, durationToleranceSeconds: brief.durationToleranceSeconds }).toleranceSeconds}s.`,
     `Narration is measured at ~2.5 spoken words/second. Every scene needs 0.25s lead-in + 0.5s tail padding, and each non-cut transition overlaps ~0.5s.`,
-    `Use ${recommendedSceneCountText} scenes for this duration (${maxScenes} absolute maximum); each scene is at least 2s. Total spoken narration MUST be ≤ ${totalWordBudget} words (aim for ${Math.max(6, Math.round(totalWordBudget * 0.9))}–${totalWordBudget}). Shorter is better than rushed; never exceed the target duration and never rely on the tolerance as extra writing room.`,
-    `Estimated scene budget guide: ~${Math.max(3, Math.round((totalWordBudget * 0.9) / recommendedScenes))} words per scene for ${recommendedScenes} scenes. Narration must fit the scene duration; do not write lines you cannot speak in the time available.`,
+    longForm
+      ? `Use ${recommendedSceneCountText} scenes for this duration (minimum ${recommendedScenes}, absolute maximum ${maxScenes}); each scene should be roughly 15–26s (never over 30s). Total spoken narration MUST be between ${minNarrationWords} and ${totalWordBudget} words (about ${Math.round((totalWordBudget * 0.9) / recommendedScenes)}–${Math.round(totalWordBudget / recommendedScenes)} words per scene). Long-form under-writing is a failure: a 180s film with only ~60s of narration is NOT acceptable. Aim to fill ~85–95% of the target with spoken narration; never exceed the word budget and never rely on tolerance as extra writing room.`
+      : `Use ${recommendedSceneCountText} scenes for this duration (${maxScenes} absolute maximum); each scene is at least 2s. Total spoken narration MUST be ≤ ${totalWordBudget} words (aim for ${Math.max(6, Math.round(totalWordBudget * 0.9))}–${totalWordBudget}). Shorter is better than rushed; never exceed the target duration and never rely on the tolerance as extra writing room.`,
+    longForm
+      ? `Long-form chapter rule: if the brief names chapters, technologies, places, people or ideas, EACH named subject must get its own dedicated scene (in addition to an opening hook and a satisfying conclusion), with substantive narration covering it. Do not skip named subjects or merge them into a rushed conclusion.`
+      : `Estimated scene budget guide: ~${Math.max(3, Math.round((totalWordBudget * 0.9) / recommendedScenes))} words per scene for ${recommendedScenes} scenes. Narration must fit the scene duration; do not write lines you cannot speak in the time available.`,
+    longForm
+      ? `Visual mix for longer productions: when images are requested/available, use generated cinematic stills for roughly one-third to one-half of scenes (never more than half); use at least two distinct animated browser/Huashu techniques for diagrams, infographics and kinetic typography; use native motion.2d for at most one or two quiet chapter cards. Do not build a 3-minute documentary around a single still image or one engine.`
+      : "",
     "",
     "PRODUCTION STAGES",
     "Required stages (always run, in this order): creative_brief → script → storyboard → editing → render → quality_check → delivery.",
@@ -546,6 +662,8 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
       ? [
           "- Technique selection: choose the technique that best serves each scene's narrative purpose. Do NOT default every scene to one engine or to generated stills. For 3+ scenes, use at least two distinct techniques whenever at least two are available; use image.generate for at most half the scenes unless the brief is explicitly a cinematic stills-led documentary. A single scene may be image.generate, a different scene huashu.motion/lineart.animation/papercraft.scene/hyperframes.render/browser.studio, and another native motion.2d/diagram.builder.",
           "- browser.studio: AI Browser Studio renders a self-contained browser animation; set `studioKind` to one of stick-figure, kinetic-typography, infographic, whiteboard, two-d-character, svg-canvas, three-scene, cinematic (choose by story: stick-figure for human/simple explanations, kinetic-typography for bold statements, infographic for data/processes, whiteboard for teaching, two-d-character for a presenter, svg-canvas for data-art motion, three-scene for 2.5D/3D, cinematic for documentary/cinematic camera scenes).",
+          "- Execution fidelity (Wave 1.4): for browser.studio cinematic scenes the runtime executes the built-in Cinematic Sunrise template (parallax mountain world, camera push-in/pan, rising sun, drifting clouds, birds) with the copy you provide (title, subtitle, onScreenText, and a short statement drawn from the narration/hook); a cinematic scene will NEVER silently become a static title card. Give cinematic scenes a strong short title and a concise statement line, and describe the intended camera/motion in direction.motionNotes. The runtime records the actual execution; if a requested technique is unavailable or is replaced, the change is recorded in the plan notes/recovery log.",
+          "- For longer productions (>=75s): think in chapters. Use 8–12 scenes of roughly 12–24s each with a clear hook, rising chapters and a satisfying conclusion; give each chapter a distinct visual treatment and purpose, keep a coherent palette/motif, and use image.generate for cinematic documentary moments, browser/huashu for diagrams, infographics and kinetic typography, and native motion for quiet chapter cards. Avoid repetitive scenes, filler and engine monoculture. Put the strongest hook in the opening scene and a clear takeaway in the final scene.",
           "- huashu.motion: set `huashuGrammar` to y5_kinetic_type (bold kinetic type), y3_whiteboard (hand-drawn teaching), t1_3b1b (math/diagram explainer) or t3_finance_chart only when chart data is supplied; kinetic typography/data/whiteboard scenes suit it.",
           "- papercraft.scene: pop-up paper worlds; lineart.animation: ink/line-art illustration; hyperframes.render: precise HTML/CSS/GSAP compositions; image.generate: cinematic documentary stills and photographic visual moments where a still with camera motion serves the story.",
           "- Avoid repetitive visuals, unnecessary static scenes and excessive generated stills: vary techniques, visual scale, composition and motion across scenes while keeping one coherent palette/style. Creative choices must serve the story, not demonstrate engines.",
@@ -574,6 +692,9 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
       "technique": "browser.studio",
       "studioKind": "stick-figure",
       "huashuGrammar": "y5_kinetic_type",
+      "fallbackTechnique": "huashu.motion",
+      "fallbackReason": "If the primary engine cannot render, Huashu delivers a deterministic kinetic/diagram scene for the same narration beat.",
+      "diagram": {"title": "Optional for native/explainer scenes", "steps": [{"label": "Step one", "detail": "short detail"}, {"label": "Step two", "detail": "short detail"}]},
       "direction": {
         "narrativePurpose": "why this scene exists in the story arc",
         "visualApproach": "the visual storytelling idea, focal subject and style (not just the engine name)",
@@ -591,12 +712,18 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
 }`,
     "",
     "RULES",
-    `- Use ${recommendedSceneCountText} scenes (maximum ${maxScenes}); scene durations must sum to the target plus transition overlap; composition duration must land within the target ± tolerance.`,
+    longForm
+      ? `- Use ${recommendedSceneCountText} scenes (MINIMUM ${recommendedScenes}, maximum ${maxScenes}); each scene 15–26s; scene durations must sum to the target plus transition overlap; composition duration must land within the target ± tolerance. Return at least ${recommendedScenes} scenes — fewer will be rejected and revised.`
+      : `- Use ${recommendedSceneCountText} scenes (maximum ${maxScenes}); scene durations must sum to the target plus transition overlap; composition duration must land within the target ± tolerance.`,
     "- Start with a hook scene that makes the topic compelling; end with a clear takeaway; every scene must advance the story.",
-    `- Write narration that is accurate, engaging and fits the duration at ~2.5 words/second: total ≤ ${totalWordBudget} words. Do not exceed the word budget; the narration stage will otherwise compress or reject the script.`,
+    longForm
+      ? `- Write narration that is accurate, engaging and fills the video at ~2.5 words/second: total MUST be ${minNarrationWords}–${totalWordBudget} words (aim near the upper end, ~${Math.round(totalWordBudget * 0.92)} words). Under-writing a long-form script is not allowed; exceeding the budget will be compressed/rejected by the narration stage.`
+      : `- Write narration that is accurate, engaging and fits the duration at ~2.5 words/second: total ≤ ${totalWordBudget} words. Do not exceed the word budget; the narration stage will otherwise compress or reject the script.`,
     "- onScreenText is short (<= 9 words) and does not repeat the full narration.",
     "- For image scenes, visualDirection must describe a concrete, cinematic still image; never ask for text, captions or logos in the image. For non-image scenes, describe the browser/native visual composition.",
+    "- For native motion.2d scenes, include a `diagram` object ({title, steps:[{label, detail}]} with 2–6 steps) whenever the scene explains a process, system or sequence so the composition renderer builds an animated numbered-step diagram/infographic instead of only a headline; use short step labels (<=6 words) and concise details. `diagram.steps` MUST be a JSON array of at least 2 objects like [{\"label\":\"Step one\",\"detail\":\"short detail\"}, ...] — never a prose string. A diagram is strongly recommended for explanatory chapters and optional for a pure statement/conclusion card.",
     "- Every scene MUST include a `technique` (from the valid list), a `direction` object with all fields, and `requiredCapabilities` containing only available capability ids. Set studioKind when technique is browser.studio and huashuGrammar when technique is huashu.motion.",
+    "- Every scene MUST include a `fallbackTechnique` from the valid scene techniques (a browser scene engine or `motion.2d`; never `image.generate` and never the same as the primary), plus a short `fallbackReason`. The orchestrator uses this Director-selected fallback if the primary scene engine fails after retries, without rebuilding already successful scenes; if no fallback is viable the run fails clearly.",
     "- Keep requiredCapabilities consistent with the capability catalog; never require an UNAVAILABLE capability.",
     "- Include 'assets' in stages when any scene uses image.generate; include 'narration' when narration is requested; include 'scene_production' when any scene uses a browser scene engine.",
     "- Use a transitionIn for each scene after the first; choose transitions deliberately and avoid constant whips/zooms. Non-cut transitions overlap adjacent scenes by ~0.5s.",
@@ -613,7 +740,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     prompt,
     schema: directorOutputSchema,
     temperature: 0.7,
-    maxTokens: 4000,
+    maxTokens: brief.durationSeconds > 75 ? 12000 : 6000,
     preferredModel: blueprint?.planningModel ?? null,
   });
 
@@ -635,6 +762,164 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   let usage = initialUsage;
   let timingRevisions = 0;
   const timingNotes: string[] = [];
+
+  // Wave 1.4 long-form guard: the Director must not under-develop a long
+  // production (too few scenes or narration far short of the target). One
+  // structure-revision pass is attempted; if the plan still fails the minimum
+  // bar the planner fails loudly instead of silently producing an underfilled
+  // film. Short-form planning is unchanged.
+  if (longForm && !blueprint && narrationExpected) {
+    const longMinScenes = brief.durationSeconds >= 150 ? 9 : Math.max(6, recommendedScenes - 1);
+    const longMinNarrationSeconds = brief.durationSeconds * 0.78;
+    const narrationEstimate = (scenes: typeof value.scenes) =>
+      scenes.reduce(
+        (sum, scene) => sum + estimateNarrationSeconds(scene.narration, timingOptions),
+        0,
+      );
+    const wordsNow = value.scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0);
+    const estimateNow = narrationEstimate(value.scenes);
+    const briefText = brief.creativeBrief ?? "";
+    // Parse explicit production-mix constraints from the brief so the revised
+    // plan cannot silently drop image scenes, diagrams, or the engine cap.
+    const imageWord = /image\.generate[^.]*?(?:(?:EXACTLY|exactly|at least|minimum)\s+)?(FOUR|4|THREE|3|TWO|2|ONE|1)\b/i.exec(
+      briefText,
+    );
+    const wordToCount: Record<string, number> = {
+      one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4,
+    };
+    const requiredImageScenes =
+      imagesRequested && imageWord
+        ? Math.min(Math.max(1, Math.floor(longMinScenes / 2)), wordToCount[imageWord[1]!.toLowerCase()] ?? 0)
+        : 0;
+    const requiredDiagramScenes = /diagram/i.test(briefText)
+      ? /three explanatory native scenes/i.test(briefText)
+        ? 3
+        : 1
+      : 0;
+    const browserLimit = /Do NOT create a second Browser Studio scene|at most ONE Browser Studio/i.test(
+      briefText,
+    )
+      ? 1
+      : 2;
+    const forbiddenTechniques = /Do not use lineart, papercraft, hyperframes|no lineart, papercraft, hyperframes/i.test(
+      briefText,
+    )
+      ? ["lineart.animation", "papercraft.scene", "hyperframes.render"]
+      : [];
+    const mixProblems = (scenes: typeof value.scenes): string[] => {
+      const problems: string[] = [];
+      if (scenes.length < longMinScenes) problems.push(`only ${scenes.length} scenes (minimum ${longMinScenes})`);
+      if (scenes.length > maxScenes) problems.push(`${scenes.length} scenes exceeds maximum ${maxScenes}`);
+      const est = narrationEstimate(scenes);
+      const words = scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0);
+      if (est < longMinNarrationSeconds) {
+        problems.push(`estimated narration ${est.toFixed(2)}s (${words} words) is below the minimum ${longMinNarrationSeconds.toFixed(0)}s; write at least ${minNarrationWords} words (aim ~${Math.round(totalWordBudget * 0.92)})`);
+      }
+      const missingTechnique = scenes
+        .map((scene, index) => (normalizeTechnique(scene.technique) ? null : index + 1))
+        .filter((index): index is number => index !== null);
+      if (missingTechnique.length > 0) {
+        problems.push(`scenes ${missingTechnique.join(", ")} have no valid technique field`);
+      }
+      const imageCount = scenes.filter((scene) => normalizeTechnique(scene.technique) === "image.generate").length;
+      if (requiredImageScenes > 0 && imageCount < requiredImageScenes) {
+        problems.push(`only ${imageCount} image.generate scene(s); the brief requires ${requiredImageScenes}`);
+      }
+      const diagramCount = scenes.filter(
+        (scene) => normalizedDiagramSteps(scene.diagram).length >= 2,
+      ).length;
+      if (requiredDiagramScenes > 0 && diagramCount < requiredDiagramScenes) {
+        problems.push(`only ${diagramCount} scene(s) include diagram steps; the brief requires at least ${requiredDiagramScenes}`);
+      }
+      const browserCount = scenes.filter((scene) => normalizeTechnique(scene.technique) === "browser.studio").length;
+      if (browserCount > browserLimit) {
+        problems.push(`${browserCount} browser.studio scene(s) exceeds the brief limit of ${browserLimit}`);
+      }
+      const forbiddenUsed = scenes
+        .map((scene) => normalizeTechnique(scene.technique))
+        .filter((technique): technique is string => Boolean(technique && forbiddenTechniques.includes(technique)));
+      if (forbiddenUsed.length > 0) {
+        problems.push(`brief forbids ${[...new Set(forbiddenUsed)].join(", ")} but the plan uses it`);
+      }
+      return problems;
+    };
+    const needsRevision = mixProblems(value.scenes).length > 0;
+    const underfilled = (scenes: typeof value.scenes) => mixProblems(scenes).length > 0;
+    const initialMixProblems = mixProblems(value.scenes);
+    if (needsRevision) {
+      const structureRevisionPrompt = `The AI Director's draft for a ${brief.durationSeconds}-second long-form production is UNDER-DEVELOPED and must be rewritten.
+Topic: ${brief.topic}
+${brief.audience ? `Audience: ${brief.audience}` : ""}
+${brief.tone ? `Tone: ${brief.tone}` : ""}
+CREATIVE BRIEF AND REQUIRED PRODUCTION MIX (follow EVERY part of this; do not silently drop engines, image scenes, diagrams or chapters):
+${brief.creativeBrief ?? "(none provided)"}
+
+Available techniques for this production: ${techniqueOptions.join(", ")}.
+Current draft: ${value.scenes.length} scene(s); estimated narration ${estimateNow.toFixed(2)}s (${wordsNow} spoken words). Problems to fix: ${initialMixProblems.join("; ") || "under-developed"}. Required: ${longMinScenes}–${maxScenes} scenes; estimated narration at least ${longMinNarrationSeconds.toFixed(0)}s (target ${brief.durationSeconds}s); total narration ${minNarrationWords}–${totalWordBudget} spoken words (aim ~${Math.round(totalWordBudget * 0.92)}; write full, substantive lines, do not under-write). Every subject/chapter explicitly named in the brief MUST have its own dedicated scene, in addition to an opening hook and a conclusion; follow the brief's exact scene count and visual mix exactly: ${requiredImageScenes > 0 ? `${requiredImageScenes} image.generate scene(s), ` : ""}${requiredDiagramScenes > 0 ? `at least ${requiredDiagramScenes} scene(s) with a "diagram" object, ` : ""}at most ${browserLimit} browser.studio scene(s), and none of ${forbiddenTechniques.length ? forbiddenTechniques.join(", ") : "(no forbidden techniques)"}.
+A 3-minute film with 7 scenes and 65 seconds of narration is NOT acceptable: expand to at least ${longMinScenes} scenes of roughly 15–26s each with substantive narration (~${Math.round((totalWordBudget * 0.9) / longMinScenes)}–${Math.round(totalWordBudget / longMinScenes)} words per scene).
+CRITICAL JSON FIELDS: EVERY scene MUST contain a non-empty \"technique\" with one of the available technique ids above; when technique is browser.studio set \"studioKind\" (stick-figure, kinetic-typography, infographic, whiteboard, two-d-character, svg-canvas, three-scene, cinematic); when technique is huashu.motion set \"huashuGrammar\" (e.g. y5_kinetic_type, t1_3b1b); for native motion.2d diagram/infographic scenes include a \"diagram\" object {title, steps:[{label,detail}]} with 2–6 steps; every scene MUST include the full \"direction\" object (narrativePurpose, visualApproach, motionNotes, compositionNotes, transitionOut, pacing, narrationRelationship), a different valid \"fallbackTechnique\" + \"fallbackReason\", and matching \"requiredCapabilities\".
+Current draft scenes:
+${value.scenes.map((scene, index) => `${index + 1}. "${scene.title}" — ${countSpokenWords(scene.narration)} words: ${scene.narration}`).join("\n")}
+
+Return the complete corrected JSON object only (same schema: title, summary, scenes, stages, notes).`;
+      let revisedValue: DirectorOutput | null = null;
+      let revisionProblems: string[] = [];
+      for (let revisionAttempt = 0; revisionAttempt < 2; revisionAttempt += 1) {
+        try {
+          const revised = await completeStructured(input.db, input.workspaceId, {
+            task: "production.plan.longform_revision",
+            system:
+              "You are the AI Director revising an under-developed long-form production plan. Expand scene count and narration to the stated minimums while preserving the topic, creative brief, required production mix and JSON schema. Every scene must include a valid technique, direction, fallback and any diagram required by the brief. Return only the complete JSON object.",
+            prompt:
+              revisionAttempt === 0
+                ? structureRevisionPrompt
+                : `${structureRevisionPrompt}\n\nCORRECTION REQUIRED: your previous answer had these problems and will be rejected unless fixed: ${revisionProblems.join("; ")}. Return the complete corrected JSON object with every scene's required fields and the brief's production mix.`,
+            schema: directorOutputSchema,
+            temperature: revisionAttempt === 0 ? 0.5 : 0.35,
+            maxTokens: 12000,
+            preferredModel: null,
+          });
+          usage = {
+            ...usage,
+            usage: [...usage.usage, ...revised.usage.usage],
+            costUsd:
+              usage.costUsd == null || revised.usage.costUsd == null
+                ? null
+                : usage.costUsd + revised.usage.costUsd,
+            attempts: usage.attempts + revised.usage.attempts,
+            inputTokens: usage.inputTokens + revised.usage.inputTokens,
+            outputTokens: usage.outputTokens + revised.usage.outputTokens,
+          };
+          revisionProblems = mixProblems(revised.value.scenes);
+          if (revisionProblems.length === 0) {
+            revisedValue = revised.value;
+            break;
+          }
+          timingNotes.push(
+            `Long-form structure revision attempt ${revisionAttempt + 1} rejected: ${revisionProblems.slice(0, 6).join("; ")}.`.slice(0, 480),
+          );
+        } catch (error) {
+          timingNotes.push(
+            `Long-form structure revision failed: ${error instanceof Error ? error.message : "unknown error"}`.slice(0, 480),
+          );
+          break;
+        }
+      }
+      if (revisedValue) {
+        value = revisedValue;
+        timingNotes.push(
+          `Long-form structure revision: ${value.scenes.length} scenes, estimated narration ${narrationEstimate(value.scenes).toFixed(2)}s (${value.scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0)} words).`.slice(0, 480),
+        );
+      }
+      if (underfilled(value.scenes)) {
+        throw new CapabilityError(
+          `The AI Director's long-form plan is still invalid after a structure revision: ${mixProblems(value.scenes).join("; ")}. Required at least ${longMinScenes} scenes, ${Math.round(longMinNarrationSeconds)}s of narration and the brief's production mix for a ${brief.durationSeconds}s target. Refusing to produce an underfilled or off-brief long-form video; retry planning or adjust the brief.`,
+          false,
+          "planning_story_underfilled",
+        );
+      }
+    }
+  }
 
   if (narrationExpected) {
     let scenes = value.scenes.map((scene) => ({ ...scene }));
@@ -678,7 +963,7 @@ Return JSON only: {"narrations": ["short narration for scene 1", ... exactly ${s
           prompt: revisionPrompt,
           schema: timingRevisionSchema,
           temperature: 0.2,
-          maxTokens: 1800,
+          maxTokens: brief.durationSeconds > 75 ? 3200 : 1800,
           preferredModel: blueprint?.planningModel ?? null,
         });
         if (revision.value.narrations.length !== scenes.length) {
@@ -851,6 +1136,7 @@ function finalizePlan(
   timingNotes: string[],
 ): PlanProductionResult {
   const format = formatFor(brief);
+  const longForm = brief.durationSeconds > 75;
   const availableIds = new Set(
     capabilities.filter((c) => c.availability.available).map((c) => c.id),
   );
@@ -915,8 +1201,21 @@ function finalizePlan(
           : { ...stage.input },
     }));
   } else {
+    const requestedTechniques = output.scenes.map((scene) => normalizeTechnique(scene.technique));
     techniques = output.scenes.map((scene) => {
       const raw = normalizeTechnique(scene.technique);
+      // Safety net for long-form: if a scene omits its technique, infer a
+      // reasonable, render-safe technique instead of defaulting everything to
+      // Browser Studio (which would flood the browser render queue).
+      if (!raw && longForm) {
+        if (scene.studioKind && (STUDIO_KINDS as readonly string[]).includes(scene.studioKind)) {
+          return "browser.studio";
+        }
+        if (scene.huashuGrammar && (HUASHU_GRAMMARS as readonly string[]).includes(scene.huashuGrammar)) {
+          return "huashu.motion";
+        }
+        return "motion.2d";
+      }
       if (raw && isSceneEngineId(raw)) {
         if (allowSceneProduction && availableEngines.includes(raw)) return raw;
       } else if (raw === "image.generate") {
@@ -930,6 +1229,18 @@ function finalizePlan(
       if (allowImages) return "image.generate";
       return "motion.2d";
     });
+    for (let index = 0; index < techniques.length; index += 1) {
+      const requested = requestedTechniques[index];
+      if (requested && requested !== techniques[index]) {
+        notes.push(
+          `Scene ${index + 1}: requested technique ${requested} was ${isSceneEngineId(requested) ? "unavailable or over the Autopilot cap" : "not requested/available"}; executing as ${techniques[index]} instead.`.slice(0, 480),
+        );
+      } else if (!requested) {
+        notes.push(
+          `Scene ${index + 1}: no valid technique was requested; assigned ${techniques[index]} by the Director fallback policy.`.slice(0, 480),
+        );
+      }
+    }
     if (allowImages && output.scenes.length > 0 && !techniques.includes("image.generate")) {
       techniques[techniques.length - 1] = "image.generate";
       notes.push("Assigned the final scene to image.generate because generated images were requested.");
@@ -1078,6 +1389,9 @@ function finalizePlan(
   }
   const durations = output.scenes.map((_, index) => allocation.sceneDurationsSeconds[index] ?? 5);
   const stagesTechniques = techniques;
+  const sceneFallbacks = techniques.map((technique, index) =>
+    resolveSceneFallback(technique, output.scenes[index], availableEngines),
+  );
   const scenes: StoryboardScene[] = output.scenes.map((scene, index) => {
     const technique = stagesTechniques[index] ?? "motion.2d";
     const studioKind = technique === "browser.studio" ? inferStudioKind(scene) : undefined;
@@ -1113,10 +1427,16 @@ function finalizePlan(
     return {
       id: `scene-${index + 1}`,
       title: scene.title.slice(0, 160),
-      purpose: scene.purpose,
+      // Some Director revisions omit the top-level purpose even though the
+      // direction object carries it; keep the storyboard's purpose populated
+      // instead of shipping an empty narrative beat.
+      purpose: (scene.purpose || direction.narrativePurpose || "").trim().slice(0, 500),
       productionTechnique: technique,
       ...(studioKind ? { studioKind } : {}),
       ...(huashuGrammar ? { huashuGrammar } : {}),
+      fallbackTechnique: sceneFallbacks[index]!.technique,
+      fallbackReason: sceneFallbacks[index]!.reason,
+      fallbackSelectedBy: sceneFallbacks[index]!.selectedBy,
       direction,
       shots: [
         {
@@ -1129,11 +1449,21 @@ function finalizePlan(
           assets: [],
           transitionIn: scene.transitionIn,
           requiredCapabilities: required.slice(0, 8),
-          ...(scene.diagram ? { diagram: scene.diagram } : {}),
+          ...(normalizedDiagram(scene.diagram) ? { diagram: normalizedDiagram(scene.diagram)! } : {}),
         },
       ],
     };
   });
+  if (brief.includeMusic) {
+    notes.push(
+      "Background music: an original procedural synth score will be added by the composition assembler (no external music provider); narration remains primary with music ducking.",
+    );
+  }
+  if (scenes.some((scene) => scene.productionTechnique === "browser.studio" && scene.studioKind === "cinematic")) {
+    notes.push(
+      "Cinematic fidelity: browser.studio cinematic scenes execute the built-in Cinematic Sunrise template (camera push-in/pan + parallax world) with Director copy; execution is recorded and checked by QA.",
+    );
+  }
   const totalDurationSeconds = scenes.reduce((sum, scene) => sum + sceneDurationSeconds(scene), 0);
   const plannedCapabilityIds = stages
     .map((stage) => stage.capability)

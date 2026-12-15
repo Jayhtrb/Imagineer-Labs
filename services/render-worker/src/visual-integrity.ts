@@ -30,6 +30,8 @@ export const VISUAL_BLACK_MEAN_THRESHOLD = 3;
 export const VISUAL_FROZEN_DIFF_THRESHOLD = 0.8;
 /** Progressed videos whose maximum pair diff is below this get a low-motion warning. */
 export const VISUAL_LOW_MOTION_WARNING_THRESHOLD = 2;
+/** Longest edge (px) of the QA stills exported for vision critique; 16:9 → 960x540. */
+export const QA_FRAME_MAX_EDGE = 960;
 
 export interface VisualIntegrityIssue {
   severity: "error" | "warning";
@@ -50,6 +52,14 @@ export interface VisualFrameSample {
   nonBlank: boolean;
   /** Mean absolute RGB diff from the previous sampled frame; null for the first. */
   diffFromPrevious: number | null;
+  /**
+   * Additive (set by the render worker, not by validateVisualIntegrity): the
+   * storage bucket holding a full-size QA PNG exported at this sample frame.
+   * Present only when the QA frame was exported and uploaded successfully.
+   */
+  storageBucket?: string;
+  /** Additive: storage path of the QA PNG inside `storageBucket`. */
+  storagePath?: string;
 }
 
 export interface VisualMotionSummary {
@@ -79,7 +89,9 @@ export interface VisualIntegrityOptions {
 
 const FFPROBE_BUFFER_LIMIT_BYTES = 16 * 1024 * 1024;
 const FRAME_BUFFER_LIMIT_BYTES = 128 * 1024;
+const QA_PNG_BUFFER_LIMIT_BYTES = 32 * 1024 * 1024;
 const MAX_FRAME_SAMPLES = 32;
+const PNG_SIGNATURE_HEX = "89504e470d0a1a0a";
 
 function round(value: number, digits: number): number {
   const factor = 10 ** digits;
@@ -338,6 +350,69 @@ async function extractSampleFrame(
     );
   }
   return rgb;
+}
+
+export interface QaFrameOptions {
+  ffmpegPath?: string;
+  signal?: AbortSignal;
+  /** Longest edge in pixels; defaults to QA_FRAME_MAX_EDGE (960). */
+  maxEdge?: number;
+}
+
+/**
+ * Decodes one full-size PNG still at `seconds` from the final video for the
+ * delivery-QA vision critique. The frame is scaled to fit a square of
+ * `maxEdge` (so 16:9 → 960x540, 9:16 → 540x960, 1:1 → 960x960) with the
+ * original aspect ratio preserved. Returns the PNG bytes; throws on
+ * ffmpeg/decode failure (the worker treats that as a warning only).
+ */
+export async function extractQaFramePng(
+  file: string,
+  seconds: number,
+  options: QaFrameOptions = {},
+): Promise<Buffer> {
+  const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
+  const maxEdge = Math.max(
+    64,
+    Math.min(2048, Math.round(options.maxEdge ?? QA_FRAME_MAX_EDGE)),
+  );
+  const targetSeconds = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
+  const png = await runCapture(
+    ffmpegPath,
+    [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-ss",
+      targetSeconds.toFixed(3),
+      "-i",
+      file,
+      "-an",
+      "-sn",
+      "-dn",
+      "-map",
+      "0:v:0",
+      "-frames:v",
+      "1",
+      "-vf",
+      `scale=${maxEdge}:${maxEdge}:force_original_aspect_ratio=decrease`,
+      "-f",
+      "image2pipe",
+      "-vcodec",
+      "png",
+      "pipe:1",
+    ],
+    { signal: options.signal, maxBytes: QA_PNG_BUFFER_LIMIT_BYTES },
+  );
+  if (
+    png.length < 8 ||
+    png.subarray(0, 8).toString("hex") !== PNG_SIGNATURE_HEX
+  ) {
+    throw new Error(
+      `ffmpeg did not return a valid PNG frame at ${targetSeconds.toFixed(3)}s (${png.length} bytes).`,
+    );
+  }
+  return png;
 }
 
 /**

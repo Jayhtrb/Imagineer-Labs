@@ -729,15 +729,25 @@ export async function createStudioProjectFromTemplate(
     description?: string;
     durationSeconds?: number;
     queuePreview?: boolean;
+    /** Wave 1.4: copy overrides so a template can carry Director-authored text. */
+    title?: string;
+    subtitle?: string;
+    data?: Record<string, string>;
   },
 ): Promise<{ projectId: string; versionId: string; versionNumber: number }> {
   const template = getBrowserStudioTemplate(input.templateId);
   if (!template) throw new BrowserStudioError(`Unknown Browser Studio template "${input.templateId}".`, false, "unknown_template");
   const name = sanitizeStudioText(input.name).trim().slice(0, 120) || template.defaultTitle;
   const duration = clampNumber(input.durationSeconds ?? template.defaultDurationSeconds, template.defaultDurationSeconds, 0.5, 600);
+  const title = input.title?.trim().slice(0, 160) || name;
+  const subtitle = input.subtitle?.trim().slice(0, 300) ?? template.defaultSubtitle;
+  const data = Object.fromEntries(
+    Object.entries(input.data ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
   const files = template.build({
-    title: name,
-    subtitle: template.defaultSubtitle,
+    title,
+    subtitle,
+    ...(Object.keys(data).length ? { data } : {}),
   });
   const templateSize = template as unknown as { width?: number; height?: number; fps?: number };
   const width = templateSize.width ?? DEFAULT_WIDTH;
@@ -747,14 +757,14 @@ export async function createStudioProjectFromTemplate(
   buildBrowserStudioHtml({
     files,
     spec: {
-      title: name,
-      subtitle: template.defaultSubtitle,
+      title,
+      subtitle,
       durationSeconds: duration,
       width,
       height,
       fps,
       packages: template.packages as StudioPackage[],
-      data: {},
+      data,
       preview: false,
     },
   });
@@ -783,8 +793,8 @@ export async function createStudioProjectFromTemplate(
     files,
     label: `Template: ${template.name}`,
     source: "template",
-    title: name,
-    subtitle: template.defaultSubtitle,
+    title,
+    subtitle,
     packages: template.packages,
     durationSeconds: duration,
     width,

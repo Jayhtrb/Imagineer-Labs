@@ -224,6 +224,7 @@ export default async function ProductionDetailPage({
     videoUrl,
     posterUrl,
     usage,
+    cost,
     totalCostUsd,
     retries,
     totalDurationMs,
@@ -320,14 +321,20 @@ export default async function ProductionDetailPage({
           </div>
           <div className="rounded-[24px] p-5 glass">
             <p className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
-              Estimated cost
+              Estimated cost (configured prices)
             </p>
             <p className="mt-2 text-2xl font-extrabold tracking-tight text-foreground">
-              {totalCostUsd != null ? `$${totalCostUsd.toFixed(4)}` : "Unpriced"}
+              {totalCostUsd != null
+                ? `$${totalCostUsd.toFixed(4)}`
+                : cost.totalRecords > 0
+                  ? "Unpriced (not $0)"
+                  : "No usage yet"}
             </p>
             <p className="mt-2 text-xs text-muted">
-              Only known prices are counted. {usage.unpriced} usage record
-              {usage.unpriced === 1 ? "" : "s"} have no configured price and are shown as unpriced.
+              {cost.note}
+            </p>
+            <p className="mt-1 text-xs text-subtle">
+              Actual provider-billed cost: not reported by the API Hub — shown as unknown, never zero.
             </p>
             <p className="mt-1 text-xs text-muted">
               {usage.tokensIn.toLocaleString("en-US")} input tokens ·{" "}
@@ -368,6 +375,57 @@ export default async function ProductionDetailPage({
             <p className="mt-2 text-xs text-subtle">
               Recorded from actual provider reports and API Hub usage. Nothing is estimated beyond
               configured prices.
+            </p>
+          </div>
+          <div className="rounded-[24px] p-5 glass md:col-span-3">
+            <p className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+              Cost attribution — estimated by stage
+            </p>
+            {cost.byStage.length === 0 ? (
+              <p className="mt-2 text-xs text-muted">No provider usage recorded yet.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-xs">
+                  <thead className="text-subtle uppercase tracking-[0.12em]">
+                    <tr>
+                      <th className="py-2 pr-3 font-semibold">Stage</th>
+                      <th className="py-2 pr-3 font-semibold">Providers / models</th>
+                      <th className="py-2 pr-3 font-semibold">Usage</th>
+                      <th className="py-2 pr-3 font-semibold">Known estimate</th>
+                      <th className="py-2 font-semibold">Pricing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cost.byStage.map((bucket) => (
+                      <tr key={bucket.key} className="border-t border-white/40 align-top">
+                        <td className="py-2 pr-3 font-semibold text-foreground">{bucket.title}</td>
+                        <td className="py-2 pr-3 text-muted">
+                          {bucket.providers.join(", ")}
+                          {bucket.models.length > 0 ? ` · ${bucket.models.join(", ")}` : ""}
+                        </td>
+                        <td className="py-2 pr-3 text-muted">
+                          {bucket.tokensIn.toLocaleString("en-US")}+{bucket.tokensOut.toLocaleString("en-US")} tokens
+                          {bucket.characters > 0 ? ` · ${bucket.characters.toLocaleString("en-US")} chars` : ""}
+                          {bucket.images > 0 ? ` · ${bucket.images} images` : ""}
+                        </td>
+                        <td className="py-2 pr-3 text-muted">
+                          {bucket.knownCostUsd != null ? `$${bucket.knownCostUsd.toFixed(6)}` : "Unknown"}
+                        </td>
+                        <td className="py-2 text-muted">
+                          {bucket.unpricedRecords === 0
+                            ? `${bucket.pricedRecords} priced (estimated)`
+                            : `${bucket.unpricedRecords}/${bucket.records} unpriced`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-subtle">
+              Known estimates are computed from configured API Hub model prices per usage record; unpriced
+              records are excluded and shown explicitly. Actual provider invoices are not available through
+              the API Hub, so estimated and actual are kept distinct. Never read an unknown total as $0.
             </p>
           </div>
         </div>

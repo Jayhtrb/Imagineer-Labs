@@ -1,4 +1,4 @@
-import type { DirectorCompletion, DirectorLLM, DirectorMessage } from "./llm";
+import { directorMessageText, type DirectorCompletion, type DirectorLLM, type DirectorMessage } from "./llm";
 import { PLATFORM_PRESETS, type PlatformId } from "./presets";
 
 /**
@@ -249,7 +249,8 @@ export class MockDirectorLLM implements DirectorLLM {
   }): Promise<DirectorCompletion> {
     this.calls++;
     if (this.options.failWith) throw this.options.failWith;
-    const prompt = request.messages[0]?.content ?? "";
+    const first = request.messages[0];
+    const prompt = first ? directorMessageText(first.content) : "";
     if (this.calls <= (this.options.invalidResponses ?? 0)) {
       return this.wrap(prompt, `Sure! Here is the plan: {"concepts": [ {"title": 42 }`);
     }

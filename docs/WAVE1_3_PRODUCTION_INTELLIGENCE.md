@@ -1,3 +1,5 @@
+> **Wave 1.4 update:** mixed-engine transitions are now applied by the FFmpeg xfade chain (no longer hard cuts), Browser Studio cinematic scenes execute the Cinematic Sunrise camera-motion template, QA adds execution-fidelity and vision-critique checks, and Autopilot performs targeted technique fallbacks. See [WAVE1_4_CREATIVE_EXECUTION.md](WAVE1_4_CREATIVE_EXECUTION.md).
+
 # Wave 1.3 — Production Intelligence, Creative Quality & Autopilot Reliability
 
 **Branch:** `feat/production-intelligence-wave1-3` (created from Wave 1.2 `fd009eaf0d94a7712e96a9e1f6ff7fa67b7dbafd`)  

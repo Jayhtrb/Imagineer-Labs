@@ -231,7 +231,16 @@ export function apiHubLLM(
       try {
         const unlocked = await unlockConnection(db, connection.id, deps);
         const result = await adapter.chat(
-          { apiKey: unlocked.apiKey, baseUrl: unlocked.baseUrl, fetch: deps.fetch },
+          {
+            apiKey: unlocked.apiKey,
+            baseUrl: unlocked.baseUrl,
+            fetch: deps.fetch,
+            // Long-form storyboards request up to ~12k output tokens; the
+            // default 120s provider timeout is too tight for a single large
+            // structured planning/revision call, so allow more time when a
+            // large output budget is requested.
+            ...(request.maxTokens != null && request.maxTokens >= 8000 ? { timeoutMs: 300_000 } : {}),
+          },
           {
             model,
             system: request.system,

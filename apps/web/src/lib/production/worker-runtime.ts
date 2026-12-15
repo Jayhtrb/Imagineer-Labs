@@ -16,6 +16,7 @@ import { approveBlueprint, getBlueprintRecord, planBlueprint } from "./blueprint
 import { buildProductionRegistry } from "./capabilities";
 import { startProduction } from "./service";
 import { SupabaseProductionStore } from "./store";
+export { recoverFailedProductionRun } from "./recovery";
 
 export interface WorkerRuntimeOptions {
   workerId: string;

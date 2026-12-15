@@ -91,6 +91,7 @@ export function toStage(row: StageRow): ProductionStageRecord {
     required: row.required,
     condition: conditionResult?.success ? conditionResult.data : null,
     maxAttempts: row.max_attempts,
+    position: row.position,
     status: row.status as StageStatus,
     attempt: row.attempt,
     input: (row.input as Record<string, unknown> | null) ?? {},
@@ -136,6 +137,14 @@ function runPatch(patch: Partial<ProductionRunRecord>): RunUpdate {
 
 function stagePatch(patch: Partial<ProductionStageRecord>): StageUpdate {
   const out: StageUpdate = {};
+  // Wave 1.4 recovery may replace a failed scene stage with a fallback engine.
+  if (patch.capability !== undefined) out.capability = patch.capability;
+  if (patch.title !== undefined) out.title = patch.title;
+  if (patch.dependsOn !== undefined) out.depends_on = patch.dependsOn;
+  if (patch.required !== undefined) out.required = patch.required;
+  if (patch.condition !== undefined) out.condition = (patch.condition as unknown as Json) ?? null;
+  if (patch.maxAttempts !== undefined) out.max_attempts = patch.maxAttempts;
+  if (patch.input !== undefined) out.input = patch.input as unknown as Json;
   if (patch.status !== undefined) out.status = patch.status;
   if (patch.attempt !== undefined) out.attempt = patch.attempt;
   if (patch.output !== undefined) out.output = (patch.output as unknown as Json) ?? null;

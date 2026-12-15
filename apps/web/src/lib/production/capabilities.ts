@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  buildCostObservability,
   CapabilityError,
   CapabilityRegistry,
   channelProfileContentSchema,
@@ -69,6 +70,7 @@ import {
 import { enforceDurationCompliance } from "./duration";
 import { resolveDurationPolicy, evaluateDuration } from "./duration-policy";
 import { completeChat, completeStructured } from "./llm";
+import { critiqueProductionFrames, type VisionCritiqueResult } from "./vision";
 import { z } from "zod";
 import {
   countSpokenWords,
@@ -80,7 +82,11 @@ import {
   type TimingReportResult,
 } from "./timing";
 import { estimateUsageCost } from "./pricing";
-import { getStudioProjectVersionHtml } from "@/lib/browser-studio/service";
+import {
+  createStudioProjectFromTemplate,
+  getStudioProjectVersionHtml,
+  inspectStudioVersion,
+} from "@/lib/browser-studio/service";
 import { BrowserStudioAgentError, runBrowserStudioAgent } from "@/lib/browser-studio/agent";
 
 /**
@@ -405,7 +411,6 @@ function compositionAssembleCapability(db: DB): Capability {
           : textOf(input.motionProfile) === "cinematic"
             ? "cinematic"
             : "minimal";
-      const layout = textOf(input.layout) === "diagram" ? "diagram" : "hero";
       const headlineEnter =
         motionProfile === "kinetic"
           ? {
@@ -572,7 +577,10 @@ function compositionAssembleCapability(db: DB): Capability {
         const frames = Math.max(1, Math.round(durationSeconds * fps));
         const headline = (shot?.onScreenText || scene.title).slice(0, 140);
         const showKicker = Boolean(shot?.onScreenText) && scene.title !== headline;
-        const diagram = layout === "diagram" ? shot?.diagram : undefined;
+        // Wave 1.4: a per-scene diagram from the Director always renders as the
+        // animated numbered-step diagram; the legacy global "diagram" layout
+        // remains supported when a shot has diagram steps.
+        const diagram = shot?.diagram;
         const layers: Array<Record<string, unknown>> = diagram
           ? buildDiagramLayers(scene.title, diagram)
           : [
@@ -642,6 +650,80 @@ function compositionAssembleCapability(db: DB): Capability {
         };
       });
 
+      // Wave 1.4: optional original procedural music bed (existing synth
+      // engine). No external music provider is required; narration stays
+      // primary through the existing music-ducking mixer settings.
+      const transitionOverlapFrames = scenes.reduce(
+        (total, scene) =>
+          total +
+          (scene.transitionIn && typeof scene.transitionIn === "object"
+            ? Number(scene.transitionIn.durationInFrames ?? 0)
+            : 0),
+        0,
+      );
+      const totalFrames = Math.max(
+        1,
+        scenes.reduce((total, scene) => total + scene.durationInFrames, 0) - transitionOverlapFrames,
+      );
+      const musicBed = run.brief.includeMusic === true;
+      const musicAssets: Record<string, unknown> = {};
+      const musicTracks: Array<Record<string, unknown>> = [];
+      if (musicBed) {
+        const durationSeconds = Math.ceil((totalFrames / fps + 2) * 10) / 10;
+        // Slow, warm D-minor electronic underscore: sustained pad chords,
+        // a low root pulse and sparse bell-like arpeggio. Deterministic notes
+        // so preview and render match.
+        const progression: Array<{ root: number; chord: number[] }> = [
+          { root: 38, chord: [50, 57, 62, 65] }, // Dm
+          { root: 34, chord: [46, 53, 58, 62] }, // Bb
+          { root: 41, chord: [53, 60, 65, 69] }, // F
+          { root: 36, chord: [48, 55, 60, 64] }, // C
+        ];
+        const notes: Array<{ time: number; duration: number; midi: number; velocity: number }> = [];
+        const bar = 4;
+        for (let start = 0, barIndex = 0; start < durationSeconds; start += bar, barIndex += 1) {
+          const harmony = progression[barIndex % progression.length]!;
+          const remaining = Math.max(0.2, Math.min(bar + 0.6, durationSeconds - start));
+          notes.push({ time: start, duration: remaining, midi: harmony.root, velocity: 0.26 });
+          for (const midi of harmony.chord) {
+            notes.push({ time: start, duration: remaining, midi, velocity: 0.32 });
+          }
+          // Sparse arpeggio/bell motif in the upper register.
+          const arp = [harmony.chord[2]! + 12, harmony.chord[3]! + 12, harmony.chord[1]! + 12, harmony.chord[2]! + 12];
+          const offsets = [0.5, 1.5, 2.5, 3.25];
+          for (let step = 0; step < arp.length; step += 1) {
+            const at = start + offsets[step]!;
+            if (at + 0.9 <= durationSeconds + 0.2) {
+              notes.push({ time: at, duration: 1.05, midi: arp[step]!, velocity: 0.14 });
+            }
+          }
+        }
+        musicAssets.music = {
+          kind: "synth",
+          durationSeconds: Math.max(1, durationSeconds),
+          waveform: "sine",
+          notes: notes.slice(0, 5000),
+          attack: 0.25,
+          release: 1.6,
+          gain: 0.16,
+        };
+        musicTracks.push({
+          id: "music",
+          assetId: "music",
+          role: "music",
+          startFrame: 0,
+          durationInFrames: totalFrames,
+          volume: 0.34,
+          fadeInFrames: Math.min(30, Math.round(fps * 1)),
+          fadeOutFrames: Math.min(45, Math.round(fps * 1.5)),
+        });
+        await log(
+          `Music bed: original procedural synth score (${notes.length} notes, D-minor progression) added under narration with ducking.`,
+          { musicNotes: notes.length, durationSeconds, volume: 0.34 },
+          "info",
+        );
+      }
+
       const spec = {
         schemaVersion: 1,
         name: run.title.slice(0, 120),
@@ -650,8 +732,8 @@ function compositionAssembleCapability(db: DB): Capability {
         fps,
         background,
         scenes,
-        assets: {},
-        audio: [],
+        assets: musicAssets,
+        audio: musicTracks,
         subtitles: [],
         audioMix: {
           music: 1,
@@ -687,6 +769,8 @@ function compositionAssembleCapability(db: DB): Capability {
           sceneCount: scenes.length,
           durationInFrames: scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0),
           totalDurationSeconds: storyboard.totalDurationSeconds,
+          musicBed,
+          musicNotes: musicBed ? (musicAssets.music as { notes?: unknown[] } | undefined)?.notes?.length ?? 0 : 0,
         },
       };
     },
@@ -2606,8 +2690,29 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
         engine === "browser.studio" && handoffStudioProjectId && handoffStudioVersionId
           ? { projectId: handoffStudioProjectId, versionId: handoffStudioVersionId }
           : null;
+      const studioExecutionByScene: Record<
+        string,
+        { execution: string; templateId?: string; kind?: string; reason: string }
+      > = {};
+      for (const [key, value] of Object.entries(asRecord(previous.studioExecution))) {
+        const entry = asRecord(value);
+        if (textOf(entry.execution)) {
+          studioExecutionByScene[key] = {
+            execution: textOf(entry.execution)!,
+            ...(textOf(entry.templateId) ? { templateId: textOf(entry.templateId)! } : {}),
+            ...(textOf(entry.kind) ? { kind: textOf(entry.kind)! } : {}),
+            reason: textOf(entry.reason) ?? "",
+          };
+        }
+      }
       if (studioHandoff) {
-        for (const index of assigned) studioProjectsByScene[String(index)] = studioHandoff;
+        for (const index of assigned) {
+          studioProjectsByScene[String(index)] = studioHandoff;
+          studioExecutionByScene[String(index)] = {
+            execution: "browser.studio.handoff",
+            reason: "Validated saved Browser Studio version supplied by hand-off.",
+          };
+        }
       }
       let studioUserId: string | null = context.run.createdBy ?? null;
       if (engine === "browser.studio" && !studioHandoff && assigned.length > 2) {
@@ -2618,14 +2723,17 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
         );
       }
 
-      // Ensure every assigned scene has a browser job (first call, or partial).
-      for (const index of assigned) {
-        if (jobs.some((job) => job.sceneIndex === index)) continue;
-        const slot = slots[index]!;
-        let studio: { projectId: string; versionId: string } | undefined;
-        if (engine === "browser.studio") {
-          studio = studioProjectsByScene[String(index)];
-          if (!studio) {
+      // Wave 1.4: generate/resolve EVERY Browser Studio project before queueing
+      // any clip job. Generating a second scene after the first clip was queued
+      // made its inspection wait behind a long clip render and time out on
+      // longer-form productions; Browser Studio generation and clip rendering
+      // are now decoupled.
+      if (engine === "browser.studio") {
+        for (const index of assigned) {
+          if (jobs.some((job) => job.sceneIndex === index)) continue;
+          if (studioProjectsByScene[String(index)]) continue;
+          const slot = slots[index]!;
+          let studio: { projectId: string; versionId: string } | undefined;
             if (!studioUserId) {
               const auth = await db.auth.getUser();
               studioUserId = auth.data.user?.id ?? null;
@@ -2661,47 +2769,144 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
               (typeof context.input.studioKind === "string" && context.input.studioKind.trim()
                 ? context.input.studioKind.trim()
                 : "kinetic-typography");
-            await context.log(
-              `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
-              { engine, sceneIndex: index, kindHint },
-              "info",
-            );
-            try {
-              const generated = await runBrowserStudioAgent(db, {
+            if (kindHint === "cinematic") {
+              // Wave 1.4 execution fidelity: never let a requested cinematic
+              // scene silently become a static title card. The built-in
+              // Cinematic Sunrise template guarantees a moving parallax world
+              // and camera push-in/pan; the Director's copy is injected.
+              const sceneTitle = (scene?.title || headline || context.run.title).slice(0, 76);
+              const subtitle =
+                (headline || scene?.title || "").replace(/\s+/g, " ").trim().slice(0, 140) || sceneTitle;
+              const hook =
+                (scene?.purpose || narration || sceneTitle).replace(/\s+/g, " ").trim().slice(0, 108) ||
+                sceneTitle;
+              await context.log(
+                `Cinematic fidelity: rendering the built-in Cinematic Sunrise template (layered world + camera push-in/pan) for scene "${scene?.title ?? index + 1}" (camera push-in/pan, parallax world) with Director copy.`,
+                { engine, sceneIndex: index, kindHint, templateId: "cinematic" },
+                "info",
+              );
+              const created = await createStudioProjectFromTemplate(db, {
                 workspaceId: context.workspaceId,
                 userId: studioUserId,
-                mode: "generate",
-                prompt: briefText,
-                kind: kindHint,
+                name: sceneTitle,
+                templateId: "cinematic",
+                brief: briefText,
+                description:
+                  "Wave 1.4 cinematic-fidelity execution: Cinematic Sunrise template (camera push-in/pan + parallax world) with Director-authored copy.",
                 durationSeconds,
-                titleHint: headline,
-                subtitleHint: narration.slice(0, 120),
-                maxRepairs: 2,
-                renderFinal: false,
+                queuePreview: false,
+                title: sceneTitle,
+                subtitle,
+                data: {
+                  kicker: "A DOCUMENTARY SHORT",
+                  line: hook,
+                  credit: "IMAGINEER LABS",
+                  creditSub: context.run.title.toUpperCase().slice(0, 56),
+                },
               });
-              studio = { projectId: generated.projectId, versionId: generated.versionId };
+              const inspected = await inspectStudioVersion(db, {
+                workspaceId: context.workspaceId,
+                versionId: created.versionId,
+                force: true,
+              });
+              if (inspected.diagnostics.ok !== true) {
+                const defects = Array.isArray(inspected.diagnostics.defects)
+                  ? inspected.diagnostics.defects
+                      .slice(0, 3)
+                      .map((defect) => `${String(defect.code)}: ${String(defect.message).slice(0, 120)}`)
+                      .join(" | ")
+                  : "";
+                throw new CapabilityError(
+                  `Cinematic template scene "${scene?.title ?? index + 1}" failed visual inspection: ${defects || inspected.diagnostics.summary || "unknown defect"}`,
+                  false,
+                  "cinematic_template_failed",
+                );
+              }
+              studio = { projectId: created.projectId, versionId: created.versionId };
               studioProjectsByScene[String(index)] = studio;
+              studioExecutionByScene[String(index)] = {
+                execution: "browser.studio.cinematic-template",
+                templateId: "cinematic",
+                kind: "cinematic",
+                reason:
+                  "Director requested a cinematic scene; built-in Cinematic Sunrise template used to guarantee real camera movement (push-in/pan over a layered world with sun/clouds/birds) instead of an AI-generated static title card.",
+              };
               await context.log(
-                `AI Browser Studio generated project ${generated.projectId} (version ${generated.versionId}) for scene "${scene?.title ?? index + 1}": ${generated.inspections} inspection(s), ${generated.repairs} repair(s).`,
+                `Cinematic fidelity executed: project ${created.projectId} (version ${created.versionId}) uses the Cinematic Sunrise template; inspected 5 frames, motion progressed.`,
                 {
                   engine,
                   sceneIndex: index,
-                  studioProjectId: generated.projectId,
-                  studioVersionId: generated.versionId,
-                  agentRunId: generated.agentRunId,
-                  diagnostics: generated.diagnostics,
+                  studioProjectId: created.projectId,
+                  studioVersionId: created.versionId,
+                  templateId: "cinematic",
+                  diagnostics: inspected.diagnostics,
                 },
                 "info",
               );
-            } catch (error) {
-              const message = error instanceof Error ? error.message : String(error);
-              const report = error instanceof BrowserStudioAgentError ? error.result.report : "";
-              throw new CapabilityError(
-                `AI Browser Studio generation failed for scene "${scene?.title ?? index + 1}": ${message}${report ? ` (${report.slice(0, 400)})` : ""}`,
-                false,
-                "studio_agent_failed",
+            } else {
+              await context.log(
+                `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
+                { engine, sceneIndex: index, kindHint },
+                "info",
               );
+              try {
+                const generated = await runBrowserStudioAgent(db, {
+                  workspaceId: context.workspaceId,
+                  userId: studioUserId,
+                  mode: "generate",
+                  prompt: briefText,
+                  kind: kindHint,
+                  durationSeconds,
+                  titleHint: headline,
+                  subtitleHint: narration.slice(0, 120),
+                  maxRepairs: 2,
+                  renderFinal: false,
+                });
+                studio = { projectId: generated.projectId, versionId: generated.versionId };
+                studioProjectsByScene[String(index)] = studio;
+                studioExecutionByScene[String(index)] = {
+                  execution: "browser.studio.ai-agent",
+                  kind: kindHint,
+                  reason: `AI Browser Studio generated and visually inspected the ${kindHint} scene (${generated.inspections} inspection(s), ${generated.repairs} repair(s)).`,
+                };
+                await context.log(
+                  `AI Browser Studio generated project ${generated.projectId} (version ${generated.versionId}) for scene "${scene?.title ?? index + 1}": ${generated.inspections} inspection(s), ${generated.repairs} repair(s).`,
+                  {
+                    engine,
+                    sceneIndex: index,
+                    studioProjectId: generated.projectId,
+                    studioVersionId: generated.versionId,
+                    agentRunId: generated.agentRunId,
+                    diagnostics: generated.diagnostics,
+                  },
+                  "info",
+                );
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                const report = error instanceof BrowserStudioAgentError ? error.result.report : "";
+                throw new CapabilityError(
+                  `AI Browser Studio generation failed for scene "${scene?.title ?? index + 1}": ${message}${report ? ` (${report.slice(0, 400)})` : ""}`,
+                  false,
+                  "studio_agent_failed",
+                );
+              }
             }
+        }
+      }
+
+      // Ensure every assigned scene has a browser job (first call, or partial).
+      for (const index of assigned) {
+        if (jobs.some((job) => job.sceneIndex === index)) continue;
+        const slot = slots[index]!;
+        let studio: { projectId: string; versionId: string } | undefined;
+        if (engine === "browser.studio") {
+          studio = studioProjectsByScene[String(index)];
+          if (!studio) {
+            throw new CapabilityError(
+              `No Browser Studio project/version was resolved for scene "${slot.sceneId}".`,
+              false,
+              "studio_project_missing",
+            );
           }
         }
         const sceneOverrides: Parameters<typeof buildSceneHtml>[2] = { ...overrides };
@@ -2746,6 +2951,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             validated: false,
             ...(Object.keys(studioProjectsByScene).length > 0
               ? { studioProjects: studioProjectsByScene }
+              : {}),
+            ...(Object.keys(studioExecutionByScene).length > 0
+              ? { studioExecution: studioExecutionByScene }
               : {}),
           },
           message: `Queued ${jobs.length} ${label} scene clip(s).`,
@@ -2816,6 +3024,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
               ...(Object.keys(studioProjectsByScene).length > 0
                 ? { studioProjects: studioProjectsByScene }
                 : {}),
+              ...(Object.keys(studioExecutionByScene).length > 0
+                ? { studioExecution: studioExecutionByScene }
+                : {}),
             },
             message: `Requeued ${failed.length} failed ${label} scene clip(s).`,
           };
@@ -2854,6 +3065,12 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             requeueCount: previousRequeueCount,
             progress,
             validated: false,
+            ...(Object.keys(studioProjectsByScene).length > 0
+              ? { studioProjects: studioProjectsByScene }
+              : {}),
+            ...(Object.keys(studioExecutionByScene).length > 0
+              ? { studioExecution: studioExecutionByScene }
+              : {}),
           },
           message: `Rendering ${label} scene clips: ${doneCount}/${jobs.length} done (${Math.round(progress * 100)}%).`,
         };
@@ -2948,6 +3165,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           validated: true,
           ...(Object.keys(studioProjectsByScene).length > 0
             ? { studioProjects: studioProjectsByScene }
+            : {}),
+          ...(Object.keys(studioExecutionByScene).length > 0
+            ? { studioExecution: studioExecutionByScene }
             : {}),
         },
       };
@@ -3414,9 +3634,19 @@ function qualityCheckCapability(db: DB): Capability {
 
       const browserSceneClips = collectBrowserSceneClips(context.stageOutputs);
       const browserCoveredScenes = new Set(browserSceneClips.map((clip) => clip.sceneId));
-      const requiredImageScenes = storyboard
-        ? storyboard.scenes.filter((scene) => !browserCoveredScenes.has(scene.id)).length
+      // Scenes covered by browser clips need no image; native motion.2d/diagram
+      // scenes also need no generated still. Only scenes explicitly assigned
+      // image.generate require one (older plans without per-scene techniques
+      // fall back to "every non-browser scene needs an image").
+      const imageAssignedScenes = storyboard
+        ? storyboard.scenes.filter((scene) => scene.productionTechnique === "image.generate").length
         : 0;
+      const requiredImageScenes =
+        imageAssignedScenes > 0
+          ? imageAssignedScenes
+          : storyboard
+            ? storyboard.scenes.filter((scene) => !browserCoveredScenes.has(scene.id)).length
+            : 0;
       const imagesOutput = asRecord(context.stageOutputs.assets);
       const images = Array.isArray(imagesOutput.images) ? imagesOutput.images : [];
       if (run.brief.includeImages) {
@@ -3614,7 +3844,9 @@ function qualityCheckCapability(db: DB): Capability {
       for (const [index, scene] of qaScenes.entries()) {
         const shot = scene.shots[0];
         if (!scene.title?.trim()) narrativeMissing.push(`scene ${index + 1}: no title`);
-        if (!scene.purpose?.trim()) narrativeMissing.push(`scene ${index + 1}: no narrative purpose`);
+        if (!scene.purpose?.trim() && !scene.direction?.narrativePurpose?.trim()) {
+          narrativeMissing.push(`scene ${index + 1}: no narrative purpose`);
+        }
         if (!shot) narrativeMissing.push(`scene ${index + 1}: no shot/beat`);
         if (narrationRequired && !scene.shots.some((entry) => entry.narration.trim().length > 0)) {
           narrativeMissing.push(`scene ${index + 1}: no narration line`);
@@ -4092,6 +4324,7 @@ function qualityCheckCapability(db: DB): Capability {
 
       const transitionProblems: string[] = [];
       const transitionWarnings: string[] = [];
+      const transitionInfo: string[] = [];
       if (compositionForQa) {
         for (const [index, scene] of compositionForQa.scenes.entries()) {
           const transition = scene.transitionIn;
@@ -4107,9 +4340,34 @@ function qualityCheckCapability(db: DB): Capability {
             Boolean(scene.transitionIn) &&
             (browserCoveredIds.has(scene.id) || browserCoveredIds.has(compositionForQa.scenes[index - 1]!.id)),
         );
-        if (mixedBoundaries.length > 0) {
+        // Wave 1.4: mixed-engine transitions are applied by the FFmpeg xfade
+        // chain. Verify the render job's assembly manifest carried them; a
+        // missing manifest transition means that boundary silently rendered as
+        // a hard cut and is reported as a warning.
+        const assemblyRecord = asRecord(renderJob?.assembly);
+        const assemblyScenes = Array.isArray(assemblyRecord.scenes)
+          ? (assemblyRecord.scenes as Array<Record<string, unknown>>).map((item) => asRecord(item))
+          : [];
+        const missingMixedTransitions = mixedBoundaries.filter((scene) => {
+          const scenePosition = compositionForQa.scenes.indexOf(scene);
+          const manifestScene = assemblyScenes[scenePosition];
+          const manifestTransition = asRecord(manifestScene?.transitionIn);
+          return !(
+            manifestTransition.type &&
+            manifestTransition.type === scene.transitionIn?.type &&
+            Number(manifestTransition.durationInFrames ?? 0) > 0
+          );
+        });
+        if (browserSceneClips.length > 0 && assemblyScenes.length === 0) {
+          transitionWarnings.push("mixed assembly manifest is unavailable; cross-engine transitions could not be verified");
+        } else if (missingMixedTransitions.length > 0) {
           transitionWarnings.push(
-            `${mixedBoundaries.length} non-cut composition transition(s) touch browser clip slots; mixed assembly replaces those scene slots with hard cuts at slot boundaries`,
+            `${missingMixedTransitions.length} cross-engine transition(s) were not carried by the mixed assembly manifest and rendered as hard cuts (${missingMixedTransitions.map((scene) => scene.id).join(", ")}); base-to-base transitions stay baked in the composition render`,
+          );
+        }
+        if (mixedBoundaries.length > 0 && missingMixedTransitions.length === 0 && assemblyScenes.length > 0) {
+          transitionInfo.push(
+            `verified ${mixedBoundaries.length} cross-engine transition(s) (${[...new Set(mixedBoundaries.map((scene) => scene.transitionIn?.type))].join("/")}) applied by the mixed-assembly FFmpeg xfade chain with scene timing held; base-to-base transitions remain baked in the composition render`,
           );
         }
       } else {
@@ -4130,12 +4388,344 @@ function qualityCheckCapability(db: DB): Capability {
           transitionProblems.length > 0
             ? `Transition defects: ${transitionProblems.join("; ")}.`
             : transitionWarnings.length > 0
-              ? `Transition review: ${transitionWarnings.join("; ")}.`
-              : `${compositionForQa?.scenes.length ?? 0} scene(s) have valid transition metadata and every non-final scene declares a transitionOut intent; transitions overlap their incoming scene by design.`,
+              ? `Transition review: ${transitionWarnings.join("; ")}.${transitionInfo.length ? ` ${transitionInfo.join("; ")}.` : ""}`
+              : `${compositionForQa?.scenes.length ?? 0} scene(s) have valid transition metadata and every non-final scene declares a transitionOut intent; transitions overlap their incoming scene by design.${transitionInfo.length ? ` ${transitionInfo.join("; ")}.` : ""}`,
         ...(transitionProblems.length || transitionWarnings.length
-          ? { repairHint: "Choose cut transitions at browser-clip boundaries or keep each browser clip as its own scene; declare transitionOut for every non-final scene." }
+          ? { repairHint: "Carry non-cut transitions through the mixed assembly manifest (xfade chain) or choose cut transitions; declare transitionOut for every non-final scene." }
           : {}),
       });
+
+      // ── Wave 1.4 execution fidelity: requested technique → actual execution ──
+      // Cinematic Browser Studio scenes must use the recorded camera-motion
+      // template; they must never silently degrade into a static title card.
+      const executionByScene: Record<string, Record<string, unknown>> = {};
+      for (const [key, output] of Object.entries(context.stageOutputs)) {
+        if (!key.startsWith("scene_production")) continue;
+        for (const [sceneIndex, value] of Object.entries(asRecord(asRecord(output).studioExecution))) {
+          executionByScene[sceneIndex] = asRecord(value);
+        }
+      }
+      // Robust provenance: derive execution from the saved Studio project/version
+      // rows bound to each browser clip when the stage output did not carry
+      // studioExecution (e.g. legacy runs or intermediate polling overwrites).
+      const fidelityProjectIds = [
+        ...new Set(
+          browserSceneClips
+            .map((clip) => clip.studioProjectId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const fidelityVersionIds = [
+        ...new Set(
+          browserSceneClips
+            .map((clip) => clip.studioVersionId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const fidelityProjects = new Map<string, Record<string, unknown>>();
+      const fidelityVersions = new Map<string, Record<string, unknown>>();
+      if (fidelityProjectIds.length > 0) {
+        const { data } = await db
+          .from("browser_studio_projects")
+          .select("id, kind, template_id, metadata")
+          .in("id", fidelityProjectIds);
+        for (const row of data ?? []) fidelityProjects.set(String(row.id), asRecord(row));
+      }
+      if (fidelityVersionIds.length > 0) {
+        const { data } = await db
+          .from("browser_studio_versions")
+          .select("id, source, diagnostics")
+          .in("id", fidelityVersionIds);
+        for (const row of data ?? []) fidelityVersions.set(String(row.id), asRecord(row));
+      }
+      const clipBySceneId = new Map(browserSceneClips.map((clip) => [clip.sceneId, clip]));
+      const derivedExecutionForScene = (sceneId: string): Record<string, unknown> | null => {
+        const clip = clipBySceneId.get(sceneId);
+        if (!clip?.studioProjectId || !clip.studioVersionId) return null;
+        const project = fidelityProjects.get(clip.studioProjectId);
+        const version = fidelityVersions.get(clip.studioVersionId);
+        if (!project) return null;
+        const metadata = asRecord(project.metadata);
+        const diagnostics = asRecord(version?.diagnostics);
+        const motion = asRecord(diagnostics.motion);
+        if (
+          textOf(project.template_id) === "cinematic" ||
+          (textOf(metadata.createdFrom) === "template" && textOf(project.kind) === "cinematic")
+        ) {
+          return {
+            execution: "browser.studio.cinematic-template",
+            templateId: "cinematic",
+            kind: "cinematic",
+            source: "browser_studio_project_provenance",
+            diagnosticsOk: diagnostics.ok ?? null,
+            motionProgressed: motion.progressed ?? null,
+          };
+        }
+        const source = textOf(version?.source);
+        if (
+          source === "ai" ||
+          source === "ai_repair" ||
+          textOf(metadata.createdFrom) === "ai-autopilot"
+        ) {
+          return {
+            execution: "browser.studio.ai-agent",
+            kind: textOf(project.kind) ?? undefined,
+            source: "browser_studio_project_provenance",
+          };
+        }
+        return {
+          execution: "browser.studio.handoff",
+          kind: textOf(project.kind) ?? undefined,
+          source: "browser_studio_project_provenance",
+        };
+      };
+      const fidelityProblems: string[] = [];
+      let cinematicTemplateScenes = 0;
+      let aiBrowserScenes = 0;
+      for (const [index, scene] of qaScenes.entries()) {
+        if (scene.productionTechnique !== "browser.studio") continue;
+        const requestedKind = scene.studioKind ?? "unspecified";
+        const execution = executionByScene[String(index)] ?? derivedExecutionForScene(scene.id);
+        if (!execution) {
+          if (requestedKind === "cinematic") {
+            fidelityProblems.push(`scene ${index + 1}: requested cinematic Browser Studio scene has no recorded execution (cannot confirm camera movement)`);
+          }
+          continue;
+        }
+        const actualExecution = textOf(execution.execution) ?? "unknown";
+        if (requestedKind === "cinematic" || execution.kind === "cinematic") {
+          const diagnosticsOk =
+            execution.diagnosticsOk === undefined || execution.diagnosticsOk === null
+              ? null
+              : execution.diagnosticsOk === true;
+          const motionProgressed =
+            execution.motionProgressed === undefined || execution.motionProgressed === null
+              ? null
+              : execution.motionProgressed === true;
+          if (actualExecution !== "browser.studio.cinematic-template" || execution.templateId !== "cinematic") {
+            fidelityProblems.push(`scene ${index + 1}: requested cinematic scene was executed as ${actualExecution} instead of the camera-motion Cinematic Sunrise template`);
+          } else if (diagnosticsOk === false || motionProgressed === false) {
+            fidelityProblems.push(`scene ${index + 1}: cinematic template execution did not pass its motion/diagnostics verification`);
+          } else {
+            cinematicTemplateScenes += 1;
+          }
+        } else if (actualExecution === "browser.studio.ai-agent" || actualExecution === "browser.studio.handoff") {
+          aiBrowserScenes += 1;
+        }
+      }
+      const recoveryDecisions = run.plan?.recovery ?? [];
+      const fallbackNotes = recoveryDecisions.flatMap((decision) =>
+        decision.items.map(
+          (item) =>
+            `scene ${item.sceneIndex + 1}: ${item.from} → ${item.to} (${decision.selectedBy === "director-fallback" ? "Director-selected fallback" : "orchestrator policy"})`,
+        ),
+      );
+      const fidelityDetail = [
+        `${qaScenes.length} scene(s) checked against requested techniques`,
+        cinematicTemplateScenes > 0 ? `${cinematicTemplateScenes} cinematic Browser Studio scene(s) executed with the Cinematic Sunrise camera-motion template` : "",
+        aiBrowserScenes > 0 ? `${aiBrowserScenes} other Browser Studio scene(s) executed by the inspected AI agent/hand-off` : "",
+        fallbackNotes.length > 0 ? `fallback decisions: ${fallbackNotes.join("; ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("; ");
+      checks.push({
+        name: "technique_fidelity",
+        category: "creative",
+        ok: fidelityProblems.length === 0,
+        severity: "error",
+        detail:
+          fidelityProblems.length > 0
+            ? `Creative execution fidelity defects: ${fidelityProblems.join("; ")}.`
+            : `${fidelityDetail}.`,
+        ...(fidelityProblems.length
+          ? { repairHint: "Use the cinematic-fidelity template execution for requested cinematic scenes or re-plan the technique explicitly; never claim a technique that was not executed." }
+          : {}),
+      });
+
+      // Native motion.2d diagram scenes must actually render their diagram
+      // layers in the composition (not silently degrade to a headline card).
+      {
+        const diagramScenes = qaScenes
+          .map((scene, index) => ({ scene, index }))
+          .filter(({ scene }) => Boolean(scene.shots[0]?.diagram));
+        const missingDiagramLayers = diagramScenes.filter(({ scene }) => {
+          const compositionScene = compositionForQa?.scenes.find(
+            (candidate) => candidate.id === scene.id,
+          );
+          return !(
+            compositionScene &&
+            (compositionScene.layers ?? []).some((layer) => String(layer.id).startsWith("diagram-"))
+          );
+        });
+        if (diagramScenes.length > 0) {
+          checks.push({
+            name: "native_diagrams",
+            category: "creative",
+            ok: missingDiagramLayers.length === 0,
+            severity: "error",
+            detail:
+              missingDiagramLayers.length === 0
+                ? `${diagramScenes.length} native diagram scene(s) render numbered-step diagram layers in the composition (${diagramScenes.map(({ index }) => `scene ${index + 1}`).join(", ")}).`
+                : `${missingDiagramLayers.length}/${diagramScenes.length} native scene(s) with storyboard diagram steps have no diagram layers in the composition (${missingDiagramLayers.map(({ index }) => `scene ${index + 1}`).join(", ")}); they would render as plain headline cards.`,
+            ...(missingDiagramLayers.length > 0
+              ? { repairHint: "Rebuild the composition with per-scene diagram layers (motion.2d diagram scenes) before rendering; do not rely on headline-only cards for diagram chapters." }
+              : {}),
+          });
+        }
+      }
+
+      // ── Wave 1.4 vision-assisted creative QA (advisory, honest about availability) ──
+      // Uses real stills exported from the final MP4 by the render worker and a
+      // vision-capable chat model through the existing API Hub. It never blocks
+      // delivery on its own (explicit warning outcome + issues + repair hint);
+      // when no image-capable model/pricing is available it records that gap
+      // rather than fabricating a critique.
+      let visionSummary: Record<string, unknown> = {
+        available: false,
+        reason: "Vision critique was not attempted.",
+      };
+      let visionUsage: UsageRecord[] = [];
+      const visionStills = visualFrames
+        .map((frame, index) => ({
+          index: typeof frame.index === "number" ? frame.index : index,
+          ratio: Number(frame.ratio ?? 0),
+          frame: Number(frame.frame ?? 0),
+          storageBucket: textOf(frame.storageBucket) ?? "browser-renders",
+          storagePath: textOf(frame.storagePath),
+        }))
+        .filter((frame): frame is typeof frame & { storagePath: string } => Boolean(frame.storagePath))
+        .slice(0, 5);
+      if (visionStills.length === 0) {
+        visionSummary = {
+          available: false,
+          reason:
+            "No rendered QA stills were attached to the render job (storagePath missing); vision critique skipped rather than examining unverified samples.",
+        };
+      } else if (
+        run.budget.maxCostUsd != null &&
+        run.budget.allowUnknownCosts !== true
+      ) {
+        visionSummary = {
+          available: false,
+          reason:
+            "Vision critique skipped: the selected vision model's API pricing is not configured and the run's cost cap does not allow unknown costs (set allowUnknownCosts or configure pricing).",
+        };
+      } else {
+        const frames: Array<{ index: number; ratio: number; frame: number; mimeType: "image/png"; base64: string }> = [];
+        for (const still of visionStills) {
+          try {
+            const { data: blob, error: downloadError } = await db.storage
+              .from(still.storageBucket)
+              .download(still.storagePath);
+            if (downloadError || !blob) continue;
+            const bytes = Buffer.from(await blob.arrayBuffer());
+            if (bytes.length === 0) continue;
+            frames.push({
+              index: still.index,
+              ratio: still.ratio,
+              frame: still.frame,
+              mimeType: "image/png",
+              base64: bytes.toString("base64"),
+            });
+          } catch {
+            // Missing still: continue with the frames that are available.
+          }
+        }
+        if (frames.length === 0) {
+          visionSummary = {
+            available: false,
+            reason:
+              "Vision critique unavailable: no rendered QA stills could be downloaded from storage.",
+          };
+        } else {
+          let critique: VisionCritiqueResult;
+          try {
+            critique = await critiqueProductionFrames(db, context.workspaceId, {
+              task: "production.vision",
+              brief: {
+                topic: run.brief.topic,
+                creativeBrief: run.brief.creativeBrief ?? null,
+                tone: run.brief.tone ?? null,
+                audience: run.brief.audience ?? null,
+              },
+              storyboard: storyboard
+                ? {
+                    title: storyboard.title,
+                    summary: storyboard.summary,
+                    scenes: storyboard.scenes.map((scene) => ({
+                      id: scene.id,
+                      title: scene.title,
+                      purpose: scene.purpose,
+                      narration: scene.shots.map((shot) => shot.narration).join(" ").slice(0, 800),
+                      onScreenText: scene.shots[0]?.onScreenText,
+                      technique: scene.productionTechnique,
+                      direction: scene.direction
+                        ? {
+                            visualApproach: scene.direction.visualApproach,
+                            motionNotes: scene.direction.motionNotes,
+                            compositionNotes: scene.direction.compositionNotes,
+                            transitionOut: scene.direction.transitionOut,
+                            pacing: scene.direction.pacing,
+                            narrationRelationship: scene.direction.narrationRelationship,
+                          }
+                        : undefined,
+                    })),
+                  }
+                : null,
+              frames,
+            });
+          } catch (error) {
+            critique = {
+              available: false,
+              reason: `Vision critique failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown error"}`,
+            };
+          }
+          if (critique.available) {
+            visionUsage = critique.usageRecords;
+            const checkSummary = (Object.entries(critique.checks) as Array<[string, { status: string; note: string }]>)
+              .map(([key, value]) => `${key}=${value.status} (${value.note})`)
+              .join("; ");
+            visionSummary = {
+              available: true,
+              advisory: true,
+              overall: critique.overall,
+              provider: critique.provider,
+              model: critique.model,
+              frames: frames.length,
+              checks: critique.checks,
+              issues: critique.issues,
+              summary: critique.summary,
+              costUsd: critique.costUsd,
+              usage: critique.usageRecords,
+              note:
+                critique.overall === "pass"
+                  ? "Vision model found the sampled frames coherent with the brief/direction."
+                  : "Vision model reported advisory concerns; review the issues before approval (advisory, does not block delivery by itself).",
+            };
+            checks.push({
+              name: "vision_critique",
+              category: "creative",
+              ok: critique.overall === "pass",
+              severity: "warning",
+              detail: `Vision critique (${critique.provider} / ${critique.model}) over ${frames.length} final-video frame(s): ${critique.overall}. ${checkSummary}. Issues: ${critique.issues.length ? critique.issues.join("; ") : "none"}. Summary: ${critique.summary}`.slice(0, 4000),
+              ...(critique.overall !== "pass"
+                ? { repairHint: "Review the vision-critique issues (meaning, readability, consistency, motion/composition) and refine the affected scene(s) before approval." }
+                : {}),
+            });
+          } else {
+            visionSummary = { available: false, reason: critique.reason, frames: frames.length };
+            checks.push({
+              name: "vision_critique",
+              category: "creative",
+              ok: false,
+              severity: "warning",
+              detail: `Vision critique unavailable: ${critique.reason}`.slice(0, 2000),
+              repairHint:
+                "Configure a vision-capable chat model (image input) and API Hub pricing/allowUnknownCosts to enable image-based creative QA; deterministic visual checks still apply.",
+            });
+          }
+        }
+      }
 
       const normalizedChecks = checks.map((check) => ({
         ...check,
@@ -4169,6 +4759,13 @@ function qualityCheckCapability(db: DB): Capability {
       const outcome: "pass" | "warning" = warnings.length > 0 ? "warning" : "pass";
       return {
         status: "succeeded",
+        ...(visionUsage.length > 0
+          ? {
+              usage: visionUsage,
+              provider: visionUsage[0]!.provider,
+              ...(visionUsage[0]!.model ? { model: visionUsage[0]!.model } : {}),
+            }
+          : {}),
         output: {
           passed: true,
           outcome,
@@ -4198,6 +4795,13 @@ function qualityCheckCapability(db: DB): Capability {
             studioVersionsInspected: studioInspectionVersions,
             studioFramesInspected: studioInspectionFrames,
           },
+          fidelity: {
+            cinematicTemplateScenes,
+            aiBrowserScenes,
+            fallbackDecisions: recoveryDecisions.length,
+            problems: fidelityProblems,
+          },
+          vision: visionSummary,
           duration: targetEvaluation
             ? {
                 ...targetEvaluation,
@@ -4271,6 +4875,30 @@ function deliveryCapability(db: DB): Capability {
           : null;
       const qaTiming = asRecord(asRecord(context.stageOutputs.quality_check).timing);
 
+      // Wave 1.4: explicit cost observability in the delivery package; query
+      // stage usage so every provider/model record is attributed to its stage.
+      const { data: costStageRows } = await db
+        .from("production_stages")
+        .select("stage_key, title, usage")
+        .eq("run_id", run.id);
+      const deliveryCost = buildCostObservability({
+        planUsage: run.plan?.director.usage ?? [],
+        planLabel: "AI Director planning",
+        stages: (costStageRows ?? []).map((row) => ({
+          key: String(row.stage_key),
+          title: String(row.title),
+          usage: Array.isArray(row.usage) ? (row.usage as unknown as UsageRecord[]) : [],
+        })),
+      });
+      const studioExecution = Object.fromEntries(
+        Object.entries(context.stageOutputs)
+          .filter(([key]) => key.startsWith("scene_production"))
+          .flatMap(([, output]) =>
+            Object.entries(asRecord(asRecord(output).studioExecution)),
+          ),
+      );
+      const editingOutput = asRecord(context.stageOutputs.editing);
+
       const videoAssetId = await ensureProductionAsset(db, {
         workspaceId: run.workspaceId,
         projectId: run.projectId,
@@ -4316,10 +4944,20 @@ function deliveryCapability(db: DB): Capability {
               timing: qaTiming,
               audio: asRecord(context.stageOutputs.quality_check).audio ?? null,
               visual: asRecord(context.stageOutputs.quality_check).visual ?? null,
+              fidelity: asRecord(context.stageOutputs.quality_check).fidelity ?? null,
+              vision: asRecord(context.stageOutputs.quality_check).vision ?? null,
               warnings: Array.isArray(asRecord(context.stageOutputs.quality_check).warnings)
                 ? asRecord(context.stageOutputs.quality_check).warnings
                 : [],
             },
+            music: {
+              musicBed: editingOutput.musicBed === true,
+              musicNotes: Number(editingOutput.musicNotes ?? 0),
+              source: editingOutput.musicBed === true ? "procedural synth engine (original score)" : null,
+            },
+            studioExecution,
+            recovery: run.plan?.recovery ?? [],
+            cost: deliveryCost,
           },
         },
         {

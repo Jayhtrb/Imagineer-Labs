@@ -1,13 +1,37 @@
 import type { z } from "zod";
 
 /**
+ * Provider-neutral content parts for multimodal Director messages. Image parts
+ * carry raw base64 (no data-URL prefix) plus the image MIME type; the API Hub
+ * adapters map them to `image_url` / Anthropic image / Gemini inlineData.
+ * Text-only callers can keep passing a plain string.
+ */
+export type DirectorContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mimeType: string; base64: string };
+
+/**
  * The only thing the Director needs from a model. The web app implements it
  * with API Hub connections (any provider with `chat`); tests and offline demos
  * use `MockDirectorLLM`. Keeps the Director provider-agnostic.
  */
 export interface DirectorMessage {
   role: "user" | "assistant";
-  content: string;
+  /** Plain string keeps existing text-only behaviour; parts enable multimodal requests. */
+  content: string | DirectorContentPart[];
+}
+
+/**
+ * Extracts the text of a Director message (text parts joined by newlines;
+ * image parts are ignored). Text-only mock/offline implementations use this so
+ * prompt parsing and token estimates keep working with multimodal messages.
+ */
+export function directorMessageText(content: DirectorMessage["content"]): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((part): part is Extract<DirectorContentPart, { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
 }
 
 export interface DirectorCompletion {

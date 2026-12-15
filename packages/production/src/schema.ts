@@ -68,6 +68,7 @@ export const BRIEF_FLAGS = [
   "includeNarration",
   "includeResearch",
   "includeSceneProduction",
+  "includeMusic",
 ] as const;
 export type BriefFlag = (typeof BRIEF_FLAGS)[number];
 
@@ -226,6 +227,8 @@ export const productionBriefSchema = z.object({
   includeNarration: z.boolean().default(true),
   includeResearch: z.boolean().default(false),
   includeSceneProduction: z.boolean().default(false),
+  /** Wave 1.4: add the procedural music bed (existing synth engine; no external music provider). */
+  includeMusic: z.boolean().default(false),
   autopilot: z.boolean().default(true),
   channelProfileId: z.uuid().nullable().optional(),
   /** Optional per-production duration tolerance; otherwise env/default applies. */
@@ -298,6 +301,10 @@ export const storyboardSceneSchema = z.object({
   studioKind: z.string().trim().max(40).optional(),
   /** Explicit Huashu grammar for this scene when productionTechnique is huashu.motion. */
   huashuGrammar: z.string().trim().max(40).optional(),
+  /** Wave 1.4: Director-selected fallback technique if the primary engine fails. */
+  fallbackTechnique: z.string().trim().max(80).optional(),
+  fallbackReason: z.string().trim().max(300).optional(),
+  fallbackSelectedBy: z.enum(["director-fallback", "orchestrator-policy"]).optional(),
   direction: sceneDirectionSchema.optional(),
 });
 export type StoryboardScene = z.infer<typeof storyboardSceneSchema>;
@@ -437,6 +444,30 @@ export const productionModelFallbackSchema = z.object({
 });
 export type ProductionModelFallback = z.infer<typeof productionModelFallbackSchema>;
 
+/** Wave 1.4: an explicit, recorded Autopilot recovery decision. */
+export const recoveryDecisionSchema = z.object({
+  at: z.string(),
+  stageKey: z.string().trim().min(1).max(80),
+  scenes: z.array(z.number().int().min(0)).max(40).default([]),
+  fromCapability: z.string().max(80).nullable().default(null),
+  toCapabilities: z.array(z.string().max(80)).max(8).default([]),
+  cause: z.string().max(800).default(""),
+  reason: z.string().max(800).default(""),
+  selectedBy: z.enum(["director-fallback", "orchestrator-policy"]).default("orchestrator-policy"),
+  items: z
+    .array(
+      z.object({
+        sceneIndex: z.number().int().min(0),
+        from: z.string().max(80),
+        to: z.string().max(80),
+        fallbackReason: z.string().max(300).default(""),
+      }),
+    )
+    .max(40)
+    .default([]),
+});
+export type RecoveryDecision = z.infer<typeof recoveryDecisionSchema>;
+
 export const productionPlanSchema = z
   .object({
     title: z.string().trim().min(1).max(200),
@@ -453,6 +484,8 @@ export const productionPlanSchema = z
     capabilities: z.array(z.string()).max(24).default([]),
     /** Compatible provider/model fallbacks identified by the blueprint at plan time. */
     fallbacks: z.array(productionModelFallbackSchema).max(3).default([]),
+    /** Wave 1.4: fallback decisions applied after stage failures (bounded). */
+    recovery: z.array(recoveryDecisionSchema).max(4).default([]),
     director: z.object({
       mode: z.enum(["ai"]),
       model: z.string().max(200).nullable().default(null),
@@ -554,6 +587,8 @@ export interface ProductionStageRecord {
   required: boolean;
   condition: StageCondition | null;
   maxAttempts: number;
+  /** Display/order position in the stage plan (optional on legacy records). */
+  position?: number;
   status: StageStatus;
   attempt: number;
   input: Record<string, unknown>;

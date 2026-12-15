@@ -67,6 +67,11 @@ export interface AssemblyScene {
   startFrame: number;
   endFrame: number;
   clip?: AssemblyClip;
+  /** Wave 1.4: composition transition entering this scene (applied across mixed-engine boundaries by the render worker's xfade chain). */
+  transitionIn?: {
+    type: "fade" | "slide" | "wipe" | "zoom";
+    durationInFrames: number;
+  };
 }
 
 export interface AssemblySpec {
@@ -107,10 +112,22 @@ export function buildAssemblySpec(
     height: composition.height,
     scenes: slots.map((slot) => {
       const clip = byScene.get(slot.sceneId);
+      const transition =
+        slot.sceneIndex > 0 ? composition.scenes[slot.sceneIndex]?.transitionIn : undefined;
+      // Only non-cut transitions are carried; the render worker clamps duration
+      // to the adjacent slot sizes and preserves the total frame count.
+      const transitionIn =
+        transition && transition.durationInFrames > 0
+          ? {
+              type: transition.type as "fade" | "slide" | "wipe" | "zoom",
+              durationInFrames: Math.max(1, Math.round(transition.durationInFrames)),
+            }
+          : undefined;
       return {
         sceneId: slot.sceneId,
         startFrame: slot.startFrame,
         endFrame: slot.endFrame,
+        ...(transitionIn ? { transitionIn } : {}),
         ...(clip
           ? {
               clip: {

@@ -5,17 +5,19 @@ import { join } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  QA_FRAME_MAX_EDGE,
   VISUAL_BLANK_STDDEV_THRESHOLD,
   VISUAL_DEFAULT_RATIOS,
   VISUAL_FROZEN_DIFF_THRESHOLD,
   analyzeVisualFrame,
+  extractQaFramePng,
   meanAbsoluteRgbDiff,
   normalizeRatios,
   validateVisualIntegrity,
   visualProbeFailure,
   type VisualIntegrityResult,
 } from "./visual-integrity";
-import { processNextJob } from "./worker";
+import { QA_FRAME_LIMIT, QA_FRAMES_BUCKET, processNextJob } from "./worker";
 
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
@@ -357,6 +359,56 @@ describe.skipIf(!hasTools)("visual integrity (real ffmpeg fixtures)", () => {
   });
 });
 
+// ── QA vision stills ─────────────────────────────────────────────────────────
+
+describe.skipIf(!hasTools)("QA frame PNG export (real ffmpeg)", () => {
+  it("exports a 16:9 still scaled to 960x540 and honours the maxEdge option", async () => {
+    const localDir = await mkdtemp(join(tmpdir(), "qa-frame-test-"));
+    try {
+      const file = makeVideo(localDir, "qa-moving", [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=s=160x90:r=30:d=6",
+      ]);
+      const png = await extractQaFramePng(file, 1.0, { ffmpegPath: FFMPEG });
+      expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(QA_FRAME_MAX_EDGE).toBe(960);
+      expect(png.readUInt32BE(16)).toBe(960);
+      expect(png.readUInt32BE(20)).toBe(540);
+
+      const small = await extractQaFramePng(file, 1.0, { ffmpegPath: FFMPEG, maxEdge: 320 });
+      expect(small.readUInt32BE(16)).toBe(320);
+      expect(small.readUInt32BE(20)).toBe(180);
+    } finally {
+      await rm(localDir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it("preserves a portrait aspect ratio (9:16 → 540x960)", async () => {
+    const localDir = await mkdtemp(join(tmpdir(), "qa-frame-portrait-"));
+    try {
+      const file = makeVideo(localDir, "qa-portrait", [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=s=90x160:r=30:d=6",
+      ]);
+      const png = await extractQaFramePng(file, 1.0, { ffmpegPath: FFMPEG });
+      expect(png.readUInt32BE(16)).toBe(540);
+      expect(png.readUInt32BE(20)).toBe(960);
+    } finally {
+      await rm(localDir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it("rejects an unreadable video", async () => {
+    await expect(
+      extractQaFramePng("/tmp/definitely-missing-wave14-video.mp4", 0),
+    ).rejects.toThrow();
+  });
+});
+
 // ── Worker wiring ────────────────────────────────────────────────────────────
 
 const WS = "11111111-1111-4111-8111-111111111111";
@@ -400,58 +452,116 @@ const movingSpec = {
   ],
 };
 
-describe.skipIf(!hasTools)("render worker records integrity in media_probe", () => {
-  it("stores audioIntegrity and visualIntegrity alongside the output probe", async () => {
-    const probeUpdates: Record<string, unknown>[] = [];
-    const uploads: string[] = [];
-    const rpc = vi.fn(async (name: string) => {
-      switch (name) {
-        case "claim_render_job":
-          return {
-            data: [{ id: JOB, workspace_id: WS, spec: movingSpec, attempts: 1 }],
-            error: null,
-          };
-        case "update_render_job_progress":
-          return { data: true, error: null };
-        case "complete_render_job":
-        case "fail_render_job":
-          return { data: true, error: null };
-        default:
-          throw new Error(`unexpected rpc ${name}`);
-      }
-    });
-    const db = {
-      rpc,
-      from: (table: string) => {
-        if (table !== "render_jobs") throw new Error(`unexpected table ${table}`);
+interface WorkerUpload {
+  bucket: string;
+  path: string;
+  contentType: string;
+  bytes: Buffer | string;
+}
+
+interface WorkerLog {
+  message: string;
+  fields?: Record<string, unknown>;
+}
+
+function createWorkerDb(options: { qaUploadError?: { message: string } | null } = {}) {
+  const probeUpdates: Record<string, unknown>[] = [];
+  const uploads: WorkerUpload[] = [];
+  const rpc = vi.fn(async (name: string) => {
+    switch (name) {
+      case "claim_render_job":
         return {
-          update: (patch: Record<string, unknown>) => {
-            probeUpdates.push(patch);
-            return { eq: async () => ({ error: null }) };
+          data: [{ id: JOB, workspace_id: WS, spec: movingSpec, attempts: 1 }],
+          error: null,
+        };
+      case "update_render_job_progress":
+        return { data: true, error: null };
+      case "complete_render_job":
+      case "fail_render_job":
+        return { data: true, error: null };
+      default:
+        throw new Error(`unexpected rpc ${name}`);
+    }
+  });
+  const db = {
+    rpc,
+    from: (table: string) => {
+      if (table !== "render_jobs") throw new Error(`unexpected table ${table}`);
+      return {
+        update: (patch: Record<string, unknown>) => {
+          probeUpdates.push(patch);
+          return { eq: async () => ({ error: null }) };
+        },
+      };
+    },
+    storage: {
+      from: (bucket: string) => {
+        if (bucket !== "renders" && bucket !== QA_FRAMES_BUCKET) {
+          throw new Error(`unexpected bucket ${bucket}`);
+        }
+        return {
+          upload: async (
+            path: string,
+            body: Buffer | string,
+            uploadOptions: { contentType?: string; upsert?: boolean } = {},
+          ) => {
+            if (bucket === QA_FRAMES_BUCKET && options.qaUploadError) {
+              return { error: options.qaUploadError };
+            }
+            uploads.push({
+              bucket,
+              path,
+              contentType: uploadOptions.contentType ?? "",
+              bytes: body,
+            });
+            return { error: null };
           },
         };
       },
-      storage: {
-        from: (bucket: string) => {
-          if (bucket !== "renders") throw new Error(`unexpected bucket ${bucket}`);
-          return {
-            upload: async (path: string) => {
-              uploads.push(path);
-              return { error: null };
-            },
-          };
-        },
-      },
-    };
+    },
+  };
+  return { db: db as unknown as SupabaseClient, rpc, uploads, probeUpdates };
+}
 
-    const outcome = await processNextJob(
-      db as unknown as SupabaseClient,
-      { workerId: "integrity-worker", staleSeconds: 900, assetHosts: [], ffmpegPath: FFMPEG },
-      () => {},
+const workerConfig = {
+  workerId: "integrity-worker",
+  staleSeconds: 900,
+  assetHosts: [],
+  ffmpegPath: FFMPEG,
+};
+
+describe.skipIf(!hasTools)("render worker records integrity and QA stills in media_probe", () => {
+  it("stores audioIntegrity, visualIntegrity and uploaded QA still references", async () => {
+    const { db, rpc, uploads, probeUpdates } = createWorkerDb();
+    const logs: WorkerLog[] = [];
+    const outcome = await processNextJob(db, workerConfig, (message, fields) =>
+      logs.push({ message, fields }),
     );
 
     expect(outcome).toMatchObject({ status: "succeeded", jobId: JOB });
-    expect(uploads).toEqual([`${WS}/${JOB}.mp4`, `${WS}/${JOB}.png`]);
+    const renderUploads = uploads.filter((upload) => upload.bucket === "renders");
+    expect(renderUploads.map((upload) => [upload.path, upload.contentType])).toEqual([
+      [`${WS}/${JOB}.mp4`, "video/mp4"],
+      [`${WS}/${JOB}.png`, "image/png"],
+    ]);
+
+    // QA stills: up to 5 PNGs in the browser-renders bucket at the documented path.
+    const qaUploads = uploads.filter((upload) => upload.bucket === QA_FRAMES_BUCKET);
+    expect(qaUploads).toHaveLength(QA_FRAME_LIMIT);
+    expect(qaUploads.map((upload) => upload.path).sort()).toEqual(
+      Array.from({ length: QA_FRAME_LIMIT }, (_, index) => `${WS}/qa-${JOB}-f${index}.png`).sort(),
+    );
+    for (const upload of qaUploads) {
+      expect(upload.contentType).toBe("image/png");
+      expect(Buffer.isBuffer(upload.bytes)).toBe(true);
+      const png = upload.bytes as Buffer;
+      expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      // 96x54 composition (16:9) → 960x540 QA still.
+      expect(png.readUInt32BE(16)).toBe(960);
+      expect(png.readUInt32BE(20)).toBe(540);
+    }
+    expect(logs.some((entry) => entry.message === "render.qa_frame_failed")).toBe(false);
+
     expect(probeUpdates).toHaveLength(1);
     const mediaProbe = probeUpdates[0]?.media_probe as Record<string, unknown>;
     expect(mediaProbe).toMatchObject({
@@ -478,7 +588,12 @@ describe.skipIf(!hasTools)("render worker records integrity in media_probe", () 
       errors: Array<{ code: string }>;
       warnings: Array<{ code: string }>;
       motion: { progressed: boolean; maxDiff: number };
-      frames: Array<{ nonBlank: boolean }>;
+      frames: Array<{
+        index: number;
+        nonBlank: boolean;
+        storageBucket?: string;
+        storagePath?: string;
+      }>;
     };
     expect(visualIntegrity.ok).toBe(true);
     expect(visualIntegrity.errors).toEqual([]);
@@ -486,10 +601,63 @@ describe.skipIf(!hasTools)("render worker records integrity in media_probe", () 
     expect(visualIntegrity.motion.maxDiff).toBeGreaterThan(0.8);
     expect(visualIntegrity.frames.length).toBe(5);
     expect(visualIntegrity.frames.every((frame) => frame.nonBlank)).toBe(true);
+    // Every visual sample carries its uploaded QA still reference before the
+    // probe is stored.
+    for (const frame of visualIntegrity.frames) {
+      expect(frame.storageBucket).toBe(QA_FRAMES_BUCKET);
+      expect(frame.storagePath).toBe(`${WS}/qa-${JOB}-f${frame.index}.png`);
+    }
+    expect(visualIntegrity.frames.map((frame) => frame.storagePath)).toEqual(
+      Array.from({ length: QA_FRAME_LIMIT }, (_, index) => `${WS}/qa-${JOB}-f${index}.png`),
+    );
 
     // Integrity findings never alter render success semantics.
     const completeCall = rpc.mock.calls.find(([name]) => name === "complete_render_job");
     expect(completeCall).toBeDefined();
+    expect(rpc.mock.calls.some(([name]) => name === "fail_render_job")).toBe(false);
+  }, 30_000);
+
+  it("still succeeds and omits QA storage fields when QA still upload fails", async () => {
+    const { db, rpc, uploads, probeUpdates } = createWorkerDb({
+      qaUploadError: { message: "bucket unavailable" },
+    });
+    const logs: WorkerLog[] = [];
+    const outcome = await processNextJob(db, workerConfig, (message, fields) =>
+      logs.push({ message, fields }),
+    );
+
+    expect(outcome).toMatchObject({ status: "succeeded", jobId: JOB });
+    // Main outputs are still uploaded; no QA still reached storage.
+    expect(uploads.filter((upload) => upload.bucket === "renders").map((upload) => upload.path)).toEqual([
+      `${WS}/${JOB}.mp4`,
+      `${WS}/${JOB}.png`,
+    ]);
+    expect(uploads.filter((upload) => upload.bucket === QA_FRAMES_BUCKET)).toHaveLength(0);
+
+    // Failures are logged as warnings (one per frame), not raised.
+    const qaFailures = logs.filter((entry) => entry.message === "render.qa_frame_failed");
+    expect(qaFailures.length).toBeGreaterThanOrEqual(1);
+    expect(qaFailures.every((entry) => entry.fields?.jobId === JOB)).toBe(true);
+
+    const mediaProbe = probeUpdates[0]?.media_probe as Record<string, unknown>;
+    const visualIntegrity = mediaProbe.visualIntegrity as {
+      ok: boolean;
+      frames: Array<{
+        nonBlank: boolean;
+        storageBucket?: string;
+        storagePath?: string;
+      }>;
+    };
+    expect(visualIntegrity.ok).toBe(true);
+    expect(visualIntegrity.frames).toHaveLength(5);
+    expect(visualIntegrity.frames.every((frame) => frame.nonBlank)).toBe(true);
+    expect(
+      visualIntegrity.frames.every(
+        (frame) => frame.storageBucket === undefined && frame.storagePath === undefined,
+      ),
+    ).toBe(true);
+
+    expect(rpc.mock.calls.find(([name]) => name === "complete_render_job")).toBeDefined();
     expect(rpc.mock.calls.some(([name]) => name === "fail_render_job")).toBe(false);
   }, 30_000);
 });

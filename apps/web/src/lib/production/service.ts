@@ -6,6 +6,7 @@ import {
   ProductionOrchestrator,
   productionBriefSchema,
   productionBudgetSchema,
+  buildCostObservability,
   summarizeUsage,
   validateBlueprint,
   type AdvanceResult,
@@ -576,6 +577,8 @@ export interface ProductionRunDetail {
   videoUrl: string | null;
   posterUrl: string | null;
   usage: UsageSummary;
+  /** Wave 1.4: explicit known/unpriced/estimated-by-stage cost observability. */
+  cost: ReturnType<typeof buildCostObservability>;
   totalCostUsd: number | null;
   retries: number;
   totalDurationMs: number;
@@ -641,6 +644,11 @@ export async function getProductionRunDetail(
   const totalCostUsd = knownCosts.length
     ? Math.round(knownCosts.reduce((sum, value) => sum + value, 0) * 1e6) / 1e6
     : null;
+  const cost = buildCostObservability({
+    planUsage: run.plan?.director.usage ?? [],
+    planLabel: "AI Director planning",
+    stages: stages.map((stage) => ({ key: stage.key, title: stage.title, usage: stage.usage ?? [] })),
+  });
   const retries = stages.reduce((sum, stage) => sum + Math.max(0, stage.attempt - 1), 0);
   const totalDurationMs = stages.reduce((sum, stage) => sum + (stage.durationMs ?? 0), 0);
 
@@ -653,6 +661,7 @@ export async function getProductionRunDetail(
     videoUrl,
     posterUrl,
     usage,
+    cost,
     totalCostUsd,
     retries,
     totalDurationMs,
