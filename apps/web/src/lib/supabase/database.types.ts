@@ -1273,6 +1273,7 @@ export type Database = {
       };
       render_jobs: {
         Row: {
+          assembly: Json | null;
           attempts: number;
           composition_id: string | null;
           composition_name: string;
@@ -1300,6 +1301,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          assembly?: Json | null;
           attempts?: number;
           composition_id?: string | null;
           composition_name: string;
@@ -1326,6 +1328,7 @@ export type Database = {
           workspace_id: string;
         };
         Update: {
+          assembly?: Json | null;
           attempts?: number;
           composition_id?: string | null;
           composition_name?: string;
@@ -2904,6 +2907,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      request_mixed_render_job: { Args: { p_assembly: Json; p_composition_id: string }; Returns: string };
       request_render_job: { Args: { p_composition_id: string }; Returns: string };
       restore_composition_checkpoint: {
         Args: { p_checkpoint_id: string; p_expected_revision: number };

@@ -553,6 +553,30 @@ export async function requestRender(db: DB, compositionId: string): Promise<stri
   return data;
 }
 
+/**
+ * Requests a render that mixes browser-rendered scene slots with the
+ * composition render. The render worker keeps the base render's audio and
+ * subtitle streams and replaces only the scene slots listed in the manifest.
+ */
+export async function requestMixedRender(
+  db: DB,
+  compositionId: string,
+  assembly: unknown,
+): Promise<string> {
+  const record = await getComposition(db, compositionId);
+  if (!record) throw new VideoError("That composition no longer exists.", "not_found");
+  if (!record.composition)
+    throw new VideoError("Fix the composition's errors before rendering.", "invalid");
+  const { data, error } = await db.rpc("request_mixed_render_job", {
+    p_composition_id: compositionId,
+    p_assembly: assembly as NonNullable<
+      Database["public"]["Tables"]["render_jobs"]["Insert"]["assembly"]
+    >,
+  });
+  if (error) throw fromDbError(error);
+  return data;
+}
+
 export async function cancelRender(db: DB, jobId: string): Promise<boolean> {
   const { data, error } = await db.rpc("cancel_render_job", { p_job_id: jobId });
   if (error) throw fromDbError(error);

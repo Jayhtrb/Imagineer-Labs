@@ -125,6 +125,12 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({ ok: true }));
     return;
   }
+  if (command === "approve") {
+    const blueprintId = args[0]!;
+    const record = await blueprints.approveBlueprint(db, workspaceId, blueprintId);
+    console.log(JSON.stringify({ blueprintId, status: record.status }));
+    return;
+  }
   if (command === "replan") {
     const runId = args[0]!;
     const { replanFailedProductionRun } = await import("@/lib/production/worker-runtime");

@@ -98,6 +98,7 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - [Capability intelligence (P1)](docs/CAPABILITY_INTELLIGENCE.md) — catalogue, evaluation gate, intent-to-blueprint planning
 - [Autonomous production runtime (P2)](docs/AUTONOMOUS_PRODUCTION_RUNTIME.md) — background worker, reliability, budgets, fallbacks, real QA, live UI
 - [Production hardening (P2.1)](docs/PRODUCTION_HARDENING_P21.md) — provider safety, budget carryover/planning/retries/re-plan, permission isolation, duration compliance, image fallback E2E
+- [Capability expansion — Wave 1](docs/WAVE1_CAPABILITY_EXPANSION.md) — Huashu Art Motion, Papercraft, Line Art Animation and HyperFrames as production capabilities with mixed render assembly
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security

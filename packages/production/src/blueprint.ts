@@ -13,6 +13,7 @@ import {
   type BlueprintFormat,
 } from "./catalogue";
 import { isTestProviderReference } from "./provider-safety";
+import { SCENE_ENGINE_IDS, SCENE_ENGINE_LABELS, type SceneEngineId } from "./scene-engines";
 import { type UsageRecord } from "./schema";
 
 /**
@@ -644,12 +645,67 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
         : {}),
     });
   }
+  // Wave 1 browser scene engines: split the storyboard's scene slots across
+  // the selected production-grade engines. When image generation is also
+  // selected and there is room, reserve one scene for a generated still so a
+  // production can visibly mix a browser engine with an image-led scene.
+  const sceneEngineIds = [...selection.keys()].filter(
+    (id) => (SCENE_ENGINE_IDS as readonly string[]).includes(id),
+  );
+  const sceneStageKeys: string[] = [];
+  if (sceneEngineIds.length > 0) {
+    const sceneCount = Math.max(1, decision.sceneCount);
+    const reserveImage = hasAssets && sceneCount >= sceneEngineIds.length + 1;
+    const coverable = Math.max(0, sceneCount - (reserveImage ? 1 : 0));
+    const activeEngines = sceneEngineIds.slice(0, Math.min(sceneEngineIds.length, coverable));
+    for (const engineId of sceneEngineIds) {
+      if (!activeEngines.includes(engineId)) {
+        selection.delete(engineId);
+        notes.push(
+          `Scene engine "${engineId}" was not assigned a scene (${sceneCount} scenes, ${activeEngines.length} browser engine(s) active).`,
+        );
+      }
+    }
+    const base = activeEngines.length > 0 ? Math.floor(coverable / activeEngines.length) : 0;
+    const remainder = activeEngines.length > 0 ? coverable % activeEngines.length : 0;
+    let cursor = 0;
+    activeEngines.forEach((engineId, index) => {
+      const count = base + (index < remainder ? 1 : 0);
+      if (count <= 0) return;
+      const sceneIndexes = Array.from({ length: count }, (_, offset) => cursor + offset);
+      cursor += count;
+      const key = index === 0 ? "scene_production" : `scene_production_${index + 1}`;
+      const label = SCENE_ENGINE_LABELS[engineId as SceneEngineId] ?? engineId;
+      pushStage(
+        key,
+        "scene_production",
+        label,
+        engineId,
+        ["editing", ...(hasAssets ? ["assets"] : []), ...(hasNarration ? ["narration"] : [])],
+        false,
+        {
+          engine: engineId,
+          mode: "scene_clips",
+          engineIndex: index,
+          engineCount: activeEngines.length,
+          reserveSceneForImages: reserveImage,
+          plannedSceneIndexes: sceneIndexes,
+        },
+      );
+      sceneStageKeys.push(key);
+    });
+  }
   pushStage(
     "render",
     "render",
     "Rendering",
     "video.render",
-    ["editing", ...(hasAssets ? ["assets"] : []), ...(hasNarration ? ["narration"] : [])],
+    [
+      "editing",
+      ...(hasAssets ? ["assets"] : []),
+      ...(hasNarration ? ["narration"] : []),
+      ...sceneStageKeys,
+    ],
     true,
     {},
   );

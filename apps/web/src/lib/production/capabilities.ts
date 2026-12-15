@@ -4,6 +4,9 @@ import {
   CapabilityError,
   CapabilityRegistry,
   channelProfileContentSchema,
+  isSceneEngineId,
+  SCENE_ENGINE_IDS,
+  SCENE_ENGINE_LABELS,
   isTestProviderReference,
   resolveStoryboardIds,
   sceneDurationSeconds,
@@ -17,6 +20,7 @@ import {
   type Deliverable,
   type ProductionModelFallback,
   type ProductionRunRecord,
+  type SceneEngineId,
   type Storyboard,
   type StoryboardScene,
   type UsageRecord,
@@ -27,6 +31,7 @@ import { listModelOptions } from "@/lib/director/service";
 import {
   createCompositionFromSpec,
   getComposition,
+  requestMixedRender,
   requestRender,
   type DB,
 } from "@/lib/video/service";
@@ -45,6 +50,15 @@ import {
   placeSegmentOnTimeline,
 } from "@/lib/voice/service";
 import { ensureProductionAsset } from "./assets";
+import { createBrowserRenderJob } from "@/lib/browser-render/service";
+import { getBrowserRenderJobRows } from "./browser-jobs";
+import { buildSceneHtml } from "./creative-engines/html";
+import {
+  allocateSceneIndexes,
+  buildAssemblySpec,
+  getSceneSlots,
+  type BrowserSceneClipRef,
+} from "./scene-timeline";
 import { enforceDurationCompliance } from "./duration";
 import { resolveDurationPolicy, evaluateDuration } from "./duration-policy";
 import { completeChat } from "./llm";
@@ -1886,6 +1900,516 @@ function narrationCapability(db: DB): Capability {
   });
 }
 
+// ─── Wave 1 browser scene engines ───────────────────────────────────────────
+
+const BROWSER_RENDER_TIMEOUT_DEFAULT_MS = 900_000;
+
+function browserRenderEnabled(): boolean {
+  const raw =
+    process.env.BROWSER_RENDER_ENABLED ??
+    process.env.BROWSER_RENDERER_ENABLED ??
+    process.env.NEXT_PUBLIC_BROWSER_RENDER_ENABLED;
+  return raw === "1" || raw === "true";
+}
+
+function browserRenderTimeoutMs(): number {
+  const raw = Number(process.env.WAVE1_SCENE_RENDER_TIMEOUT_MS ?? "");
+  return Number.isFinite(raw) && raw >= 30_000 && raw <= 3_600_000
+    ? raw
+    : BROWSER_RENDER_TIMEOUT_DEFAULT_MS;
+}
+
+function sceneEngineAvailability(): CapabilityAvailability {
+  return browserRenderEnabled()
+    ? { available: true, providers: ["browser-renderer"] }
+    : {
+        available: false,
+        reason:
+          "Browser scene engines need the isolated browser-renderer worker. Deploy it and set BROWSER_RENDER_ENABLED=true for the web app.",
+        providers: ["browser-renderer"],
+      };
+}
+
+interface SceneJobState {
+  sceneId: string;
+  sceneIndex: number;
+  browserJobId: string;
+  engine: SceneEngineId;
+  frames: number;
+  startFrame: number;
+  endFrame: number;
+  htmlBytes?: number;
+  details?: Record<string, unknown>;
+  requeueCount?: number;
+}
+
+function collectBrowserSceneClips(
+  stageOutputs: Record<string, Record<string, unknown> | null>,
+): BrowserSceneClipRef[] {
+  const clips: BrowserSceneClipRef[] = [];
+  for (const [key, output] of Object.entries(stageOutputs)) {
+    if (!key.startsWith("scene_production")) continue;
+    const record = asRecord(output);
+    if (!Array.isArray(record.clips)) continue;
+    for (const raw of record.clips) {
+      const clip = asRecord(raw);
+      const sceneId = textOf(clip.sceneId);
+      const storagePath = textOf(clip.storagePath);
+      if (!sceneId || !storagePath) continue;
+      clips.push({
+        sceneId,
+        ...(typeof clip.sceneIndex === "number" ? { sceneIndex: clip.sceneIndex } : {}),
+        ...(textOf(clip.engine) ? { engine: textOf(clip.engine)! } : {}),
+        ...(textOf(clip.browserJobId) ? { browserJobId: textOf(clip.browserJobId)! } : {}),
+        ...(textOf(clip.storageBucket) ? { storageBucket: textOf(clip.storageBucket)! } : {}),
+        storagePath,
+        ...(typeof clip.startFrame === "number" ? { startFrame: clip.startFrame } : {}),
+        ...(typeof clip.endFrame === "number" ? { endFrame: clip.endFrame } : {}),
+        ...(typeof clip.frames === "number" ? { frames: clip.frames } : {}),
+      });
+    }
+  }
+  return clips;
+}
+
+function sceneJobState(raw: unknown, engine: SceneEngineId): SceneJobState | null {
+  const job = asRecord(raw);
+  const browserJobId = textOf(job.browserJobId);
+  const sceneId = textOf(job.sceneId);
+  const sceneIndex = typeof job.sceneIndex === "number" ? job.sceneIndex : null;
+  const frames = typeof job.frames === "number" ? job.frames : null;
+  const startFrame = typeof job.startFrame === "number" ? job.startFrame : null;
+  const endFrame = typeof job.endFrame === "number" ? job.endFrame : null;
+  if (
+    !browserJobId ||
+    !sceneId ||
+    sceneIndex === null ||
+    frames === null ||
+    startFrame === null ||
+    endFrame === null
+  ) {
+    return null;
+  }
+  return {
+    sceneId,
+    sceneIndex,
+    browserJobId,
+    engine: isSceneEngineId(job.engine) ? job.engine : engine,
+    frames,
+    startFrame,
+    endFrame,
+    ...(typeof job.htmlBytes === "number" ? { htmlBytes: job.htmlBytes } : {}),
+    ...(job.details && typeof job.details === "object"
+      ? { details: asRecord(job.details) }
+      : {}),
+    ...(typeof job.requeueCount === "number" ? { requeueCount: job.requeueCount } : {}),
+  };
+}
+
+/**
+ * Builds one browser scene clip job for a scene slot. Shared by the Wave 1
+ * capability implementations below.
+ */
+async function queueSceneClipJob(
+  db: DB,
+  engine: SceneEngineId,
+  context: CapabilityContext,
+  input: {
+    composition: NonNullable<Awaited<ReturnType<typeof getComposition>>>["composition"];
+    sceneId: string;
+    sceneIndex: number;
+    frames: number;
+    startFrame: number;
+    endFrame: number;
+    storyboard: Storyboard;
+    overrides: Parameters<typeof buildSceneHtml>[2];
+    requeueCount?: number;
+  },
+): Promise<SceneJobState> {
+  const composition = input.composition;
+  if (!composition) throw new CapabilityError("No composition available.", false, "missing_composition");
+  const scene =
+    input.storyboard.scenes.find((candidate) => candidate.id === input.sceneId) ??
+    input.storyboard.scenes[input.sceneIndex];
+  if (!scene) {
+    throw new CapabilityError(
+      `Storyboard has no scene for timeline slot ${input.sceneIndex}.`,
+      false,
+      "scene_missing",
+    );
+  }
+  const shot = scene.shots[0];
+  const built = buildSceneHtml(
+    engine,
+    {
+      title: context.run.title,
+      headline: shot?.onScreenText || scene.title || context.run.title,
+      narration: shot?.narration || scene.purpose || "",
+      sceneIndex: input.sceneIndex,
+      sceneCount: input.storyboard.scenes.length,
+      width: composition.width,
+      height: composition.height,
+      fps: composition.fps,
+      durationInFrames: input.frames,
+    },
+    input.overrides,
+  );
+  const job = await createBrowserRenderJob(
+    db as unknown as Parameters<typeof createBrowserRenderJob>[0],
+    {
+      workspaceId: context.workspaceId,
+      sceneHtml: built.html,
+      width: composition.width,
+      height: composition.height,
+      fps: composition.fps,
+      durationInFrames: input.frames,
+      productionRunId: context.run.id,
+      productionStageId: context.stage.id,
+      engine: engine === "hyperframes.render" ? "hyperframes" : "browser_scene",
+    },
+  );
+  return {
+    sceneId: input.sceneId,
+    sceneIndex: input.sceneIndex,
+    browserJobId: job.id,
+    engine,
+    frames: input.frames,
+    startFrame: input.startFrame,
+    endFrame: input.endFrame,
+    htmlBytes: built.htmlBytes,
+    details: built.details,
+    requeueCount: input.requeueCount ?? 0,
+  };
+}
+
+function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
+  const label = SCENE_ENGINE_LABELS[engine];
+  return capability({
+    id: engine,
+    name: label,
+    description:
+      engine === "huashu.motion"
+        ? "Renders Huashu Art Motion explainer clips (its clip grammars, themes and Canvas 2D animation workflow) as deterministic scene clips through the isolated browser renderer."
+        : engine === "papercraft.scene"
+          ? "Generates a pop-up papercraft diorama scene with the Papercraft 2D kit and fixed pop-up harness as deterministic browser-rendered scene clips."
+          : engine === "lineart.animation"
+            ? "Renders animated ink-on-paper line-art scenes from the Line Art Animation kit (SVG primitives, gait solver, motion springs and day/night palette) as deterministic scene clips."
+            : "Renders an HTML/CSS/GSAP composition to a scene clip with the official HyperFrames CLI inside the isolated browser-renderer worker.",
+    kind: engine === "hyperframes.render" ? "render" : "animation",
+    providers: ["browser-renderer"],
+    availability: async () => sceneEngineAvailability(),
+    budget: {
+      estimate: async () => ({ costUsd: 0 }),
+    },
+    execute: async (context) => {
+      const compositionId = requireComposition(context);
+      const record = await getComposition(db, compositionId);
+      const composition = record?.composition;
+      if (!composition) {
+        throw new CapabilityError(
+          "The editing composition is missing or invalid; cannot generate scene clips.",
+          false,
+          "missing_composition",
+        );
+      }
+      const storyboard = context.run.storyboard;
+      if (!storyboard) {
+        throw new CapabilityError("No storyboard is available for scene generation.", false, "missing_storyboard");
+      }
+      const slots = getSceneSlots(composition);
+      const requestedIndexes = Array.isArray(context.input.sceneIndexes)
+        ? context.input.sceneIndexes
+        : null;
+      let requestedAssigned: number[];
+      if (requestedIndexes) {
+        requestedAssigned = [...new Set(
+          requestedIndexes.map((v) => Number(v)).filter((v) => Number.isInteger(v)),
+        )].sort((a, b) => a - b);
+      } else if (
+        typeof context.input.engineIndex === "number" &&
+        typeof context.input.engineCount === "number"
+      ) {
+        // Allocate against the ACTUAL storyboard scene count so a planner
+        // returning a different number of scenes than the capability blueprint
+        // estimated still splits scenes correctly. When image generation is
+        // also selected, the last scene is reserved for a generated still.
+        requestedAssigned = allocateSceneIndexes({
+          sceneCount: slots.length,
+          engineCount: context.input.engineCount,
+          engineIndex: context.input.engineIndex,
+          reserveSceneForImages: context.input.reserveSceneForImages === true,
+        });
+      } else {
+        requestedAssigned = slots.map((slot) => slot.sceneIndex);
+      }
+      const assigned = requestedAssigned.filter((index) => Boolean(slots[index]));
+      if (assigned.length === 0) {
+        throw new CapabilityError(
+          `The ${label} stage has no scenes assigned inside the composition (${slots.length} scene(s)).`,
+          false,
+          "no_scenes_assigned",
+        );
+      }
+      if (assigned.length !== requestedAssigned.length) {
+        await context.log(
+          `Ignoring scene index(es) outside the composition: ${requestedAssigned
+            .filter((index) => !slots[index])
+            .join(", ")} (composition has ${slots.length} scenes).`,
+          { engine, assigned, requestedAssigned },
+          "warn",
+        );
+      }
+
+      const overrides: Parameters<typeof buildSceneHtml>[2] = {};
+      if (typeof context.input.grammar === "string") overrides.grammar = context.input.grammar;
+      if (typeof context.input.theme === "string") overrides.theme = context.input.theme;
+      if (context.input.chart && typeof context.input.chart === "object") {
+        overrides.chart = context.input.chart;
+      }
+      if (context.input.palette && typeof context.input.palette === "object") {
+        overrides.palette = asRecord(context.input.palette);
+      }
+
+      const previous = asRecord(context.previousOutput);
+      const startedAt = textOf(previous.startedAt) ?? new Date().toISOString();
+      const previousRequeueCount =
+        typeof previous.requeueCount === "number" ? previous.requeueCount : 0;
+      const jobs = Array.isArray(previous.jobs)
+        ? previous.jobs
+            .map((raw) => sceneJobState(raw, engine))
+            .filter((job): job is SceneJobState => job !== null)
+        : [];
+
+      // Ensure every assigned scene has a browser job (first call, or partial).
+      for (const index of assigned) {
+        if (jobs.some((job) => job.sceneIndex === index)) continue;
+        const slot = slots[index]!;
+        const created = await queueSceneClipJob(db, engine, context, {
+          composition,
+          sceneId: slot.sceneId,
+          sceneIndex: index,
+          frames: slot.frames,
+          startFrame: slot.startFrame,
+          endFrame: slot.endFrame,
+          storyboard,
+          overrides,
+          requeueCount: previousRequeueCount,
+        });
+        jobs.push(created);
+      }
+      if (!Array.isArray(previous.jobs) || previous.jobs.length === 0) {
+        await context.log(
+          `Queued ${jobs.length} ${label} scene clip(s) for isolated browser rendering.`,
+          {
+            engine,
+            browserJobIds: jobs.map((job) => job.browserJobId),
+            sceneIds: jobs.map((job) => job.sceneId),
+            frames: jobs.map((job) => job.frames),
+          },
+          "info",
+        );
+        return {
+          status: "pending",
+          output: {
+            engine,
+            jobs,
+            startedAt,
+            requeueCount: previousRequeueCount,
+            progress: 0,
+            validated: false,
+          },
+          message: `Queued ${jobs.length} ${label} scene clip(s).`,
+        };
+      }
+
+      const jobIds = jobs.map((job) => job.browserJobId);
+      const rows = await getBrowserRenderJobRows(db, jobIds);
+      const rowById = new Map(rows.map((row) => [row.id, row]));
+      for (const job of jobs) {
+        if (!rowById.has(job.browserJobId)) {
+          throw new CapabilityError(
+            `Browser render job ${job.browserJobId} for scene "${job.sceneId}" no longer exists.`,
+            false,
+            "scene_render_missing",
+          );
+        }
+      }
+
+      const failed = jobs.filter((job) => rowById.get(job.browserJobId)?.status === "failed");
+      if (failed.length > 0) {
+        const requeueCount = typeof previous.requeueCount === "number" ? previous.requeueCount : 0;
+        if (requeueCount < 1) {
+          const replaced: SceneJobState[] = [];
+          for (const job of jobs) {
+            const row = rowById.get(job.browserJobId)!;
+            if (row.status !== "failed") {
+              replaced.push(job);
+              continue;
+            }
+            const slot = slots[job.sceneIndex]!;
+            const created = await queueSceneClipJob(db, engine, context, {
+              composition,
+              sceneId: slot.sceneId,
+              sceneIndex: job.sceneIndex,
+              frames: slot.frames,
+              startFrame: slot.startFrame,
+              endFrame: slot.endFrame,
+              storyboard,
+              overrides,
+              requeueCount: 1,
+            });
+            replaced.push(created);
+          }
+          await context.log(
+            `${failed.length} browser scene job(s) failed; requeued once (browser worker failure retry).`,
+            {
+              engine,
+              failedJobIds: failed.map((job) => job.browserJobId),
+              errors: failed.map((job) => rowById.get(job.browserJobId)?.error ?? "unknown"),
+            },
+            "warn",
+          );
+          return {
+            status: "pending",
+            output: {
+              engine,
+              jobs: replaced,
+              startedAt,
+              requeueCount: 1,
+              progress: 0,
+              validated: false,
+            },
+            message: `Requeued ${failed.length} failed ${label} scene clip(s).`,
+          };
+        }
+        throw new CapabilityError(
+          `Browser scene rendering failed: ${failed
+            .map((job) => `${job.sceneId}: ${rowById.get(job.browserJobId)?.error ?? "unknown error"}`)
+            .join("; ")}`,
+          false,
+          "scene_render_failed",
+        );
+      }
+
+      const allDone = jobs.every((job) => rowById.get(job.browserJobId)?.status === "done");
+      if (!allDone) {
+        const elapsed = Date.now() - Date.parse(startedAt);
+        if (elapsed > browserRenderTimeoutMs()) {
+          throw new CapabilityError(
+            `Browser scene rendering timed out after ${Math.round(browserRenderTimeoutMs() / 1000)}s (${label}).`,
+            false,
+            "scene_render_timeout",
+          );
+        }
+        const progress =
+          jobs.reduce((sum, job) => {
+            const row = rowById.get(job.browserJobId)!;
+            return sum + (row.status === "done" ? 1 : Number(row.progress ?? 0));
+          }, 0) / jobs.length;
+        const doneCount = jobs.filter((job) => rowById.get(job.browserJobId)?.status === "done").length;
+        return {
+          status: "pending",
+          output: {
+            engine,
+            jobs,
+            startedAt,
+            requeueCount: previousRequeueCount,
+            progress,
+            validated: false,
+          },
+          message: `Rendering ${label} scene clips: ${doneCount}/${jobs.length} done (${Math.round(progress * 100)}%).`,
+        };
+      }
+
+      // Validate every completed clip before accepting it into production.
+      const fps = composition.fps;
+      const clips = [];
+      for (const job of jobs) {
+        const row = rowById.get(job.browserJobId)!;
+        const probe = asRecord(row.media_probe);
+        const expectedDuration = job.frames / fps;
+        const probedDuration = Number(probe.durationSeconds ?? 0);
+        const valid =
+          row.status === "done" &&
+          Boolean(row.storage_path) &&
+          Number(probe.videoStreams ?? 0) >= 1 &&
+          Number(probe.width ?? 0) === composition.width &&
+          Number(probe.height ?? 0) === composition.height &&
+          Math.abs(Number(probe.fps ?? 0) - fps) <= 0.05 &&
+          Math.abs(probedDuration - expectedDuration) <= Math.max(0.25, 2 / fps);
+        if (!valid) {
+          throw new CapabilityError(
+            `Browser scene clip for "${job.sceneId}" failed output validation (${Number(probe.width ?? 0)}x${Number(probe.height ?? 0)}@${Number(probe.fps ?? 0)} ${probedDuration}s, expected ${composition.width}x${composition.height}@${fps} ${expectedDuration}s).`,
+            false,
+            "scene_render_invalid",
+          );
+        }
+        const storagePath = row.storage_path!;
+        const assetId = await ensureProductionAsset(db, {
+          workspaceId: context.workspaceId,
+          projectId: context.projectId,
+          runId: context.run.id,
+          kind: "video",
+          name: `${context.run.title} — ${label} clip (${job.sceneId})`,
+          storageBucket: "browser-renders",
+          storagePath,
+          mimeType: "video/mp4",
+          bytes: Number(probe.bytes ?? 0) > 0 ? Number(probe.bytes) : null,
+          width: Number(probe.width ?? composition.width),
+          height: Number(probe.height ?? composition.height),
+          durationSeconds: probedDuration,
+          provenance: {
+            source: "wave1-scene-engine",
+            engine,
+            browserJobId: job.browserJobId,
+            sceneId: job.sceneId,
+            sceneIndex: job.sceneIndex,
+            frames: job.frames,
+            startFrame: job.startFrame,
+            endFrame: job.endFrame,
+            mediaProbe: probe,
+          },
+        });
+        clips.push({
+          sceneId: job.sceneId,
+          sceneIndex: job.sceneIndex,
+          engine,
+          browserJobId: job.browserJobId,
+          storageBucket: "browser-renders",
+          storagePath,
+          startFrame: job.startFrame,
+          endFrame: job.endFrame,
+          frames: job.frames,
+          fps,
+          width: composition.width,
+          height: composition.height,
+          durationSeconds: probedDuration,
+          mediaProbe: probe,
+          productionAssetId: assetId,
+          validated: true,
+        });
+      }
+      await context.log(
+        `Validated ${clips.length} ${label} scene clip(s) (${clips.reduce((sum, clip) => sum + clip.frames, 0)} frames total).`,
+        { engine, sceneIds: clips.map((clip) => clip.sceneId), browserJobIds: clips.map((clip) => clip.browserJobId) },
+        "info",
+      );
+      return {
+        status: "succeeded",
+        output: {
+          engine,
+          clips,
+          jobs,
+          startedAt,
+          requeueCount: previousRequeueCount,
+          progress: 1,
+          validated: true,
+        },
+      };
+    },
+  });
+}
+
 function renderCapability(db: DB): Capability {
   return capability({
     id: "video.render",
@@ -1962,32 +2486,109 @@ function renderCapability(db: DB): Capability {
       const compositionId = requireComposition(context);
       const previous = asRecord(context.previousOutput);
       const existingJobId = textOf(previous.jobId);
+      const sceneClips = collectBrowserSceneClips(context.stageOutputs);
+      const hasSceneClips = sceneClips.length > 0;
       if (!existingJobId) {
-        // Duration compliance is checked and corrected before the first render
-        // request; a still-noncompliant composition fails before any render is
-        // queued, so it can never reach delivery.
-        const compliance = await enforceDurationCompliance(db, context.run, compositionId);
-        const target = compliance.targetSeconds;
-        if (Math.abs(compliance.deviationSeconds) > compliance.toleranceSeconds + 1e-9) {
+        let compliance;
+        if (hasSceneClips) {
+          // Browser scene clips are rendered against the post-narration
+          // composition timeline. Retiming the composition here would break
+          // their sync with audio/subtitles, so mixed runs accept a compliant
+          // fixed timeline or fail explicitly instead of silently drifting.
+          const record = await getComposition(db, compositionId);
+          const composition = record?.composition;
+          if (!composition) {
+            throw new CapabilityError(
+              "The editing composition is missing or invalid; cannot assemble scene clips.",
+              false,
+              "missing_composition",
+            );
+          }
+          const actualSeconds =
+            Math.round((getCompositionDuration(composition) / composition.fps) * 1000) / 1000;
+          const policy = resolveDurationPolicy(context.run.brief);
+          const evaluation = evaluateDuration(actualSeconds, policy);
+          compliance = {
+            ...evaluation,
+            toleranceSource: policy.source,
+            originallyMeasuredSeconds: actualSeconds,
+            correctionAttempted: false,
+            correctionMethod: "none" as const,
+            correctionSucceeded: false,
+            correctionNotes: [
+              "Mixed browser scene clips fix the scene timeline; no retiming correction was applied.",
+            ],
+            usage: [],
+            compositionRevision: record.revision ?? null,
+          };
+          if (!evaluation.withinTolerance) {
+            await context.log(
+              `Duration drift: ${actualSeconds}s vs ${evaluation.targetSeconds}s target ±${evaluation.toleranceSeconds}s. Mixed browser scene clips cannot be retimed after rendering.`,
+              { durationCompliance: compliance },
+              "error",
+            );
+            throw new CapabilityError(
+              `Duration compliance failed with mixed browser scene clips: the composition is ${actualSeconds}s, target ${evaluation.targetSeconds}s (tolerance ±${evaluation.toleranceSeconds}s, deviation ${evaluation.deviationSeconds >= 0 ? "+" : ""}${evaluation.deviationSeconds}s). The scene clips are already rendered to this timeline; adjust the brief tolerance or storyboard timing and re-run.`,
+              false,
+              "duration_noncompliant",
+            );
+          }
           await context.log(
-            `Duration drift: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s${compliance.correctionAttempted ? ` after ${compliance.correctionMethod} correction` : ""}.`,
-            { durationCompliance: compliance },
-            "error",
+            `Duration compliant for mixed scene clips: ${actualSeconds}s vs ${evaluation.targetSeconds}s target ±${evaluation.toleranceSeconds}s (deviation ${evaluation.deviationSeconds}s accepted; fixed timeline, no retiming correction).`,
+            { durationCompliance: compliance, sceneClipCount: sceneClips.length },
+            "info",
           );
-          throw new CapabilityError(
-            `Duration compliance failed: the composition is ${compliance.actualSeconds}s, target ${target}s (tolerance ±${compliance.toleranceSeconds}s, deviation ${compliance.deviationSeconds >= 0 ? "+" : ""}${compliance.deviationSeconds}s)${compliance.correctionAttempted ? ` after a ${compliance.correctionMethod} correction attempt` : "; correction was not available"}.${compliance.correctionNotes.length ? ` ${compliance.correctionNotes.join(" ")}` : ""}`,
-            false,
-            "duration_noncompliant",
+        } else {
+          // Duration compliance is checked and corrected before the first render
+          // request; a still-noncompliant composition fails before any render is
+          // queued, so it can never reach delivery.
+          compliance = await enforceDurationCompliance(db, context.run, compositionId);
+          const target = compliance.targetSeconds;
+          if (Math.abs(compliance.deviationSeconds) > compliance.toleranceSeconds + 1e-9) {
+            await context.log(
+              `Duration drift: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s${compliance.correctionAttempted ? ` after ${compliance.correctionMethod} correction` : ""}.`,
+              { durationCompliance: compliance },
+              "error",
+            );
+            throw new CapabilityError(
+              `Duration compliance failed: the composition is ${compliance.actualSeconds}s, target ${target}s (tolerance ±${compliance.toleranceSeconds}s, deviation ${compliance.deviationSeconds >= 0 ? "+" : ""}${compliance.deviationSeconds}s)${compliance.correctionAttempted ? ` after a ${compliance.correctionMethod} correction attempt` : "; correction was not available"}.${compliance.correctionNotes.length ? ` ${compliance.correctionNotes.join(" ")}` : ""}`,
+              false,
+              "duration_noncompliant",
+            );
+          }
+          await context.log(
+            compliance.correctionAttempted
+              ? `Duration drift detected (${compliance.originallyMeasuredSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s); corrected via ${compliance.correctionMethod} to ${compliance.actualSeconds}s (deviation ${compliance.deviationSeconds}s accepted within tolerance).`
+              : `Duration compliant: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s (deviation ${compliance.deviationSeconds}s accepted).`,
+            { durationCompliance: compliance },
+            "info",
           );
         }
-        await context.log(
-          compliance.correctionAttempted
-            ? `Duration drift detected (${compliance.originallyMeasuredSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s); corrected via ${compliance.correctionMethod} to ${compliance.actualSeconds}s (deviation ${compliance.deviationSeconds}s accepted within tolerance).`
-            : `Duration compliant: ${compliance.actualSeconds}s vs ${target}s target ±${compliance.toleranceSeconds}s (deviation ${compliance.deviationSeconds}s accepted).`,
-          { durationCompliance: compliance },
-          "info",
-        );
-        const jobId = await requestRender(db, compositionId);
+        let assembly: unknown = undefined;
+        let jobId: string;
+        if (hasSceneClips) {
+          const record = await getComposition(db, compositionId);
+          if (!record?.composition) {
+            throw new CapabilityError(
+              "The editing composition is missing or invalid; cannot assemble scene clips.",
+              false,
+              "missing_composition",
+            );
+          }
+          assembly = buildAssemblySpec(record.composition, sceneClips);
+          jobId = await requestMixedRender(db, compositionId, assembly);
+          await context.log(
+            `Queued mixed render: ${sceneClips.length} browser scene clip(s) replace their composition slots; audio and subtitles come from the composition render.`,
+            {
+              sceneClipCount: sceneClips.length,
+              sceneIds: sceneClips.map((clip) => clip.sceneId),
+              browserJobIds: sceneClips.map((clip) => clip.browserJobId ?? null),
+            },
+            "info",
+          );
+        } else {
+          jobId = await requestRender(db, compositionId);
+        }
         return {
           status: "pending",
           output: {
@@ -1995,9 +2596,12 @@ function renderCapability(db: DB): Capability {
             compositionId,
             status: "queued",
             durationCompliance: compliance,
+            ...(assembly ? { assembly, sceneClipCount: sceneClips.length } : {}),
           },
           usage: compliance.usage,
-          message: `Render job queued for the render worker after duration check (${compliance.actualSeconds}s vs ${target}s target).`,
+          message: hasSceneClips
+            ? `Mixed render job queued after duration check (${compliance.actualSeconds}s vs ${compliance.targetSeconds}s target, ${sceneClips.length} scene clip(s)).`
+            : `Render job queued for the render worker after duration check (${compliance.actualSeconds}s vs ${compliance.targetSeconds}s target).`,
         };
       }
       const { data: job } = await db
@@ -2032,7 +2636,11 @@ function renderCapability(db: DB): Capability {
       if (job.status === "failed" || job.status === "canceled") {
         const requeueCount = typeof previous.requeueCount === "number" ? previous.requeueCount : 0;
         if (requeueCount < 1) {
-          const newJobId = await requestRender(db, compositionId);
+          const previousAssembly = previous.assembly;
+          const newJobId =
+            previousAssembly !== undefined && previousAssembly !== null
+              ? await requestMixedRender(db, compositionId, previousAssembly)
+              : await requestRender(db, compositionId);
           return {
             status: "pending",
             output: {
@@ -2139,11 +2747,12 @@ function qualityCheckCapability(db: DB): Capability {
         output_path: string | null;
         output_bytes: number | null;
         media_probe: unknown;
+        assembly?: unknown;
       } | null = null;
       if (renderJobId) {
         const { data } = await db
           .from("render_jobs")
-          .select("status, output_path, output_bytes, media_probe")
+          .select("status, output_path, output_bytes, media_probe, assembly")
           .eq("id", renderJobId)
           .maybeSingle();
         renderJob = data ?? null;
@@ -2254,6 +2863,11 @@ function qualityCheckCapability(db: DB): Capability {
           : "No rendered duration available for target-duration compliance",
       });
 
+      const browserSceneClips = collectBrowserSceneClips(context.stageOutputs);
+      const browserCoveredScenes = new Set(browserSceneClips.map((clip) => clip.sceneId));
+      const requiredImageScenes = storyboard
+        ? storyboard.scenes.filter((scene) => !browserCoveredScenes.has(scene.id)).length
+        : 0;
       const imagesOutput = asRecord(context.stageOutputs.assets);
       const images = Array.isArray(imagesOutput.images) ? imagesOutput.images : [];
       if (run.brief.includeImages) {
@@ -2264,19 +2878,19 @@ function qualityCheckCapability(db: DB): Capability {
             severity: "warning",
             detail: "Scene images were not generated (the image stage was skipped or unavailable).",
           });
-        } else if (storyboard && images.length < storyboard.scenes.length) {
+        } else if (storyboard && images.length < requiredImageScenes) {
           checks.push({
             name: "images",
             ok: false,
             severity: "error",
-            detail: `Only ${images.length}/${storyboard.scenes.length} scene images were placed.`,
+            detail: `Only ${images.length}/${requiredImageScenes} scene image(s) were placed for scenes not covered by browser clips.`,
           });
         } else {
           checks.push({
             name: "images",
             ok: true,
             severity: "error",
-            detail: `${images.length} scene image(s) placed.`,
+            detail: `${images.length} scene image(s) placed${browserCoveredScenes.size > 0 ? `; ${browserCoveredScenes.size} scene(s) use browser clips` : ""}.`,
           });
         }
         // Output validation for every image used in the production: the
@@ -2285,7 +2899,9 @@ function qualityCheckCapability(db: DB): Capability {
         const assetIds = images
           .map((image) => textOf(asRecord(image).assetId))
           .filter((value): value is string => Boolean(value));
-        if (assetIds.length !== images.length || assetIds.length === 0) {
+        if (images.length === 0 && requiredImageScenes === 0) {
+          // Every storyboard scene is covered by validated browser clips.
+        } else if (assetIds.length !== images.length || assetIds.length === 0) {
           checks.push({
             name: "image_assets",
             ok: false,
@@ -2319,6 +2935,72 @@ function qualityCheckCapability(db: DB): Capability {
                 : `${invalid.length} image asset(s) failed validation: ${invalid.join(", ")}`,
           });
         }
+      }
+
+      // Browser-rendered scene clips: validate every clip job, output probe and
+      // confirm the mixed render job actually carried the assembly manifest.
+      if (browserSceneClips.length > 0) {
+        const jobIds = browserSceneClips
+          .map((clip) => clip.browserJobId)
+          .filter((id): id is string => Boolean(id));
+        const rows = jobIds.length
+          ? await getBrowserRenderJobRows(db, jobIds).catch(() => [])
+          : [];
+        const rowById = new Map(rows.map((row) => [row.id, row]));
+        const problems: string[] = [];
+        const seenScenes = new Set<string>();
+        const format = run.plan?.format;
+        for (const clip of browserSceneClips) {
+          if (seenScenes.has(clip.sceneId)) problems.push(`duplicate clip for ${clip.sceneId}`);
+          seenScenes.add(clip.sceneId);
+          if (storyboard && !storyboard.scenes.some((scene) => scene.id === clip.sceneId)) {
+            problems.push(`clip for unknown scene ${clip.sceneId}`);
+          }
+          const row = clip.browserJobId ? rowById.get(clip.browserJobId) : undefined;
+          const probe = asRecord(row?.media_probe);
+          if (!row || row.status !== "done" || !row.storage_path) {
+            problems.push(`${clip.sceneId}: job not done`);
+            continue;
+          }
+          if (Number(probe.videoStreams ?? 0) < 1) problems.push(`${clip.sceneId}: no video stream`);
+          if (format) {
+            if (
+              Number(probe.width ?? 0) !== format.width ||
+              Number(probe.height ?? 0) !== format.height
+            ) {
+              problems.push(`${clip.sceneId}: resolution mismatch`);
+            }
+            if (Math.abs(Number(probe.fps ?? 0) - format.fps) > 0.05) {
+              problems.push(`${clip.sceneId}: fps mismatch`);
+            }
+          }
+          if (typeof clip.frames === "number" && format) {
+            const expected = clip.frames / format.fps;
+            if (Math.abs(Number(probe.durationSeconds ?? 0) - expected) > Math.max(0.3, 2 / format.fps)) {
+              problems.push(`${clip.sceneId}: duration mismatch`);
+            }
+          }
+        }
+        checks.push({
+          name: "scene_clips",
+          ok: problems.length === 0,
+          severity: "error",
+          detail:
+            problems.length === 0
+              ? `${browserSceneClips.length} browser scene clip(s) validated (job done, storage present, video stream, resolution/fps/duration)`
+              : `Browser scene clip validation failed: ${problems.join("; ")}`,
+        });
+        const assembly = asRecord(renderJob?.assembly);
+        const assemblyScenes = Array.isArray(assembly.scenes)
+          ? (assembly.scenes as Array<Record<string, unknown>>)
+          : [];
+        const assemblyClipCount = assemblyScenes.filter((scene) => scene.clip).length;
+        checks.push({
+          name: "mixed_assembly",
+          ok: assemblyClipCount === browserSceneClips.length,
+          severity: "error",
+          detail: `Mixed render job carries ${assemblyClipCount} scene clip(s) for ${browserSceneClips.length} browser-rendered scene(s).`,
+        });
       }
 
       const narrationOutput = asRecord(context.stageOutputs.narration);
@@ -2621,6 +3303,9 @@ export function buildProductionRegistry(db: DB): CapabilityRegistry {
   registry.register(qualityCheckCapability(db));
   registry.register(deliveryCapability(db));
   registry.register(assetDiscoverCapability(db));
+  for (const engine of SCENE_ENGINE_IDS) {
+    registry.register(browserSceneCapability(db, engine));
+  }
 
   registry.register(
     unavailableCapability({

@@ -1,3 +1,5 @@
+> **Wave 1 update:** the capability catalogue and AI Director now also support four browser scene engines (`huashu.motion`, `papercraft.scene`, `lineart.animation`, `hyperframes.render`) with `scene_production` stages and mixed render assembly. See [WAVE1_CAPABILITY_EXPANSION.md](WAVE1_CAPABILITY_EXPANSION.md).
+
 # Intent → Capability Intelligence (P1)
 
 P1 extends the P0 Production Intelligence Foundation. P0 answered *how a production runs* (persisted stage graph, capability registry, AI Director plan, resumable autopilot, AWAITING REVIEW). P1 answers *what the intent actually needs before anything runs*: a live unified capability catalogue, a static evaluation gate for untrusted external capabilities, an AI-Director-driven intent analysis, and a validated, persisted **Production Blueprint** that the existing P0 orchestrator can execute.

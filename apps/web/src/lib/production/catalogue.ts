@@ -53,6 +53,13 @@ const PROVIDER_LICENSE = {
   notes: "Usage is billed by the provider and recorded in the API Hub ledger.",
   requiresReview: false,
 };
+const BROWSER_ENGINE_PRICING: CataloguePricing = {
+  status: "free",
+  unit: null,
+  inputPerMillionUsd: null,
+  outputPerMillionUsd: null,
+  notes: "Self-hosted browser compute; infrastructure cost is not metered in the API Hub.",
+};
 const PROVIDER_PRICING_UNKNOWN: CataloguePricing = {
   status: "unknown",
   unit: null,
@@ -413,9 +420,9 @@ const TOOL_META: Record<string, ToolMeta> = {
   "render.browser": {
     type: "tool",
     purpose:
-      "Render HTML/canvas/3D scenes with the browser renderer (not available — the browser-renderer worker is not deployed or wired to the orchestrator).",
+      "Generic browser HTML/canvas renderer. The isolated browser worker now backs the Wave 1 scene engines (huashu.motion, papercraft.scene, lineart.animation, hyperframes.render); no separate generic render.browser stage capability is registered.",
     description:
-      "The browser-renderer service exists in-repo but is not runnable/deployed here and is not a P0 stage capability.",
+      "Use a Wave 1 scene engine capability; the browser-renderer worker is wired into production through the scene_production stages.",
     compatibility: ["Requires the browser-renderer worker and Chromium (not deployed)"],
     hosting: {
       requirement: "browser-worker",
@@ -442,6 +449,98 @@ const TOOL_META: Record<string, ToolMeta> = {
       notes: "Unavailable.",
     },
     alternatives: [],
+  },
+  "huashu.motion": {
+    type: "tool",
+    purpose:
+      "Render Huashu Art Motion explainer clips (clip grammars, themes and Canvas 2D animation workflow) through the isolated browser renderer.",
+    description:
+      "Selected Huashu grammars (t3_finance_chart, y5_kinetic_type, y3_whiteboard, t1_3b1b) run from a vendored, self-contained runtime; a deterministic HTML clip is queued to browser-renderer for each assigned scene and validated before use in a mixed render.",
+    inputs: [
+      { name: "scene_indexes", type: "number[]", required: true },
+      { name: "grammar", type: "text", description: "Optional override; auto-selected from the scene when omitted." },
+      { name: "theme", type: "text", description: "Optional Huashu palette name." },
+    ],
+    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    hosting: {
+      requirement: "browser-worker",
+      notes: "Runs in the isolated browser-renderer worker; vendored MIT runtime (no remote code or network).",
+    },
+    licensing: {
+      license: "MIT (Huashu Art Motion © 2026 alchaincyf); vendored fonts OFL 1.1",
+      notes: "Selected runtime, grammars and fonts vendored under vendor/wave1/huashu; see third-party notices.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["motion.2d", "diagram.builder", "lineart.animation"],
+  },
+  "papercraft.scene": {
+    type: "tool",
+    purpose:
+      "Generate and render a pop-up papercraft diorama scene with the Papercraft 2D kit and fixed pop-up harness.",
+    description:
+      "A reusable papercraft scene generator emits a self-contained HTML scene using the vendored Papercraft 2D kit; browser-renderer steps the harness deterministically and validates each clip before mixed rendering.",
+    inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
+    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    hosting: {
+      requirement: "browser-worker",
+      notes: "Canvas 2D harness; no WebGL needed. Runs in the isolated browser-renderer worker.",
+    },
+    licensing: {
+      license: "MIT (Papercraft © 2026 Shikhar)",
+      notes: "Selected 2D kit and harness vendored under vendor/wave1/papercraft; see third-party notices.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["huashu.motion", "image.generate", "motion.2d"],
+  },
+  "lineart.animation": {
+    type: "tool",
+    purpose:
+      "Render an animated ink-on-paper line-art scene from SVG primitives, a gait solver, motion helpers and day/night palette.",
+    description:
+      "The Line Art Animation kit's TypeScript library is vendored into a deterministic SVG scene driven frame-by-frame by browser-renderer; validated clips are used by the mixed render.",
+    inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
+    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    hosting: {
+      requirement: "browser-worker",
+      notes: "Runs in the isolated browser-renderer worker; no external assets or network.",
+    },
+    licensing: {
+      license: "MIT (Line Art Animation © 2026 JDhruv14)",
+      notes: "The four dependency-free lib modules and an original scene adapter are under vendor/wave1/lineart and scripts/wave1.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["huashu.motion", "motion.2d", "image.generate"],
+  },
+  "hyperframes.render": {
+    type: "tool",
+    purpose:
+      "Render an HTML/CSS/GSAP composition to MP4 with the official HyperFrames CLI in isolated browser compute.",
+    description:
+      "Generates a HyperFrames composition (data-composition-id, timed .clip elements, paused GSAP timeline registered on window.__timelines) and renders it via the official HyperFrames CLI subprocess in the browser-renderer worker; requires the pinned CLI and headless Chromium.",
+    inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
+    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "hyperframes CLI pinned", "Requires BROWSER_RENDER_ENABLED=true"],
+    hosting: {
+      requirement: "browser-worker",
+      notes: "Official hyperframes CLI runs as an isolated subprocess with a sanitized environment; no service-role credentials reach it.",
+    },
+    licensing: {
+      license: "Apache-2.0 (HyperFrames © HeyGen); GSAP 3.15 under its standard license",
+      notes: "hyperframes npm CLI pinned; GSAP dist vendored under vendor/wave1/gsap; self-contained compositions only.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["huashu.motion", "render.browser"],
   },
   "audio.music": {
     type: "tool",

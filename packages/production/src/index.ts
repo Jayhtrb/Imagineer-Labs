@@ -9,3 +9,5 @@ export * from "./invocation";
 export * from "./worker";
 export * from "./provider-safety";
 export * from "./budget";
+
+export * from "./scene-engines";

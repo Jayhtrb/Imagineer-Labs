@@ -6,6 +6,7 @@ import { AssetError, renderStill, renderVideo, RenderError } from "@imagineer/vi
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
 import { probeRenderedOutput } from "./probe";
+import { assembleMixedVideo, MixedAssemblyError } from "./mixed-assembly";
 
 export const RENDERS_BUCKET = "renders";
 export const VOICE_BUCKET = "voice";
@@ -90,6 +91,7 @@ export interface ClaimedJob {
   workspace_id: string;
   spec: unknown;
   attempts: number;
+  assembly?: unknown;
 }
 
 export type JobOutcome =
@@ -110,6 +112,7 @@ export function outputPaths(job: Pick<ClaimedJob, "id" | "workspace_id">) {
 function isPermanent(error: unknown): boolean {
   return (
     error instanceof AssetError ||
+    error instanceof MixedAssemblyError ||
     (error instanceof Error && error.message.startsWith("Invalid composition"))
   );
 }
@@ -198,9 +201,34 @@ export async function processNextJob(
       });
       if (uploadError) throw new Error(`Upload failed for ${path}: ${uploadError.message}`);
     };
-    const video = await readFile(file);
-    // Actual output validation: probe the rendered MP4 before publishing it.
-    const mediaProbe = await probeRenderedOutput(file, config.ffmpegPath);
+    let outputFile = file;
+    let totalRenderMs = result.renderMs;
+    if (job.assembly) {
+      const assembled = await assembleMixedVideo({
+        db,
+        workspaceId: job.workspace_id,
+        baseFile: file,
+        assembly: job.assembly,
+        workDir,
+        ffmpegPath: config.ffmpegPath,
+        jobWidth: composition.width,
+        jobHeight: composition.height,
+        jobFps: composition.fps,
+        jobDurationInFrames: getCompositionDuration(composition),
+        signal: controller.signal,
+      });
+      outputFile = assembled.path;
+      totalRenderMs += assembled.renderMs;
+      log("render.assembled", {
+        jobId: job.id,
+        clipsUsed: assembled.clipsUsed,
+        durationSeconds: assembled.probe.durationSeconds,
+      });
+    }
+    const video = await readFile(outputFile);
+    // Actual output validation: probe the final MP4 (mixed assembly included)
+    // before publishing it.
+    const mediaProbe = await probeRenderedOutput(outputFile, config.ffmpegPath);
     await upload(paths.video, video, "video/mp4");
     await upload(
       paths.poster,
@@ -219,7 +247,7 @@ export async function processNextJob(
       p_worker_id: config.workerId,
       p_output_path: paths.video,
       p_output_bytes: video.length,
-      p_render_ms: result.renderMs,
+      p_render_ms: totalRenderMs,
     });
     if (completeError) throw new Error(`Could not complete job: ${completeError.message}`);
     if (completed === false) {
@@ -234,7 +262,7 @@ export async function processNextJob(
     log("render.succeeded", {
       jobId: job.id,
       frames: result.frames,
-      ms: result.renderMs,
+      ms: totalRenderMs,
       bytes: video.length,
       probe: {
         durationSeconds: mediaProbe.durationSeconds,

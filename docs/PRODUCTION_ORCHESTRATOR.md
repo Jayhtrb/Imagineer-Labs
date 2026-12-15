@@ -1,3 +1,5 @@
+> **Wave 1 update:** `scene_production` stages can execute the browser scene engines (`huashu.motion`, `papercraft.scene`, `lineart.animation`, `hyperframes.render`); the render worker supports mixed scene-clip assembly. See [WAVE1_CAPABILITY_EXPANSION.md](WAVE1_CAPABILITY_EXPANSION.md).
+
 # Production Intelligence Foundation (P0)
 
 Generic, persisted, multi-stage production orchestration on top of Imagineer Labs' existing engines. Users give a topic, a creative brief and an approved channel profile; the AI Director plans the production; the orchestrator executes the plan in **AUTOPILOT** and leaves a finished package in **AWAITING REVIEW** (nothing is published automatically).

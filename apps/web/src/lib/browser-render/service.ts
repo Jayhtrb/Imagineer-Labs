@@ -26,6 +26,10 @@ export interface CreateBrowserRenderJobInput {
   height?: number;
   fps?: number;
   durationInFrames: number;
+  /** Production linkage and engine selection for Wave 1 scene rendering. */
+  productionRunId?: string | null;
+  productionStageId?: string | null;
+  engine?: "browser_scene" | "hyperframes";
 }
 
 export async function createBrowserRenderJob(
@@ -41,6 +45,9 @@ export async function createBrowserRenderJob(
       height: input.height ?? 1080,
       fps: input.fps ?? 30,
       duration_in_frames: input.durationInFrames,
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.productionRunId ? { production_run_id: input.productionRunId } : {}),
+      ...(input.productionStageId ? { production_stage_id: input.productionStageId } : {}),
     })
     .select("id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at")
     .single();

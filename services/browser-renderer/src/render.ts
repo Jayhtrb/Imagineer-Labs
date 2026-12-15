@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { assertBrowserScene, type BrowserScene } from "@imagineer/scene-core";
+import { assertBrowserScene } from "@imagineer/scene-core";
 import { chromium, type Browser, type Page } from "playwright";
 
 export interface BrowserRenderProgress {
@@ -23,6 +23,53 @@ export interface BrowserRenderOptions {
   crf?: number;
   /** libx264 preset. Default "fast". */
   preset?: "ultrafast" | "superfast" | "veryfast" | "faster" | "fast" | "medium" | "slow";
+  /** How long to wait for window.__IMAGINEER_READY__ === true when a page defines it. */
+  readyTimeoutMs?: number;
+  /** Force --single-process Chromium (used on macOS sandboxes where Mach bootstrap is blocked). */
+  singleProcess?: boolean;
+}
+
+function launchArgs(singleProcess: boolean): string[] {
+  const args = [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    // Block all external network requests in the render sandbox
+    "--disable-web-security",
+    "--disable-background-networking",
+  ];
+  if (singleProcess) args.push("--single-process", "--disable-gpu-compositing");
+  return args;
+}
+
+function looksLikeSandboxBrowserFailure(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return /MachPortRendezvous|bootstrap_check_in|Target page, context or browser has been closed|Target closed|Broken pipe|EPIPE|browser has been closed/i.test(
+    message,
+  );
+}
+
+async function launchIsolatedBrowser(options: {
+  chromiumPath: string;
+  singleProcess: boolean;
+}): Promise<Browser> {
+  const launch = (singleProcess: boolean) =>
+    chromium.launch({
+      executablePath: options.chromiumPath,
+      args: launchArgs(singleProcess),
+      headless: true,
+    });
+  if (options.singleProcess) return launch(true);
+  try {
+    return await launch(false);
+  } catch (error) {
+    // An agent's macOS seatbelt blocks Chromium's Mach bootstrap; the only
+    // browser launch it permits is one process over a pipe. Retrying with
+    // --single-process keeps the same isolated page and network policy.
+    if (process.platform !== "darwin" || !looksLikeSandboxBrowserFailure(error)) throw error;
+    return launch(true);
+  }
 }
 
 export interface BrowserRenderResult {
@@ -185,20 +232,12 @@ export async function renderBrowserScene(
 
   let browser: Browser | null = null;
   let page: Page | null = null;
+  const pageErrors: string[] = [];
 
   try {
-    browser = await chromium.launch({
-      executablePath: chromiumPath,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        // Block all external network requests in the render sandbox
-        "--disable-web-security",
-        "--disable-background-networking",
-      ],
-      headless: true,
+    browser = await launchIsolatedBrowser({
+      chromiumPath,
+      singleProcess: options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
     });
 
     const context = await browser.newContext({
@@ -221,9 +260,38 @@ export async function renderBrowserScene(
     });
 
     page = await context.newPage();
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error") pageErrors.push(msg.text());
+    });
 
     // Load the scene HTML
     await page.setContent(scene.html, { waitUntil: "domcontentloaded" });
+
+    // Engines may need to load fonts/images or finish a build. A page that
+    // defines window.__IMAGINEER_READY__ explicitly opts into the readiness
+    // handshake; simple templates do not define it and start immediately.
+    const handshake = await page.evaluate(() => ({
+      defined: typeof (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ !== "undefined",
+      ready: (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ === true,
+    }));
+    if (handshake.defined) {
+      await page.waitForFunction(
+        () => {
+          const w = window as unknown as Record<string, unknown>;
+          return w.__IMAGINEER_READY__ === true || typeof w.__IMAGINEER_ERROR__ === "string";
+        },
+        { timeout: options.readyTimeoutMs ?? 20_000 },
+      );
+      const failure = await page.evaluate(
+        () => (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ as string | undefined,
+      );
+      if (typeof failure === "string" && failure.trim()) {
+        throw new BrowserRenderError(`Scene failed to become ready: ${failure}`);
+      }
+    }
 
     // Render frames
     await encode(
@@ -247,6 +315,13 @@ export async function renderBrowserScene(
             { f: frame, s: frame / fps },
           );
 
+          const sceneError = await page!.evaluate(
+            () => (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ as string | undefined,
+          );
+          if (typeof sceneError === "string" && sceneError.trim()) {
+            throw new BrowserRenderError(`Scene runtime error: ${sceneError}`);
+          }
+
           // Playwright forces compositing before returning the buffer
           const png = await page!.screenshot({ type: "png" });
           await write(png);
@@ -260,6 +335,12 @@ export async function renderBrowserScene(
       },
       options.signal,
     );
+
+    if (pageErrors.length > 0) {
+      throw new BrowserRenderError(
+        `Scene reported page error(s): ${[...new Set(pageErrors)].slice(0, 3).join(" | ")}`,
+      );
+    }
 
     return {
       output: options.output,

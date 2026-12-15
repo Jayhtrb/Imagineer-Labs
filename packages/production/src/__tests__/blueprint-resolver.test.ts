@@ -66,6 +66,10 @@ function makeCatalogue(): CatalogueEntry[] {
     }),
     entry("image.generate", "tool", { kind: "image", dependencies: ["composition.assemble"] }),
     entry("audio.narration", "tool", { kind: "audio", dependencies: ["composition.assemble"] }),
+    entry("huashu.motion", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
+    entry("papercraft.scene", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
+    entry("lineart.animation", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
+    entry("hyperframes.render", "tool", { kind: "render", dependencies: ["composition.assemble", "video.render"] }),
     entry("research.web", "tool", {
       availability: {
         available: false,
@@ -900,6 +904,69 @@ describe("intent → capability blueprint resolution", () => {
         .find((item) => item.role === "planning")!
         .options.every((option) => option.provider !== "mock"),
     ).toBe(true);
+  });
+
+  it("allocates scene_production stages across selected Wave 1 scene engines", () => {
+    const blueprint = resolve(
+      decision({
+        sceneCount: 5,
+        requestedCapabilities: [
+          { id: "huashu.motion", role: "Opening kinetic typography", reason: "opening", priority: "required" },
+          { id: "lineart.animation", role: "Closing line-art scene", reason: "closing", priority: "required" },
+          { id: "image.generate", role: "Generated stills", reason: "middle scene", priority: "required" },
+          { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
+        ],
+        models: [
+          { role: "planning", entryId: "model:openai:gpt-4.1-mini" },
+          { role: "image", entryId: "model:openai:gpt-image-2" },
+          { role: "voice", entryId: "model:elevenlabs:eleven_multilingual_v2" },
+        ],
+      }),
+    );
+    const sceneStages = blueprint.stagePlan.filter((stage) => stage.type === "scene_production");
+    expect(sceneStages.map((stage) => stage.capability)).toEqual([
+      "huashu.motion",
+      "lineart.animation",
+    ]);
+    expect(sceneStages[0]?.input).toMatchObject({
+      engine: "huashu.motion",
+      engineIndex: 0,
+      engineCount: 2,
+      reserveSceneForImages: true,
+      mode: "scene_clips",
+    });
+    expect(sceneStages[1]?.input).toMatchObject({
+      engine: "lineart.animation",
+      engineIndex: 1,
+      engineCount: 2,
+      reserveSceneForImages: true,
+    });
+    const render = blueprint.stagePlan.find((stage) => stage.type === "render")!;
+    expect(render.dependsOn).toEqual(expect.arrayContaining(["scene_production", "scene_production_2"]));
+    expect(validateBlueprint(blueprint)).toEqual([]);
+  });
+
+  it("rejects a scene engine selected without a scene_production stage", () => {
+    const blueprint = resolve(
+      decision({
+        sceneCount: 3,
+        requestedCapabilities: [
+          { id: "hyperframes.render", role: "HTML motion", reason: "custom HTML", priority: "required" },
+          { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
+        ],
+        models: [
+          { role: "planning", entryId: "model:openai:gpt-4.1-mini" },
+          { role: "voice", entryId: "model:elevenlabs:eleven_multilingual_v2" },
+        ],
+      }),
+    );
+    const broken = {
+      ...blueprint,
+      stagePlan: blueprint.stagePlan.filter((stage) => stage.type !== "scene_production"),
+    };
+    expect(validateBlueprint(broken).join(" ")).toContain(
+      'Scene engine "hyperframes.render" is selected but no scene_production stage uses it.',
+    );
   });
 
   it("includes a cost estimate computed only from configured prices", () => {

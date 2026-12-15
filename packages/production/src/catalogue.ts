@@ -6,6 +6,7 @@ import {
   usageRecordSchema,
   validateStageGraph,
 } from "./schema";
+import { SCENE_ENGINE_IDS } from "./scene-engines";
 
 /**
  * Unified capability catalogue contracts (P1). The catalogue merges every
@@ -323,6 +324,25 @@ export function validateBlueprint(blueprint: ProductionBlueprint): string[] {
   }
   if (stageByType.has("narration") && !selected.has("audio.narration")) {
     errors.push("The plan has a narration stage but audio.narration is not selected.");
+  }
+  const sceneStageCapabilities = blueprint.stagePlan
+    .filter((stage) => stage.type === "scene_production")
+    .map((stage) => stage.capability)
+    .filter((capability): capability is string => Boolean(capability));
+  for (const engineId of SCENE_ENGINE_IDS) {
+    if (!selected.has(engineId)) continue;
+    if (!sceneStageCapabilities.includes(engineId)) {
+      errors.push(
+        `Scene engine "${engineId}" is selected but no scene_production stage uses it.`,
+      );
+    }
+  }
+  for (const capabilityId of sceneStageCapabilities) {
+    if (!(SCENE_ENGINE_IDS as readonly string[]).includes(capabilityId)) {
+      errors.push(
+        `scene_production stage capability "${capabilityId}" is not a Wave 1 browser scene engine.`,
+      );
+    }
   }
 
   const roles = new Set<string>();

@@ -2,6 +2,9 @@ import "server-only";
 
 import {
   CapabilityRegistry,
+  SCENE_ENGINE_IDS,
+  SCENE_ENGINE_LABELS,
+  isSceneEngineId,
   productionPlanSchema,
   productionBriefSchema,
   sceneDurationSeconds,
@@ -12,6 +15,7 @@ import {
   type ProductionBrief,
   type ProductionModelFallback,
   type ProductionPlan,
+  type SceneEngineId,
   type StagePlan,
   type StageType,
   type Storyboard,
@@ -57,6 +61,8 @@ const directorOutputSchema = z.object({
     .array(z.enum(["research", "assets", "scene_production", "narration"]))
     .max(8)
     .default([]),
+  /** Wave 1 browser scene engine chosen by the Director when scene_production runs. */
+  sceneEngine: z.string().trim().max(80).optional(),
   notes: z.array(z.string().max(400)).max(8).default([]),
 });
 type DirectorOutput = z.infer<typeof directorOutputSchema>;
@@ -137,20 +143,34 @@ function normalizeDurations(seconds: number[], target: number): number[] {
   return rounded;
 }
 
-function buildStages(include: ReadonlySet<StageType>, brief: ProductionBrief): StagePlan[] {
+function buildStages(
+  include: ReadonlySet<StageType>,
+  brief: ProductionBrief,
+  sceneEngineId: SceneEngineId | null = null,
+): StagePlan[] {
   const has = (type: StageType) => include.has(type);
+  // Browser scene engines render against the post-narration composition
+  // timeline, so they run after editing/assets/narration; the legacy
+  // video.generate (unavailable) stage keeps the original order.
+  const browserScene = has("scene_production") && sceneEngineId !== null;
   const deps: Record<StageType, StageType[]> = {
     creative_brief: [],
     research: ["creative_brief"],
     script: ["creative_brief", ...(has("research") ? (["research"] as StageType[]) : [])],
     storyboard: ["script"],
-    scene_production: ["storyboard"],
+    scene_production: browserScene
+      ? [
+          "editing",
+          ...(has("assets") ? (["assets"] as StageType[]) : []),
+          ...(has("narration") ? (["narration"] as StageType[]) : []),
+        ]
+      : ["storyboard"],
     // Editing builds the composition first; image generation and narration then
     // attach to it (Visual Asset Studio inserts images into existing scenes and
     // the Voice Engine places takes on the composition timeline).
     editing: [
       "storyboard",
-      ...(has("scene_production") ? (["scene_production"] as StageType[]) : []),
+      ...(!browserScene && has("scene_production") ? (["scene_production"] as StageType[]) : []),
     ],
     assets: ["editing"],
     narration: ["editing"],
@@ -158,28 +178,59 @@ function buildStages(include: ReadonlySet<StageType>, brief: ProductionBrief): S
       "editing",
       ...(has("assets") ? (["assets"] as StageType[]) : []),
       ...(has("narration") ? (["narration"] as StageType[]) : []),
+      ...(browserScene ? (["scene_production"] as StageType[]) : []),
     ],
     quality_check: ["render"],
     delivery: ["quality_check"],
   };
-  const conditional: Partial<Record<StageType, StagePlan["condition"]>> = {
-    research: { capability: "research.web" },
-    scene_production: { capability: "video.generate" },
-  };
+  const order = browserScene
+    ? ([
+        "creative_brief",
+        "research",
+        "script",
+        "storyboard",
+        "editing",
+        "assets",
+        "narration",
+        "scene_production",
+        "render",
+        "quality_check",
+        "delivery",
+      ] as StageType[])
+    : STAGE_ORDER;
   const stages: StagePlan[] = [];
-  for (const type of STAGE_ORDER) {
+  for (const type of order) {
     if (!has(type)) continue;
     const meta = STAGE_META[type];
+    const capability =
+      type === "scene_production" && sceneEngineId !== null
+        ? sceneEngineId
+        : meta.capability;
+    const title =
+      type === "scene_production" && sceneEngineId !== null
+        ? SCENE_ENGINE_LABELS[sceneEngineId]
+        : meta.title;
+    const browserCapability = type === "scene_production" && sceneEngineId !== null;
     stages.push({
       key: type,
       type,
-      title: meta.title,
-      capability: meta.capability,
+      title,
+      capability,
       dependsOn: deps[type],
       required: !meta.optional,
-      ...(conditional[type] ? { condition: conditional[type] } : {}),
+      ...(type === "research" || type === "scene_production"
+        ? { condition: { capability } }
+        : {}),
       maxAttempts: type === "render" ? 2 : 2,
-      input: {},
+      input: browserCapability
+        ? {
+            engine: sceneEngineId,
+            mode: "scene_clips",
+            engineIndex: 0,
+            engineCount: 1,
+            reserveSceneForImages: has("assets"),
+          }
+        : {},
     });
   }
   void brief;
@@ -296,7 +347,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "Optional stages (choose the ones you need in the JSON `stages` array):",
     "- research: web research before the script (capability: research.web)",
     "- assets: generate and place scene images (capability: image.generate)",
-    "- scene_production: AI video / 3D scene production (capability: video.generate)",
+    "- scene_production: scene production. Legacy AI video/3D (video.generate) is unavailable; when available, choose a browser scene engine from huashu.motion, papercraft.scene, lineart.animation or hyperframes.render and return its id in `sceneEngine`.",
     "- narration: voiceover narration placed on the timeline (capability: audio.narration)",
     "",
     "WHAT TO RETURN (JSON object only)",
@@ -328,7 +379,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "- visualDirection must describe a concrete, cinematic still image; never ask for text, captions or logos in the image.",
     "- Keep requiredCapabilities consistent with the capability catalog; never require an UNAVAILABLE capability.",
     "- Include 'assets' in stages when images are requested and image.generate is available; include 'narration' when narration is requested and audio.narration is available.",
-    "- Only choose research / scene_production if they are requested and available.",
+    "- Only choose research / scene_production if they are requested and available. When you choose scene_production, set `sceneEngine` to one AVAILABLE browser scene engine id (prefer huashu.motion for kinetic/data/whiteboard explainers, papercraft.scene for pop-up paper worlds, lineart.animation for ink/line-art, hyperframes.render for custom HTML/CSS motion graphics).",
     "- Respect every channel rule above.",
   ]
     .filter(Boolean)
@@ -414,6 +465,10 @@ function finalizePlan(
   const availableIds = new Set(
     capabilities.filter((c) => c.availability.available).map((c) => c.id),
   );
+  const availableSceneEngine: SceneEngineId | null =
+    isSceneEngineId(output.sceneEngine) && availableIds.has(output.sceneEngine)
+      ? output.sceneEngine
+      : (SCENE_ENGINE_IDS.find((id) => availableIds.has(id)) ?? null);
 
   // Blueprint runs honor the blueprint's stage plan; otherwise the Director's
   // optional picks are constrained by the brief and stage rules.
@@ -456,9 +511,18 @@ function finalizePlan(
       );
     }
   }
-  const unavailableUsed = [...include]
-    .map((type) => STAGE_META[type].capability)
-    .filter((capabilityId) => !availableIds.has(capabilityId));
+  const plannedCapabilityIds = blueprint
+    ? blueprint.stagePlan
+        .map((stage) => stage.capability)
+        .filter((capability): capability is string => Boolean(capability))
+    : [...include].map((type) =>
+        type === "scene_production"
+          ? (availableSceneEngine ?? STAGE_META.scene_production.capability)
+          : STAGE_META[type].capability,
+      );
+  const unavailableUsed = plannedCapabilityIds.filter(
+    (capabilityId) => !availableIds.has(capabilityId),
+  );
   if (unavailableUsed.length > 0) {
     notes.push(
       `Planned stages with unavailable capabilities will be skipped with a reason: ${[...new Set(unavailableUsed)].join(", ")}.`,
@@ -498,7 +562,7 @@ function finalizePlan(
     ],
   }));
   const totalDurationSeconds = scenes.reduce((sum, scene) => sum + sceneDurationSeconds(scene), 0);
-  const stageCapabilities = [...include].map((type) => STAGE_META[type].capability);
+  const stageCapabilities = plannedCapabilityIds;
   const storyboard = storyboardSchema.parse({
     title: output.title,
     summary: output.summary,
@@ -519,7 +583,7 @@ function finalizePlan(
         dependsOn: [...stage.dependsOn],
         input: { ...stage.input },
       }))
-    : buildStages(include, brief);
+    : buildStages(include, brief, availableSceneEngine);
   const plan = productionPlanSchema.parse({
     title: output.title,
     summary: output.summary,
