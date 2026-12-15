@@ -7,11 +7,39 @@ import type { Config } from "./config";
 import { renderBrowserScene, BrowserRenderError } from "./render";
 import { renderHyperframes, HyperframesRenderError } from "./hyperframes";
 import { captureStudioPreview } from "./preview";
+import {
+  PRIMARY_INSPECTION_RATIO,
+  captureStudioInspection,
+  type StudioInspectionDiagnostics,
+  type StudioInspectionFrame,
+} from "./inspect";
 import { probeMedia } from "./probe";
 
 export const BROWSER_RENDERS_BUCKET = "browser-renders";
 
-export type BrowserRenderEngine = "browser_scene" | "hyperframes" | "studio_preview";
+export type BrowserRenderEngine =
+  | "browser_scene"
+  | "hyperframes"
+  | "studio_preview"
+  | "studio_inspect";
+
+/** Primary (middle) frame: the sampled frame whose ratio is nearest ~35%. */
+function primaryInspectionFrame(
+  frames: StudioInspectionFrame[],
+): StudioInspectionFrame {
+  const first = frames[0];
+  if (!first) throw new BrowserRenderError("Studio inspection produced no frames.");
+  let primary = first;
+  for (const frame of frames) {
+    if (
+      Math.abs(frame.ratio - PRIMARY_INSPECTION_RATIO) <
+      Math.abs(primary.ratio - PRIMARY_INSPECTION_RATIO)
+    ) {
+      primary = frame;
+    }
+  }
+  return primary;
+}
 
 export interface ClaimedJob {
   id: string;
@@ -72,7 +100,9 @@ export async function processJob(
       ? "hyperframes"
       : job.engine === "studio_preview"
         ? "studio_preview"
-        : "browser_scene";
+        : job.engine === "studio_inspect"
+          ? "studio_inspect"
+          : "browser_scene";
   const scene = assertBrowserScene({
     html: job.scene_html,
     width: job.width,
@@ -161,6 +191,72 @@ export async function processJob(
       await markDone(db, job.id, storagePath, mediaProbe);
       console.log(
         `[job:${job.id}] studio_preview done — ${preview.diagnostics.width}x${preview.diagnostics.height} frame ${preview.diagnostics.previewFrame} (${preview.diagnostics.previewFrame / scene.fps}s), nonBlank=${preview.diagnostics.nonBlank}, ok=${preview.diagnostics.ok}, ${preview.png.length} bytes`,
+      );
+      return;
+    }
+
+    if (engine === "studio_inspect") {
+      // Studio inspection: multi-frame scene-aware visual inspection. Each
+      // sampled milestone frame is uploaded as its own PNG; the primary
+      // (middle, ~35%) frame becomes the job's storage_path. No MP4 encode and
+      // no ffprobe/duration validation — scene defects are reported in
+      // media_probe (`ok:false` + defects) and the job still succeeds so the
+      // AI agent/QA can inspect and repair the scene.
+      const inspection = await captureStudioInspection({
+        scene,
+        ffmpegPath: config.FFMPEG_PATH,
+        chromiumPath: config.CHROMIUM_PATH,
+        signal: controller.signal,
+        singleProcess: config.BROWSER_RENDER_SINGLE_PROCESS,
+      });
+      if (controller.signal.aborted) {
+        throw new BrowserRenderError("Inspection did not finish in time.");
+      }
+      if (inspection.pngs.length !== inspection.diagnostics.frames.length) {
+        throw new BrowserRenderError(
+          `Inspection produced ${inspection.pngs.length} PNG(s) for ${inspection.diagnostics.frames.length} frame(s).`,
+        );
+      }
+
+      const uploadedPaths: string[] = [];
+      for (let i = 0; i < inspection.diagnostics.frames.length; i++) {
+        const frame = inspection.diagnostics.frames[i];
+        const png = inspection.pngs[i];
+        if (!frame || !png) {
+          throw new BrowserRenderError(`Inspection PNG missing for frame ${i}.`);
+        }
+        // Do not upload anything once the job has been canceled/timed out.
+        if (controller.signal.aborted) {
+          throw new BrowserRenderError("Inspection did not finish in time.");
+        }
+        const framePath = `${job.workspace_id}/${job.id}-f${frame.index}.png`;
+        const { error: uploadError } = await db.storage
+          .from(BROWSER_RENDERS_BUCKET)
+          .upload(framePath, png, { contentType: "image/png", upsert: true });
+        if (uploadError) {
+          throw new Error(`Storage upload failed: ${uploadError.message}`);
+        }
+        frame.storagePath = framePath;
+        uploadedPaths.push(framePath);
+      }
+      if (controller.signal.aborted) {
+        throw new BrowserRenderError("Inspection did not finish in time.");
+      }
+
+      const primary = primaryInspectionFrame(inspection.diagnostics.frames);
+      const primaryPath = primary.storagePath;
+      if (!primaryPath) {
+        throw new BrowserRenderError("Primary inspection frame was not uploaded.");
+      }
+      const diagnostics: StudioInspectionDiagnostics = inspection.diagnostics;
+      await markDone(db, job.id, primaryPath, { ...diagnostics });
+      const errorCount = diagnostics.defects.filter(
+        (defect) => defect.severity === "error",
+      ).length;
+      console.log(
+        `[job:${job.id}] studio_inspect done — ${scene.width}x${scene.height}, ${diagnostics.frames.length} frame(s) [${diagnostics.frames
+          .map((frame) => `f${frame.frame}@${Math.round(frame.ratio * 100)}%`)
+          .join(", ")}], primary ${primaryPath}, ok=${diagnostics.ok}, defects=${diagnostics.defects.length} (${errorCount} errors), ${uploadedPaths.length} PNG(s)`,
       );
       return;
     }

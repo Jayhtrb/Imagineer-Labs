@@ -270,7 +270,31 @@ describe("buildBrowserStudioHtml — rejection of unsafe / invalid input", () =>
     reject(/external URL/i, {}, { css: "body { background: url(https://cdn.example.com/bg.png); }" });
     reject(/external URL/i, {}, { css: ".x { background: url('http://example.com/x.png'); }" });
     reject(/external URL/i, {}, { js: 'fetch("https://api.example.com/data");' });
-    reject(/external URL/i, {}, { js: '// see https://example.com/docs\nwindow.__X__ = 1;' });
+    // Standard XML namespace URIs are DOM identifiers, not network references.
+    expect(() =>
+      buildBrowserStudioHtml({
+        files: {
+          html: '<div id="s"></div>',
+          css: "",
+          js: 'const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); document.getElementById("s").appendChild(svg);',
+        },
+        spec: { title: "t", subtitle: "", durationSeconds: 3, width: 1920, height: 1080, fps: 30, packages: [] },
+      }),
+    ).not.toThrow();
+    reject(/external URL/i, {}, { js: 'const u = "http://www.w3.org/2000/svg.evil.example/x";' });
+    // A URL in a comment is not a network reference (comments are screened out).
+    expect(() =>
+      buildBrowserStudioHtml({
+        files: {
+          html: '<div id="s"></div>',
+          css: "/* no https://example.com/bg.png here */",
+          js: '// see https://example.com/docs\nwindow.__X__ = 1;',
+        },
+        spec: { title: "t", subtitle: "", durationSeconds: 3, width: 1920, height: 1080, fps: 30, packages: [] },
+      }),
+    ).not.toThrow();
+    // URL strings in executable code are still rejected.
+    reject(/external URL/i, {}, { js: 'const endpoint = "https://api.example.com/data"; fetch(endpoint);' });
   });
 
   it("rejects protocol-relative and javascript: URLs, and other active references", () => {

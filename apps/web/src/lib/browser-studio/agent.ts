@@ -146,9 +146,11 @@ RUNTIME CONTRACT:
 - If packages includes "gsap": window.gsap is GSAP 3.15. You may create paused timelines and register them on window.__timelines (e.g. window.__timelines = window.__timelines || {}; window.__timelines.main = gsap.timeline({paused:true}); ...); the STUDIO runtime seeks every timeline to seconds on each frame. Alternatively tween values yourself inside STUDIO.onFrame.
 - If packages includes "three": window.THREE is Three.js; use a WebGLRenderer on a canvas sized spec.width x spec.height and render inside STUDIO.onFrame.
 - If packages includes "react": window.React and window.ReactDOM (createRoot, flushSync) are available; use React.createElement (no JSX) and render synchronously inside STUDIO.onFrame.
-- Use only inline HTML/CSS/SVG/Canvas and the allowed packages. NO external URLs (http:// or https://), NO remote images/fonts/scripts, NO imports, NO network, NO iframes, NO localStorage, NO cookies.
+- Use only inline HTML/CSS/SVG/Canvas and the allowed packages. NO external or network URLs (no remote images/fonts/scripts), NO imports, NO network, NO iframes, NO localStorage, NO cookies. The standard SVG/XML namespace identifier passed to document.createElementNS or an inline SVG xmlns is the only URI-like string allowed (it is a DOM identifier, not a network request). Do not put any other URL scheme in code or assets.
 - The viewport is spec.width x spec.height; use percentages/vw/vh or the spec dimensions so 1920x1080 and 1280x720 both fit. Body has margin 0 and overflow hidden; provide a full-bleed scene (background, composition, focal visual, legible text).
-- The screenshot that will be inspected is captured at ~35% of the duration. Make sure the key visual and headline are clearly visible then; also ensure the end state looks intentional.
+- Wave 1.3 inspection samples FIVE frames: opening (~4%), early (~18%), midpoint (~35%), late (~62%) and closing (~90%). Every sampled frame must be non-blank with readable text inside the viewport; the animation MUST visibly progress between samples (do not ship a static poster), the key visual and headline must be clearly visible by ~35%, and the closing state must look intentional.
+- Keep every text element inside its container and inside the viewport: no horizontal/vertical overflow, no clipped/off-screen text, and no tiny type (body/supporting text ≥ 1.6vw at 1920; never below 10px). Do not place critical text near the edges; respect the ≥6% safe margins.
+- Do not use opacity:0 on the main composition at the opening frame or at the closing frame; stage reveals so the opening has a visible establishing composition and the late/closing frames contain the finished message.
 - Duration can vary (a production scene may be 3–12s): base timings on STUDIO.duration/progress, not only hard-coded seconds.
 - Do not use alert/prompt/confirm; do not navigate. Keep DOM ids/classes scoped; no external dependencies.
 
@@ -206,17 +208,57 @@ function buildRepairPrompt(input: {
     ...input.reasons.map((reason) => `- ${reason}`),
     "",
     input.diagnostics
-      ? `INSPECTION DIAGNOSTICS (from the isolated browser renderer at ~35% of the duration):\n${JSON.stringify({
-          ok: input.diagnostics.ok,
-          nonBlank: input.diagnostics.nonBlank,
-          meanLuma: input.diagnostics.meanLuma,
-          lumaStdDev: input.diagnostics.lumaStdDev,
-          pageErrors: input.diagnostics.pageErrors,
-          runtimeError: input.diagnostics.runtimeError,
-          domText: typeof input.diagnostics.domText === "string" ? input.diagnostics.domText.slice(0, 1200) : "",
-          elementCount: input.diagnostics.elementCount,
-          canvasCount: input.diagnostics.canvasCount,
-        })}`
+      ? `INSPECTION DIAGNOSTICS (isolated browser renderer; Wave 1.3 multi-frame opening/early/mid/late/closing):
+${JSON.stringify({
+        ok: input.diagnostics.ok,
+        kind: input.diagnostics.kind,
+        summary: input.diagnostics.summary,
+        motion: input.diagnostics.motion,
+        text: input.diagnostics.text,
+        defects: Array.isArray(input.diagnostics.defects)
+          ? input.diagnostics.defects.slice(0, 14).map((defect) => ({
+              code: defect.code,
+              severity: defect.severity,
+              frame: defect.frame,
+              ratio: defect.ratio,
+              message: String(defect.message ?? "").slice(0, 500),
+            }))
+          : [],
+        frames: Array.isArray(input.diagnostics.frames)
+          ? input.diagnostics.frames.map((frame) => ({
+              index: frame.index,
+              frame: frame.frame,
+              ratio: frame.ratio,
+              ok: frame.ok,
+              nonBlank: frame.nonBlank,
+              meanLuma: frame.meanLuma,
+              lumaStdDev: frame.lumaStdDev,
+              diffFromPrevious: frame.diffFromPrevious,
+              domText: typeof frame.domText === "string" ? frame.domText.slice(0, 260) : "",
+              elementCount: frame.elementCount,
+              canvasCount: frame.canvasCount,
+              pageErrors: frame.pageErrors,
+              runtimeError: frame.runtimeError,
+              text: frame.textMetrics
+                ? {
+                    overflowCount: frame.textMetrics.overflowCount,
+                    offscreenCount: frame.textMetrics.offscreenCount,
+                    tinyCount: frame.textMetrics.tinyCount,
+                    overflow: Array.isArray(frame.textMetrics.overflow) ? frame.textMetrics.overflow.slice(0, 3) : [],
+                    offscreen: Array.isArray(frame.textMetrics.offscreen) ? frame.textMetrics.offscreen.slice(0, 3) : [],
+                  }
+                : null,
+            }))
+          : undefined,
+        nonBlank: input.diagnostics.nonBlank,
+        meanLuma: input.diagnostics.meanLuma,
+        lumaStdDev: input.diagnostics.lumaStdDev,
+        pageErrors: input.diagnostics.pageErrors,
+        runtimeError: input.diagnostics.runtimeError,
+        domText: typeof input.diagnostics.domText === "string" ? input.diagnostics.domText.slice(0, 1200) : "",
+        elementCount: input.diagnostics.elementCount,
+        canvasCount: input.diagnostics.canvasCount,
+      })}`
       : "",
     "",
     `CURRENT FILES (packages: ${JSON.stringify(input.packages)}):`,
@@ -261,6 +303,56 @@ function buildEditPrompt(input: {
 
 function describeDiagnostics(diagnostics: StudioDiagnostics): InspectionVerdict {
   const reasons: string[] = [];
+  const frames = Array.isArray(diagnostics.frames) ? diagnostics.frames : [];
+  const isMultiFrame = diagnostics.kind === "studio_inspect" || frames.length > 0;
+  if (isMultiFrame) {
+    if (diagnostics.ok !== true) reasons.push("The multi-frame visual inspection reported defects.");
+    const defects = Array.isArray(diagnostics.defects) ? diagnostics.defects : [];
+    for (const defect of defects) {
+      if (defect.severity === "warning") continue;
+      const where =
+        defect.frame !== undefined
+          ? `frame ${defect.frame}${defect.ratio !== undefined ? ` (~${Math.round(Number(defect.ratio) * 100)}%)` : ""}: `
+          : "";
+      reasons.push(`${where}${defect.code ? `[${defect.code}] ` : ""}${String(defect.message ?? "visual defect").slice(0, 700)}`);
+    }
+    if (frames.length === 0) reasons.push("The multi-frame inspection returned no sampled frames.");
+    frames.forEach((frame, index) => {
+      const label = `frame ${frame.frame ?? index}${frame.ratio !== undefined ? ` (~${Math.round(Number(frame.ratio) * 100)}%)` : ""}`;
+      const frameErrors = Array.isArray(frame.pageErrors) ? frame.pageErrors.filter(Boolean) : [];
+      if (frameErrors.length > 0) reasons.push(`${label}: runtime/page errors: ${frameErrors.slice(0, 2).join(" | ")}`.slice(0, 700));
+      if (frame.runtimeError) reasons.push(`${label}: ${String(frame.runtimeError).slice(0, 500)}`);
+      if (frame.nonBlank === false) {
+        reasons.push(
+          `${label}: blank or nearly blank (mean luma ${Number(frame.meanLuma ?? 0).toFixed(1)}, stddev ${Number(frame.lumaStdDev ?? 0).toFixed(1)}); keep a visible composition in the opening, middle and closing frames.`,
+        );
+      }
+      if (frame.analysisError) reasons.push(`${label}: screenshot analysis failed: ${String(frame.analysisError).slice(0, 300)}`);
+    });
+    const motion = diagnostics.motion;
+    if (frames.length >= 2 && motion && motion.progressed !== true) {
+      reasons.push(
+        `Animation does not progress between samples (max frame difference ${Number(motion.maxDiff ?? 0).toFixed(2)}/255); animate elements meaningfully over time instead of showing a static composition.`,
+      );
+    }
+    const text = diagnostics.text;
+    if (text) {
+      if (Number(text.overflowCount ?? 0) > 0) reasons.push(`${text.overflowCount} text element(s) overflow their container; resize/wrap/reposition them.`);
+      if (Number(text.offscreenCount ?? 0) > 0) reasons.push(`${text.offscreenCount} text element(s) are clipped or off-screen; keep readable text inside the viewport safe margins.`);
+      if (Number(text.tinyErrorCount ?? 0) > 0) reasons.push(`${text.tinyErrorCount} text element(s) are below 8px and unreadable; increase type sizes.`);
+    }
+    const domText = frames.map((frame) => String(frame.domText ?? "")).join(" ").trim();
+    const canvasCount = frames.reduce((max, frame) => Math.max(max, Number(frame.canvasCount ?? 0)), 0);
+    if (domText.length < 8 && canvasCount === 0) {
+      reasons.push("No visible DOM text and no canvas were found; add readable on-screen text and a visual composition.");
+    }
+    const pageErrors = Array.isArray(diagnostics.pageErrors) ? diagnostics.pageErrors.filter(Boolean) : [];
+    if (pageErrors.length > 0) reasons.push(`Runtime/page errors: ${pageErrors.slice(0, 4).join(" | ")}`);
+    const runtimeErrors = Array.isArray(diagnostics.runtimeErrors) ? diagnostics.runtimeErrors.filter(Boolean) : [];
+    if (runtimeErrors.length > 0) reasons.push(`Scene runtime errors: ${runtimeErrors.slice(0, 3).join(" | ")}`);
+    return { pass: reasons.length === 0, reasons: [...new Set(reasons)] };
+  }
+  // Legacy single-frame diagnostics fallback.
   if (diagnostics.ok !== true) reasons.push("The browser preview did not pass the visual/runtime check.");
   if (diagnostics.nonBlank !== true) {
     reasons.push(
@@ -299,7 +391,7 @@ function reportText(input: {
   const lines = [
     `${input.action}: ${input.title}`,
     `Inspections: ${input.inspections}; repairs: ${input.repairs}.`,
-    `Final visual/runtime inspection: ${input.diagnostics.ok === true ? "passed" : "failed"} (non-blank: ${input.diagnostics.nonBlank === true ? "yes" : "no"}; mean luma ${Number(input.diagnostics.meanLuma ?? 0).toFixed(1)}, stddev ${Number(input.diagnostics.lumaStdDev ?? 0).toFixed(1)}; page errors ${Array.isArray(input.diagnostics.pageErrors) ? input.diagnostics.pageErrors.length : 0}; runtime error ${input.diagnostics.runtimeError ? "yes" : "no"}).`,
+    `Final visual/runtime inspection: ${input.diagnostics.ok === true ? "passed" : "failed"} (${Array.isArray(input.diagnostics.frames) ? `${input.diagnostics.frames.length} sampled frames` : "single frame"}; motion ${input.diagnostics.motion ? (input.diagnostics.motion.progressed ? `progressed, max diff ${Number(input.diagnostics.motion.maxDiff ?? 0).toFixed(2)}/255` : "NOT progressing") : "n/a"}; ${Array.isArray(input.diagnostics.defects) ? `${input.diagnostics.defects.filter((d) => d.severity === "error").length} error / ${input.diagnostics.defects.filter((d) => d.severity === "warning").length} warning defect(s)` : `non-blank: ${String(input.diagnostics.nonBlank)}`}; text overflow ${Number(input.diagnostics.text?.overflowCount ?? 0)}, offscreen ${Number(input.diagnostics.text?.offscreenCount ?? 0)}, tiny ${Number(input.diagnostics.text?.tinyCount ?? 0)}).`,
   ];
   if (input.rendered) {
     lines.push(
@@ -886,7 +978,7 @@ async function failAgent(
     `${input.action} after ${input.inspections} inspection(s) and ${input.repairs} repair(s).`,
     input.reasons.length ? `Remaining defects: ${input.reasons.join(" | ")}` : "No diagnostics were returned.",
     input.diagnostics
-      ? `Last inspection: non-blank=${String(input.diagnostics.nonBlank)}; luma=${String(input.diagnostics.meanLuma)}; errors=${JSON.stringify(input.diagnostics.pageErrors ?? [])}; runtime=${String(input.diagnostics.runtimeError ?? "none")}.`
+      ? `Last inspection: ok=${String(input.diagnostics.ok)}; frames=${Array.isArray(input.diagnostics.frames) ? input.diagnostics.frames.length : "single"}; motion=${String(input.diagnostics.motion?.progressed ?? "n/a")}; defects=${JSON.stringify((input.diagnostics.defects ?? []).filter((d) => d.severity === "error").map((d) => d.code).slice(0, 8))}; non-blank=${String(input.diagnostics.nonBlank)}; errors=${JSON.stringify(input.diagnostics.pageErrors ?? [])}; runtime=${String(input.diagnostics.runtimeError ?? "none")}.`
       : "",
     input.notes.length ? `Agent notes: ${input.notes.join("; ")}` : "",
     "The latest version is retained in the project (marked draft) so the scene can be repaired manually or with another AI request.",

@@ -26,6 +26,7 @@ export { sanitizeStudioText } from "./types";
 
 const PREVIEW_TIMEOUT_MS = clampInt(process.env.STUDIO_PREVIEW_TIMEOUT_MS, 120_000, 15_000, 600_000);
 const CLIP_TIMEOUT_MS = clampInt(process.env.STUDIO_CLIP_TIMEOUT_MS, 600_000, 30_000, 1_800_000);
+const INSPECTION_TIMEOUT_MS = clampInt(process.env.STUDIO_INSPECTION_TIMEOUT_MS, 180_000, 20_000, 900_000);
 const DEFAULT_WIDTH = 1920;
 const DEFAULT_HEIGHT = 1080;
 const DEFAULT_FPS = 30;
@@ -388,9 +389,69 @@ export async function queueStudioPreview(
 }
 
 /**
- * Inspects a saved version by rendering one deterministic screenshot + runtime
- * diagnostics in the isolated browser worker. If the version already has a
- * completed preview and force is false, the stored diagnostics are returned.
+ * Wave 1.3 multi-frame inspection: samples the scene at opening, early,
+ * midpoint, late and closing frames and stores per-frame PNGs + DOM/image
+ * diagnostics (blank/frozen, text overflow, motion progression, defects).
+ */
+export async function queueStudioInspection(
+  db: DB,
+  input: { workspaceId: string; versionId: string; timeoutMs?: number; wait?: boolean },
+): Promise<{ jobId: string; status: string; diagnostics: StudioDiagnostics | null; storagePath: string | null; version: StudioVersionRow | null }> {
+  const found = await getStudioVersion(db, input.workspaceId, input.versionId);
+  if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
+  const { project, version } = found;
+  const built = buildHtmlForStudioVersion(project, version, { preview: false });
+  const job = await createBrowserRenderJob(db, {
+    workspaceId: input.workspaceId,
+    sceneHtml: built.html,
+    width: built.spec.width,
+    height: built.spec.height,
+    fps: built.spec.fps,
+    durationInFrames: Math.max(1, Math.round(built.spec.durationSeconds * built.spec.fps)),
+    engine: "studio_inspect",
+  });
+  await db
+    .from("browser_studio_versions")
+    .update({ preview_job_id: job.id, preview_status: "queued", diagnostics: null, preview_storage_path: null })
+    .eq("id", version.id)
+    .eq("workspace_id", input.workspaceId);
+  if (input.wait === false) {
+    return { jobId: job.id, status: "queued", diagnostics: null, storagePath: null, version: { ...version, preview_job_id: job.id, preview_status: "queued" } };
+  }
+  const completed = await waitForBrowserJob(db, job.id, input.timeoutMs ?? INSPECTION_TIMEOUT_MS);
+  const storagePaths = ((completed.mediaProbe.frames as Array<Record<string, unknown>> | undefined) ?? [])
+    .map((frame) => (typeof frame.storagePath === "string" ? frame.storagePath : null))
+    .filter((value): value is string => Boolean(value));
+  const diagnostics: StudioDiagnostics = {
+    ...completed.mediaProbe,
+    jobId: job.id,
+    ...(completed.storagePath ? { storagePath: completed.storagePath } : {}),
+    ...(storagePaths.length ? { frameStoragePaths: storagePaths } : {}),
+  };
+  const updated = await db
+    .from("browser_studio_versions")
+    .update({
+      preview_job_id: job.id,
+      preview_status: "done",
+      preview_storage_path: completed.storagePath ?? null,
+      diagnostics: sanitizeJsonValue(diagnostics) as unknown as import("@/lib/supabase/database.types").Json,
+      inspected_at: new Date().toISOString(),
+    })
+    .eq("id", version.id)
+    .eq("workspace_id", input.workspaceId)
+    .select(VERSION_COLUMNS)
+    .maybeSingle();
+  const fresh = updated.data
+    ? toVersion(updated.data as unknown as Record<string, unknown>)
+    : { ...version, preview_job_id: job.id, preview_status: "done" as const, preview_storage_path: completed.storagePath, diagnostics, inspected_at: new Date().toISOString() };
+  return { jobId: job.id, status: "done", diagnostics, storagePath: completed.storagePath, version: fresh };
+}
+
+/**
+ * Wave 1.3: inspects a saved version with the multi-frame `studio_inspect`
+ * engine in the isolated browser worker. Legacy single-frame diagnostics are
+ * not reused; a fresh multi-frame inspection is queued. Completed multi-frame
+ * diagnostics are returned unless `force` is set.
  */
 export async function inspectStudioVersion(
   db: DB,
@@ -399,58 +460,26 @@ export async function inspectStudioVersion(
   const found = await getStudioVersion(db, input.workspaceId, input.versionId);
   if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
   const { version } = found;
+  const existingDiagnostics = version.diagnostics as StudioDiagnostics | null;
   const existingDone =
     !input.force &&
     version.preview_status === "done" &&
-    version.diagnostics &&
-    typeof version.diagnostics === "object";
+    existingDiagnostics &&
+    existingDiagnostics.kind === "studio_inspect" &&
+    Array.isArray(existingDiagnostics.frames) &&
+    existingDiagnostics.frames.length > 0;
   if (existingDone && version.preview_job_id) {
     return {
       version,
-      diagnostics: version.diagnostics as StudioDiagnostics,
+      diagnostics: existingDiagnostics,
       storagePath: version.preview_storage_path,
       jobId: version.preview_job_id,
     };
   }
-  if (!input.force && version.preview_job_id && (version.preview_status === "queued" || version.preview_status === "rendering")) {
-    try {
-      const completed = await waitForBrowserJob(db, version.preview_job_id, input.timeoutMs ?? PREVIEW_TIMEOUT_MS);
-      const diagnostics: StudioDiagnostics = {
-        ...completed.mediaProbe,
-        jobId: version.preview_job_id,
-        ...(completed.storagePath ? { storagePath: completed.storagePath } : {}),
-      };
-      const updated = await db
-        .from("browser_studio_versions")
-        .update({
-          preview_status: "done",
-          preview_storage_path: completed.storagePath ?? null,
-          diagnostics: sanitizeJsonValue(diagnostics) as unknown as import("@/lib/supabase/database.types").Json,
-          inspected_at: new Date().toISOString(),
-        })
-        .eq("id", version.id)
-        .eq("workspace_id", input.workspaceId)
-        .select(VERSION_COLUMNS)
-        .maybeSingle();
-      return {
-        version: updated.data ? toVersion(updated.data as unknown as Record<string, unknown>) : version,
-        diagnostics,
-        storagePath: completed.storagePath,
-        jobId: version.preview_job_id,
-      };
-    } catch (error) {
-      await db
-        .from("browser_studio_versions")
-        .update({ preview_status: "failed" })
-        .eq("id", version.id)
-        .eq("workspace_id", input.workspaceId);
-      throw error;
-    }
-  }
-  const result = await queueStudioPreview(db, {
+  const result = await queueStudioInspection(db, {
     workspaceId: input.workspaceId,
     versionId: version.id,
-    timeoutMs: input.timeoutMs,
+    timeoutMs: input.timeoutMs ?? INSPECTION_TIMEOUT_MS,
     wait: true,
   });
   return {

@@ -96,17 +96,56 @@ const CODE_AREA =
 function diagnosticsSummary(d: Record<string, unknown> | null) {
   if (!d) return null;
   const errors = Array.isArray(d.pageErrors) ? (d.pageErrors as unknown[]).filter(Boolean) : [];
+  const frames = Array.isArray(d.frames)
+    ? (d.frames as Array<Record<string, unknown>>).map((frame) => ({
+        frame: Number(frame.frame ?? 0),
+        ratio: Number(frame.ratio ?? 0),
+        nonBlank: frame.nonBlank === true,
+        meanLuma: Number(frame.meanLuma ?? 0),
+        lumaStdDev: Number(frame.lumaStdDev ?? 0),
+        diff: frame.diffFromPrevious === null || frame.diffFromPrevious === undefined ? null : Number(frame.diffFromPrevious),
+        ok: frame.ok === true,
+        pageErrors: Array.isArray(frame.pageErrors) ? frame.pageErrors.length : 0,
+      }))
+    : [];
+  const motion = (d.motion && typeof d.motion === "object" ? d.motion : null) as Record<string, unknown> | null;
+  const text = (d.text && typeof d.text === "object" ? d.text : null) as Record<string, unknown> | null;
+  const defects = Array.isArray(d.defects)
+    ? (d.defects as Array<Record<string, unknown>>).map((defect) => ({
+        code: String(defect.code ?? ""),
+        severity: defect.severity === "warning" ? "warning" : "error",
+        message: String(defect.message ?? ""),
+        frame: defect.frame === undefined ? null : Number(defect.frame),
+        ratio: defect.ratio === undefined ? null : Number(defect.ratio),
+      }))
+    : [];
+  const multiFrame = frames.length > 0 || d.kind === "studio_inspect";
+  const meanLuma = frames.length
+    ? frames.reduce((sum, frame) => sum + frame.meanLuma, 0) / frames.length
+    : Number(d.meanLuma ?? 0);
+  const lumaStdDev = frames.length
+    ? frames.reduce((sum, frame) => sum + frame.lumaStdDev, 0) / frames.length
+    : Number(d.lumaStdDev ?? 0);
   return {
+    multiFrame,
     ok: d.ok === true,
-    nonBlank: d.nonBlank === true,
-    meanLuma: Number(d.meanLuma ?? 0),
-    lumaStdDev: Number(d.lumaStdDev ?? 0),
+    nonBlank: frames.length ? frames.every((frame) => frame.nonBlank) : d.nonBlank === true,
+    meanLuma,
+    lumaStdDev,
+    frames,
+    motionProgressed: motion ? motion.progressed === true : null,
+    motionMaxDiff: motion ? Number(motion.maxDiff ?? 0) : null,
+    textOverflow: text ? Number(text.overflowCount ?? 0) : 0,
+    textOffscreen: text ? Number(text.offscreenCount ?? 0) : 0,
+    tinyText: text ? Number(text.tinyCount ?? 0) : 0,
+    defects,
     errors,
     runtimeError: d.runtimeError ? String(d.runtimeError) : null,
-    domText: typeof d.domText === "string" ? d.domText : "",
+    domText: typeof d.domText === "string" ? d.domText : frames.length ? String((d.frames as Array<Record<string, unknown>>)[0]?.domText ?? "") : "",
     elementCount: Number(d.elementCount ?? 0),
     canvasCount: Number(d.canvasCount ?? 0),
     previewFrame: Number(d.previewFrame ?? 0),
+    summary: typeof d.summary === "string" ? d.summary : "",
   };
 }
 
@@ -277,7 +316,7 @@ export function BrowserStudioEditor({
                   <input type="hidden" name="versionId" value={selected.id} />
                   <Button type="submit" variant="secondary" size="sm" disabled={inspectPending}>
                     <Camera className="h-4 w-4" aria-hidden="true" />
-                    {inspectPending ? "Capturing…" : "Capture screenshot"}
+                    {inspectPending ? "Inspecting…" : "Inspect 5 frames"}
                   </Button>
                 </form>
               </div>
@@ -309,7 +348,7 @@ export function BrowserStudioEditor({
               </div>
             )}
             <p className="mt-2 text-xs text-subtle">
-              Live preview runs in a sandboxed iframe with no same-origin, network, storage or parent access. Screenshot capture runs in the isolated browser-renderer worker (same HTML builder, deterministic frame at ~35%).
+              Live preview runs in a sandboxed iframe with no same-origin, network, storage or parent access. “Inspect 5 frames” runs the multi-frame studio_inspect engine in the isolated browser-renderer (opening, early, midpoint, late and closing frames + text/motion/runtime diagnostics).
             </p>
             <FormFeedback className="mt-3" state={{ error: inspectState.error, message: inspectState.message }} />
             {diagnosis && (
@@ -318,11 +357,57 @@ export function BrowserStudioEditor({
                   <span className={diagnosis.ok ? "text-emerald-700" : "text-danger"}>
                     {diagnosis.ok ? "Inspection passed" : "Inspection failed"}
                   </span>
-                  <span>non-blank: {diagnosis.nonBlank ? "yes" : "no"}</span>
-                  <span>luma {diagnosis.meanLuma.toFixed(1)} ± {diagnosis.lumaStdDev.toFixed(1)}</span>
+                  {diagnosis.multiFrame ? (
+                    <>
+                      <span>{diagnosis.frames.length} sampled frame(s)</span>
+                      <span>non-blank: {diagnosis.nonBlank ? "all" : "no"}</span>
+                      <span>
+                        motion:{" "}
+                        {diagnosis.motionProgressed === null
+                          ? "n/a"
+                          : diagnosis.motionProgressed
+                            ? `progressed (max Δ ${Number(diagnosis.motionMaxDiff ?? 0).toFixed(1)}/255)`
+                            : "not progressing"}
+                      </span>
+                      <span>
+                        text issues: overflow {diagnosis.textOverflow} · clipped {diagnosis.textOffscreen} · tiny {diagnosis.tinyText}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>non-blank: {diagnosis.nonBlank ? "yes" : "no"}</span>
+                      <span>luma {diagnosis.meanLuma.toFixed(1)} ± {diagnosis.lumaStdDev.toFixed(1)}</span>
+                    </>
+                  )}
                   <span>{diagnosis.canvasCount} canvas</span>
                   <span>{diagnosis.elementCount} DOM elements</span>
                 </div>
+                {diagnosis.summary && (
+                  <p className="mt-2 text-[11px] text-muted">{diagnosis.summary}</p>
+                )}
+                {diagnosis.multiFrame && diagnosis.frames.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                    {diagnosis.frames.map((frame) => (
+                      <span
+                        key={`${frame.frame}-${frame.ratio}`}
+                        className={`rounded-full border px-2 py-0.5 ${frame.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800" : "border-danger/30 bg-danger/10 text-danger"}`}
+                        title={`frame ${frame.frame} (${Math.round(frame.ratio * 100)}%), luma ${frame.meanLuma.toFixed(1)} ± ${frame.lumaStdDev.toFixed(1)}${frame.diff === null ? "" : `, Δ ${frame.diff.toFixed(1)}`}`}
+                      >
+                        {Math.round(frame.ratio * 100)}% · {frame.nonBlank ? "visible" : "blank"} · Δ{frame.diff === null ? "—" : frame.diff.toFixed(1)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {diagnosis.defects.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-[11px]">
+                    {diagnosis.defects.slice(0, 6).map((defect, index) => (
+                      <li key={`${defect.code}-${index}`} className={defect.severity === "warning" ? "text-amber-700" : "text-danger"}>
+                        {defect.frame !== null ? `frame ${defect.frame}${defect.ratio !== null ? ` (${Math.round(defect.ratio * 100)}%)` : ""}: ` : ""}
+                        {defect.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {diagnosis.errors.length > 0 && (
                   <p className="mt-2 font-mono text-[11px] text-danger">Errors: {diagnosis.errors.slice(0, 3).join(" | ")}</p>
                 )}

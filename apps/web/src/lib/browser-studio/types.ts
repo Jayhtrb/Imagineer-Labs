@@ -51,6 +51,33 @@ export interface StudioVersionRow {
   created_at: string;
 }
 
+export interface StudioInspectionFrameLite {
+  index?: number;
+  ratio?: number;
+  frame?: number;
+  seconds?: number;
+  pngBytes?: number;
+  meanLuma?: number | null;
+  lumaStdDev?: number | null;
+  nonBlank?: boolean;
+  domText?: string;
+  elementCount?: number;
+  canvasCount?: number;
+  pageErrors?: string[];
+  runtimeError?: string | null;
+  diffFromPrevious?: number | null;
+  ok?: boolean;
+  analysisError?: string | null;
+  storagePath?: string;
+  textMetrics?: {
+    overflowCount?: number;
+    offscreenCount?: number;
+    tinyCount?: number;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
 export interface StudioDiagnostics {
   ok?: boolean;
   kind?: string;
@@ -69,6 +96,34 @@ export interface StudioDiagnostics {
   elementCount?: number;
   canvasCount?: number;
   analysisError?: string | null;
+  /** Wave 1.3 multi-frame studio_inspect diagnostics. */
+  frames?: StudioInspectionFrameLite[];
+  motion?: {
+    progressed?: boolean;
+    maxDiff?: number;
+    minDiff?: number;
+    identicalPairs?: number;
+    pairDiffs?: number[];
+    applicable?: boolean;
+    threshold?: number;
+  };
+  text?: {
+    overflowCount?: number;
+    offscreenCount?: number;
+    tinyCount?: number;
+    tinyErrorCount?: number;
+    tinyWarningCount?: number;
+    issues?: string[];
+  };
+  defects?: Array<{
+    code?: string;
+    severity?: "error" | "warning";
+    frame?: number;
+    ratio?: number;
+    message?: string;
+    detail?: Record<string, unknown>;
+  }>;
+  summary?: string;
   jobId?: string;
   storagePath?: string;
   [key: string]: unknown;

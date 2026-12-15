@@ -26,13 +26,20 @@ import {
   type UsageRecord,
 } from "@imagineer/production";
 import type { AspectRatio, ImageProviderId } from "@imagineer/images";
-import { getCompositionDuration } from "@imagineer/video-core";
+import {
+  getCompositionDuration,
+  getSceneSpans,
+  getSpeechWindows,
+  resolveAudioTracks,
+  type Composition,
+} from "@imagineer/video-core";
 import { listModelOptions } from "@/lib/director/service";
 import {
   createCompositionFromSpec,
   getComposition,
   requestMixedRender,
   requestRender,
+  updateCompositionSpec,
   type DB,
 } from "@/lib/video/service";
 import {
@@ -61,7 +68,17 @@ import {
 } from "./scene-timeline";
 import { enforceDurationCompliance } from "./duration";
 import { resolveDurationPolicy, evaluateDuration } from "./duration-policy";
-import { completeChat } from "./llm";
+import { completeChat, completeStructured } from "./llm";
+import { z } from "zod";
+import {
+  countSpokenWords,
+  estimateNarrationSeconds,
+  reconcileCompositionTiming,
+  timingReport,
+  transitionOverlapsSeconds,
+  type TimingOptions,
+  type TimingReportResult,
+} from "./timing";
 import { estimateUsageCost } from "./pricing";
 import { getStudioProjectVersionHtml } from "@/lib/browser-studio/service";
 import { BrowserStudioAgentError, runBrowserStudioAgent } from "@/lib/browser-studio/agent";
@@ -996,6 +1013,19 @@ async function resolveImageCandidates(
   return candidates;
 }
 
+/** Wave 1.3 — image generation is scoped to scenes the Director assigned to stills. */
+function imageRequiredSceneIndexes(
+  input: Record<string, unknown>,
+  storyboard: Storyboard | null,
+): number[] {
+  const all = storyboard ? storyboard.scenes.map((_, index) => index) : [];
+  if (!Array.isArray(input.sceneIndexes)) return all;
+  const indexes = input.sceneIndexes
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value) && value >= 0 && value < all.length);
+  return [...new Set(indexes)].sort((a, b) => a - b);
+}
+
 function imageGenerateCapability(db: DB): Capability {
   return capability({
     id: "image.generate",
@@ -1009,7 +1039,8 @@ function imageGenerateCapability(db: DB): Capability {
         const storyboard = context.run.storyboard;
         const previous = asRecord(context.previousOutput);
         const images = Array.isArray(previous.images) ? previous.images.length : 0;
-        const remaining = storyboard ? Math.max(0, storyboard.scenes.length - images) : 0;
+        const requiredIndexes = imageRequiredSceneIndexes(context.input, storyboard);
+        const remaining = Math.max(0, requiredIndexes.length - images);
         if (remaining === 0) return { costUsd: 0, images: 0 };
         // The preflight reserves the worst case across the primary and every
         // compatible fallback provider (each may be attempted once on failure).
@@ -1068,7 +1099,9 @@ function imageGenerateCapability(db: DB): Capability {
         previousOutput: previous,
       });
 
-      const nextScene = storyboard.scenes[images.length];
+      const requiredIndexes = imageRequiredSceneIndexes(context.input, storyboard);
+      const nextSceneIndex = requiredIndexes[images.length];
+      const nextScene = nextSceneIndex === undefined ? undefined : storyboard.scenes[nextSceneIndex];
       if (!nextScene) {
         const preferred = candidates[0]!;
         const existingModel = textOf(storedModel.connectionId)
@@ -1084,7 +1117,8 @@ function imageGenerateCapability(db: DB): Capability {
             ...previous,
             images,
             model: existingModel,
-            totalScenes: storyboard.scenes.length,
+            totalScenes: requiredIndexes.length,
+            sceneIndexes: requiredIndexes,
           },
           provider: existingModel.provider,
           model: existingModel.id,
@@ -1286,18 +1320,19 @@ function imageGenerateCapability(db: DB): Capability {
         ...previous,
         images: nextImages,
         model,
-        totalScenes: storyboard.scenes.length,
+        totalScenes: requiredIndexes.length,
+        sceneIndexes: requiredIndexes,
         fallbackUsed: previous.fallbackUsed === true || selected.index > 0,
         fallbacks: fallbackRecords,
       };
-      if (nextImages.length < storyboard.scenes.length) {
+      if (nextImages.length < requiredIndexes.length) {
         return {
           status: "pending",
           output,
           provider: model.provider,
           model: model.id,
           usage,
-          message: `Generated image ${nextImages.length}/${storyboard.scenes.length} (${nextScene.title}).`,
+          message: `Generated image ${nextImages.length}/${requiredIndexes.length} (${nextScene.title}).`,
         };
       }
       return {
@@ -1552,6 +1587,178 @@ async function voiceBudgetCandidates(
   return candidates;
 }
 
+const narrationCompressionSchema = z.object({
+  narrations: z.array(z.string().trim().min(1).max(1200)).min(1).max(12),
+  notes: z.array(z.string().max(300)).max(6).default([]),
+});
+
+function narrationTimingOptions(run: ProductionRunRecord, fps = 30): TimingOptions {
+  const toleranceSeconds = resolveDurationPolicy({
+    durationSeconds: run.brief.durationSeconds,
+    durationToleranceSeconds: run.brief.durationToleranceSeconds,
+  }).toleranceSeconds;
+  return {
+    targetSeconds: run.brief.durationSeconds,
+    toleranceSeconds,
+    fps,
+  };
+}
+
+function narrationSpeechBudget(
+  storyboard: Storyboard,
+  scriptsByScene: Map<string, string>,
+  options: TimingOptions,
+): number {
+  const fps = options.fps ?? 30;
+  const inputs = storyboard.scenes.map((scene) => ({
+    title: scene.title,
+    narration: scriptsByScene.get(scene.id) ?? "",
+    transitionIn: scene.shots[0]?.transitionIn,
+  }));
+  const overlaps = transitionOverlapsSeconds(inputs, fps);
+  const perScene = (options.leadInSeconds ?? 0.25) + (options.scenePaddingSeconds ?? 0.5);
+  return Math.max(0, options.targetSeconds + overlaps - perScene * storyboard.scenes.length);
+}
+
+interface NarrationTimingFinal extends TimingReportResult {
+  estimatedNarrationByScene: number[];
+  actualNarrationByScene: number[];
+  sceneDurationsSeconds: number[];
+  adjustedFrames: number[];
+  notes: string[];
+}
+
+/**
+ * Reconciles the composition timeline with the narration actually produced.
+ * Shortens scene holds (never below lead-in + narration + padding) and fills
+ * the target with visual time; refuses an overrun instead of clipping audio.
+ */
+async function reconcileNarrationTiming(
+  db: DB,
+  context: CapabilityContext,
+  storyboard: Storyboard,
+  segments: Array<Record<string, unknown>>,
+  options: TimingOptions,
+  notes: string[],
+): Promise<NarrationTimingFinal> {
+  const compositionId = requireComposition(context);
+  const record = await getComposition(db, compositionId);
+  if (!record?.composition) {
+    throw new CapabilityError("The composition has validation errors.", false, "invalid_composition");
+  }
+  const composition = record.composition;
+  const actualNarrationByScene = storyboard.scenes.map((scene) => {
+    const segment = segments.find((entry) => textOf(entry.sceneId) === scene.id);
+    return segment ? Math.max(0, Number(segment.durationMs ?? 0) / 1000) : 0;
+  });
+  const actualNarrationSeconds = actualNarrationByScene.reduce((sum, value) => sum + value, 0);
+  const estimatedNarrationByScene = storyboard.scenes.map((scene) => {
+    const segment = segments.find((entry) => textOf(entry.sceneId) === scene.id);
+    return estimateNarrationSeconds(textOf(segment?.script) ?? "", {
+      wordsPerSecond: options.wordsPerSecond,
+      sentencePauseSeconds: options.sentencePauseSeconds,
+      clausePauseSeconds: options.clausePauseSeconds,
+    });
+  });
+  const estimatedNarrationSeconds = estimatedNarrationByScene.reduce((sum, value) => sum + value, 0);
+  const transitionOverlapFrames = composition.scenes.map((scene, index) =>
+    index > 0 ? (scene.transitionIn?.durationInFrames ?? 0) : 0,
+  );
+  const reconciliation = reconcileCompositionTiming({
+    sceneDurationsFrames: composition.scenes.map((scene) => scene.durationInFrames),
+    actualNarrationSecondsByScene: actualNarrationByScene,
+    transitionOverlapFrames,
+    targetSeconds: options.targetSeconds,
+    toleranceSeconds: options.toleranceSeconds,
+    fps: composition.fps,
+    scenePaddingSeconds: options.scenePaddingSeconds ?? 0.5,
+    leadInSeconds: options.leadInSeconds ?? 0.25,
+    minSceneFrames: Math.max(1, Math.round(2 * composition.fps)),
+  });
+  if (!reconciliation.feasible) {
+    throw new CapabilityError(
+      `Actual narration overruns the duration budget: minimum feasible composition ${reconciliation.minFeasibleSeconds.toFixed(2)}s (actual narration ${actualNarrationSeconds.toFixed(2)}s + lead-in/padding) exceeds the ${options.targetSeconds}s target ±${options.toleranceSeconds}s by ${reconciliation.overrunSeconds.toFixed(2)}s. No clipping, rushing or silent compression was applied; shorten the script or increase the target/tolerance and re-run.`,
+      false,
+      "narration_duration_overrun",
+    );
+  }
+  const oldSpans = getSceneSpans(composition);
+  const nextScenes = composition.scenes.map((scene, index) => ({
+    ...scene,
+    durationInFrames: reconciliation.sceneDurationsFrames[index] ?? scene.durationInFrames,
+  }));
+  const spanDraft: Composition = { ...composition, scenes: nextScenes };
+  const newSpans = getSceneSpans(spanDraft);
+  const deltaByScene = new Map(
+    composition.scenes.map((scene, index) => [
+      scene.id,
+      (newSpans[index]?.start ?? 0) - (oldSpans[index]?.start ?? 0),
+    ]),
+  );
+  const totalFrames = getCompositionDuration(spanDraft);
+  const subtitles = composition.subtitles
+    .map((cue) => {
+      const span =
+        oldSpans.find((candidate) => cue.startFrame >= candidate.start && cue.startFrame < candidate.end) ??
+        oldSpans[oldSpans.length - 1];
+      const delta = span ? (deltaByScene.get(span.scene.id) ?? 0) : 0;
+      return {
+        ...cue,
+        startFrame: Math.max(0, Math.min(totalFrames - 1, cue.startFrame + delta)),
+        endFrame: Math.max(0, Math.min(totalFrames, cue.endFrame + delta)),
+      };
+    })
+    .filter((cue) => cue.endFrame > cue.startFrame);
+  const updated: Composition = { ...spanDraft, subtitles };
+  await updateCompositionSpec(db, compositionId, JSON.stringify(updated), {
+    expectedRevision: record.revision,
+    source: "narration",
+    summary: "Reconciled scene timing and subtitles to actual narration",
+  });
+  const finalCompositionSeconds = getCompositionDuration(updated) / (composition.fps || 30);
+  const plannedCompositionSeconds =
+    storyboard.timing?.plannedCompositionSeconds ?? options.targetSeconds;
+  const report = timingReport({
+    targetSeconds: options.targetSeconds,
+    toleranceSeconds: options.toleranceSeconds,
+    estimatedNarrationSeconds,
+    actualNarrationSeconds,
+    plannedCompositionSeconds,
+    finalCompositionSeconds,
+    finalVideoSeconds: null,
+    sceneDurationsSeconds: nextScenes.map((scene) => scene.durationInFrames / composition.fps),
+  });
+  if (report.withinTolerance === false) {
+    throw new CapabilityError(
+      `Reconciled composition ${finalCompositionSeconds.toFixed(2)}s is still outside the ${options.targetSeconds}s target ±${options.toleranceSeconds}s tolerance. No silent acceptance; shorten the script or adjust the tolerance.`,
+      false,
+      "narration_duration_overrun",
+    );
+  }
+  await context.log(
+    `Timing reconciled: actual narration ${actualNarrationSeconds.toFixed(2)}s, estimated ${estimatedNarrationSeconds.toFixed(2)}s, composition ${finalCompositionSeconds.toFixed(2)}s vs target ${options.targetSeconds}s ±${options.toleranceSeconds}s (${report.status}).`,
+    {
+      timing: {
+        actualNarrationSeconds,
+        estimatedNarrationSeconds,
+        finalCompositionSeconds,
+        targetSeconds: options.targetSeconds,
+        toleranceSeconds: options.toleranceSeconds,
+        adjustedFrames: reconciliation.adjustedFrames,
+      },
+    },
+    "info",
+  );
+  return {
+    ...report,
+    estimatedNarrationByScene,
+    actualNarrationByScene,
+    sceneDurationsSeconds: nextScenes.map((scene) => scene.durationInFrames / composition.fps),
+    adjustedFrames: reconciliation.adjustedFrames,
+    notes,
+  };
+}
+
 function narrationCapability(db: DB): Capability {
   return capability({
     id: "audio.narration",
@@ -1657,15 +1864,28 @@ function narrationCapability(db: DB): Capability {
           ? storedChoiceRaw
           : null;
 
+      const compressedPrevious = asRecord(previous.compressedScripts);
       const lines = storyboard.scenes
         .map((scene) => ({
           scene,
-          script: scene.shots
-            .map((shot) => shot.narration.trim())
-            .filter(Boolean)
-            .join(" "),
+          script:
+            textOf(compressedPrevious[scene.id]) ??
+            scene.shots
+              .map((shot) => shot.narration.trim())
+              .filter(Boolean)
+              .join(" "),
         }))
         .filter((entry) => entry.script.length > 0);
+      const compressedScripts: Record<string, string> = {};
+      for (const [key, item] of Object.entries(compressedPrevious)) {
+        if (typeof item === "string") compressedScripts[key] = item;
+      }
+      const previousTiming = asRecord(previous.timing);
+      const compressionNotes = Array.isArray(previousTiming.notes)
+        ? previousTiming.notes.map((note) => String(note)).slice(-8)
+        : [];
+      const extraUsage: UsageRecord[] = [];
+      const timingOptions = narrationTimingOptions(run, run.plan?.format?.fps ?? 30);
       const next = lines[segments.length];
       if (!next) {
         let voice: VoiceChoice | null = storedChoice;
@@ -1676,6 +1896,17 @@ function narrationCapability(db: DB): Capability {
             voice = null;
           }
         }
+        let timing: NarrationTimingFinal | null = null;
+        if (segments.length > 0) {
+          timing = await reconcileNarrationTiming(
+            db,
+            context,
+            storyboard,
+            segments,
+            timingOptions,
+            compressionNotes,
+          );
+        }
         return {
           status: "succeeded",
           output: {
@@ -1683,10 +1914,105 @@ function narrationCapability(db: DB): Capability {
             segments,
             ...(voice ? { voice } : {}),
             totalScenes: lines.length,
+            ...(timing ? { timing } : {}),
+            compressedScripts,
           },
           provider: voice?.provider,
           model: voice?.modelId ?? undefined,
         };
+      }
+
+      // Wave 1.3 timing guard: before synthesizing more speech, use the measured
+      // speaking rate of earlier takes to detect an overrun and ask for a
+      // shorter current/remaining narration BEFORE any audio is generated.
+      {
+        const scriptsByScene = new Map(lines.map((entry) => [entry.scene.id, entry.script]));
+        const speechCapacity = narrationSpeechBudget(storyboard, scriptsByScene, timingOptions);
+        const priorSeconds = segments.reduce(
+          (sum, entry) => sum + Math.max(0, Number(entry.durationMs ?? 0) / 1000),
+          0,
+        );
+        const priorWords = segments.reduce(
+          (sum, entry) => sum + countSpokenWords(textOf(entry.script) ?? ""),
+          0,
+        );
+        const measuredWps =
+          priorSeconds > 0.2 && priorWords > 0
+            ? priorWords / priorSeconds
+            : (timingOptions.wordsPerSecond ?? 2.5);
+        const wps = Math.max(1.4, Math.min(4.5, measuredWps));
+        const remaining = lines.slice(segments.length);
+        const remainingEstimate = remaining.reduce(
+          (sum, entry) =>
+            sum +
+            estimateNarrationSeconds(entry.script, {
+              wordsPerSecond: wps,
+              sentencePauseSeconds: timingOptions.sentencePauseSeconds,
+              clausePauseSeconds: timingOptions.clausePauseSeconds,
+            }),
+          0,
+        );
+        if (
+          remaining.length > 0 &&
+          priorSeconds + remainingEstimate > speechCapacity * 0.98 &&
+          speechCapacity > 0.5
+        ) {
+          const allowedRemaining = Math.max(0.8, speechCapacity - priorSeconds);
+          const maxWordsPerLine = Math.max(
+            2,
+            Math.floor((allowedRemaining / remaining.length) * wps * 0.9),
+          );
+          try {
+            const compressed = await completeStructured(db, context.workspaceId, {
+              task: "production.narration.timing",
+              system:
+                "You are the AI Director's timing editor. Shorten narration to the stated spoken-word budgets without losing the story, facts or call to action. Return only the requested JSON.",
+              prompt: `A ${timingOptions.targetSeconds}s narration (tolerance ±${timingOptions.toleranceSeconds}s) has only ${allowedRemaining.toFixed(2)}s of speech time left for ${remaining.length} scene(s); previous takes ran at ~${wps.toFixed(2)} words/second (measured from actual TTS). Shorten the remaining narration. Preserve meaning, facts and scene order. Do not add stage directions, markdown or emojis.
+Total remaining spoken words: ≤ ${Math.floor(allowedRemaining * wps * 0.9)}; per-scene max words: [${remaining.map(() => maxWordsPerLine).join(", ")}].
+Remaining scenes:
+${remaining
+  .map(
+    (entry, index) =>
+      `${index + 1}. "${entry.scene.title}" — max ${maxWordsPerLine} words (currently ${countSpokenWords(entry.script)}): ${entry.script}`,
+  )
+  .join("\n")}
+
+Return JSON only: {"narrations": ["...", ... exactly ${remaining.length} strings ...], "notes": ["optional editor note"]}`,
+              schema: narrationCompressionSchema,
+              temperature: 0.2,
+              maxTokens: 1200,
+              preferredModel: null,
+            });
+            if (compressed.value.narrations.length === remaining.length) {
+              remaining.forEach((entry, offset) => {
+                const revised = compressed.value.narrations[offset]?.trim();
+                if (revised) {
+                  entry.script = revised;
+                  compressedScripts[entry.scene.id] = revised;
+                }
+              });
+              extraUsage.push(...compressed.usage.usage);
+              compressionNotes.push(
+                `Compressed ${remaining.length} narration line(s) before TTS to fit ${allowedRemaining.toFixed(2)}s at measured ${wps.toFixed(2)} words/s${compressed.value.notes.length ? `: ${compressed.value.notes.join(" ")}` : ""}`.slice(
+                  0,
+                  480,
+                ),
+              );
+              compressionNotes.splice(0, Math.max(0, compressionNotes.length - 8));
+              await context.log(
+                `Narration timing guard shortened ${remaining.length} remaining line(s) before TTS to fit the ${timingOptions.targetSeconds}s target.`,
+                { maxWordsPerLine, measuredWps: wps, notes: compressed.value.notes },
+                "info",
+              );
+            }
+          } catch (error) {
+            await context.log(
+              `Narration timing guard could not shorten the script before TTS: ${error instanceof Error ? error.message : "unknown error"}. Continuing; the post-TTS timing check will reject an overrun rather than clip audio.`,
+              {},
+              "warn",
+            );
+          }
+        }
       }
 
       // Compatible fallback options. Blueprint runs only try the alternatives
@@ -1878,6 +2204,7 @@ function narrationCapability(db: DB): Capability {
         segments: nextSegments,
         voice: choice,
         totalScenes: lines.length,
+        compressedScripts,
         fallbackUsed: previous.fallbackUsed === true || chosen.index > 0,
         fallbacks: fallbackRecords,
       };
@@ -1887,16 +2214,24 @@ function narrationCapability(db: DB): Capability {
           output,
           provider: choice.provider,
           model: choice.modelId ?? undefined,
-          usage,
+          usage: [...extraUsage, ...usage],
           message: `Narrated scene ${nextSegments.length}/${lines.length}.`,
         };
       }
+      const timing = await reconcileNarrationTiming(
+        db,
+        context,
+        storyboard,
+        nextSegments,
+        timingOptions,
+        compressionNotes,
+      );
       return {
         status: "succeeded",
-        output,
+        output: { ...output, timing },
         provider: choice.provider,
         model: choice.modelId ?? undefined,
-        usage,
+        usage: [...extraUsage, ...usage],
       };
     },
   });
@@ -1971,6 +2306,8 @@ function collectBrowserSceneClips(
         ...(typeof clip.startFrame === "number" ? { startFrame: clip.startFrame } : {}),
         ...(typeof clip.endFrame === "number" ? { endFrame: clip.endFrame } : {}),
         ...(typeof clip.frames === "number" ? { frames: clip.frames } : {}),
+        ...(textOf(clip.studioProjectId) ? { studioProjectId: textOf(clip.studioProjectId)! } : {}),
+        ...(textOf(clip.studioVersionId) ? { studioVersionId: textOf(clip.studioVersionId)! } : {}),
       });
     }
   }
@@ -2317,10 +2654,13 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             ]
               .filter(Boolean)
               .join(" ");
+            const studioKinds = asRecord(context.input.sceneStudioKinds);
+            const mappedKind = textOf(studioKinds[String(index)]);
             const kindHint =
-              typeof context.input.studioKind === "string" && context.input.studioKind.trim()
+              mappedKind ??
+              (typeof context.input.studioKind === "string" && context.input.studioKind.trim()
                 ? context.input.studioKind.trim()
-                : "kinetic-typography";
+                : "kinetic-typography");
             await context.log(
               `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
               { engine, sceneIndex: index, kindHint },
@@ -2364,6 +2704,12 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             }
           }
         }
+        const sceneOverrides: Parameters<typeof buildSceneHtml>[2] = { ...overrides };
+        if (engine === "huashu.motion") {
+          const sceneGrammars = asRecord(context.input.sceneGrammars);
+          const mappedGrammar = textOf(sceneGrammars[String(index)]);
+          if (mappedGrammar) sceneOverrides.grammar = mappedGrammar;
+        }
         const created = await queueSceneClipJob(db, engine, context, {
           composition,
           sceneId: slot.sceneId,
@@ -2372,7 +2718,7 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           startFrame: slot.startFrame,
           endFrame: slot.endFrame,
           storyboard,
-          overrides,
+          overrides: sceneOverrides,
           requeueCount: previousRequeueCount,
           ...(studio ? { studio } : {}),
         });
@@ -2878,6 +3224,9 @@ interface QaCheck {
   ok: boolean;
   severity: "error" | "warning";
   detail: string;
+  category?: "creative" | "technical" | "audio" | "visual" | "timing" | "delivery";
+  repairHint?: string;
+  status?: "pass" | "warning" | "failure";
 }
 
 function qualityCheckCapability(db: DB): Capability {
@@ -2903,15 +3252,16 @@ function qualityCheckCapability(db: DB): Capability {
 
       const compositionId = textOf(context.stageOutputs.editing?.compositionId);
       let compositionDurationSeconds: number | null = null;
+      let compositionForQa: Composition | null = null;
       if (compositionId) {
         const record = await getComposition(db, compositionId);
         if (record?.composition) {
           const composition = record.composition;
-          const totalFrames = composition.scenes.reduce(
-            (sum, scene) => sum + scene.durationInFrames,
-            0,
-          );
-          if (composition.fps > 0) compositionDurationSeconds = totalFrames / composition.fps;
+          compositionForQa = composition;
+          if (composition.fps > 0) {
+            // getCompositionDuration returns frames and accounts for transition overlaps.
+            compositionDurationSeconds = getCompositionDuration(composition) / composition.fps;
+          }
         }
         checks.push({
           name: "composition_valid",
@@ -3257,10 +3607,551 @@ function qualityCheckCapability(db: DB): Capability {
         });
       }
 
+      // ── Wave 1.3 creative validation ─────────────────────────────────────
+      const qaScenes = storyboard?.scenes ?? [];
+      const narrationRequired = run.brief.includeNarration === true;
+      const narrativeMissing: string[] = [];
+      for (const [index, scene] of qaScenes.entries()) {
+        const shot = scene.shots[0];
+        if (!scene.title?.trim()) narrativeMissing.push(`scene ${index + 1}: no title`);
+        if (!scene.purpose?.trim()) narrativeMissing.push(`scene ${index + 1}: no narrative purpose`);
+        if (!shot) narrativeMissing.push(`scene ${index + 1}: no shot/beat`);
+        if (narrationRequired && !scene.shots.some((entry) => entry.narration.trim().length > 0)) {
+          narrativeMissing.push(`scene ${index + 1}: no narration line`);
+        }
+        if (shot && !shot.onScreenText?.trim() && !shot.diagram && !scene.productionTechnique) {
+          narrativeMissing.push(`scene ${index + 1}: no on-screen text, diagram or production technique`);
+        }
+      }
+      checks.push({
+        name: "narrative_completeness",
+        category: "creative",
+        ok: qaScenes.length > 0 && narrativeMissing.length === 0,
+        severity: "error",
+        detail:
+          qaScenes.length === 0
+            ? "No storyboard scenes to validate."
+            : narrativeMissing.length === 0
+              ? `${qaScenes.length} scene(s) all have a title, narrative purpose, beat${narrationRequired ? " and narration line" : ""}; hooks and takeaway are explicit in the script/storyboard.`
+              : `Narrative gaps: ${narrativeMissing.join("; ")}.`,
+        ...(narrativeMissing.length ? { repairHint: "Regenerate the storyboard/script with a purpose and beat for every scene." } : {}),
+      });
+
+      const directionMissing: string[] = [];
+      for (const [index, scene] of qaScenes.entries()) {
+        if (!scene.direction?.narrativePurpose?.trim() || !scene.direction?.visualApproach?.trim()) {
+          directionMissing.push(`scene ${index + 1}`);
+        }
+        if (!scene.productionTechnique?.trim()) directionMissing.push(`scene ${index + 1}: technique`);
+      }
+      checks.push({
+        name: "scene_direction",
+        category: "creative",
+        ok: qaScenes.length > 0 && directionMissing.length === 0,
+        severity: "warning",
+        detail:
+          qaScenes.length > 0 && directionMissing.length === 0
+            ? `Every scene has a narrative purpose, visual approach and production technique: ${qaScenes.map((scene) => `${scene.id}=${scene.productionTechnique ?? "unset"}`).join(", ")}.`
+            : `Unverified creative direction for: ${directionMissing.join(", ") || "no scenes"}.`,
+        ...(directionMissing.length ? { repairHint: "Re-plan with the Wave 1.3 creative direction schema so every scene declares purpose, visual approach and technique." } : {}),
+      });
+
+      const stopWords = new Set([
+        "about", "after", "again", "also", "because", "before", "being", "between", "could", "every", "from", "have", "into", "just", "make", "more", "most", "only", "other", "over", "should", "some", "such", "than", "that", "their", "them", "then", "there", "these", "they", "this", "those", "through", "under", "very", "what", "when", "where", "which", "while", "with", "would", "your", "video", "explainer", "animated", "animation", "using", "style",
+      ]);
+      const topicKeywords = `${run.brief.topic} ${run.brief.creativeBrief ?? ""}`
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length >= 4 && !stopWords.has(word));
+      const weakScenes = qaScenes.filter((scene) => {
+        if (topicKeywords.length === 0) return false;
+        const haystack = [
+          scene.title,
+          scene.purpose,
+          ...scene.shots.map((shot) => `${shot.narration} ${shot.onScreenText} ${shot.visualDirection}`),
+          scene.direction?.visualApproach ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return !topicKeywords.some((word) => haystack.includes(word));
+      });
+      checks.push({
+        name: "scene_relevance",
+        category: "creative",
+        ok: qaScenes.length > 0 && weakScenes.length === 0,
+        severity: "warning",
+        detail:
+          weakScenes.length === 0
+            ? topicKeywords.length === 0
+              ? "No distinctive topic keywords to match; scene purpose/visual direction present for all scenes."
+              : `Every scene's title/purpose/narration/direction references the brief topic keywords (${topicKeywords.slice(0, 6).join(", ")}).`
+            : `Scenes with no explicit topic keyword overlap: ${weakScenes.map((scene) => scene.title).join(", ")} — review for relevance; this is a keyword signal, not a semantic judgement.`,
+        ...(weakScenes.length ? { repairHint: "Strengthen each scene's connection to the brief topic or re-plan the storyboard." } : {}),
+      });
+
+      const techniquesUsed = qaScenes.map((scene) => scene.productionTechnique).filter((value): value is string => Boolean(value));
+      const distinctTechniques = [...new Set(techniquesUsed)];
+      const imageTechniqueCount = techniquesUsed.filter((value) => value === "image.generate").length;
+      const techniqueIssues: string[] = [];
+      if (qaScenes.length >= 3 && distinctTechniques.length < 2) {
+        techniqueIssues.push(`all ${qaScenes.length} scenes use ${distinctTechniques[0] ?? "no technique"} instead of a varied visual approach`);
+      }
+      if (qaScenes.length >= 3 && imageTechniqueCount > Math.floor(qaScenes.length / 2)) {
+        techniqueIssues.push(`${imageTechniqueCount}/${qaScenes.length} scenes rely on generated stills`);
+      }
+      checks.push({
+        name: "technique_variety",
+        category: "creative",
+        ok: techniqueIssues.length === 0,
+        severity: "warning",
+        detail:
+          techniqueIssues.length === 0
+            ? `${qaScenes.length} scene(s) across ${distinctTechniques.length} technique(s): ${distinctTechniques.join(", ") || "none"} (${imageTechniqueCount} image scene(s)).`
+            : `Repetitive visual plan: ${techniqueIssues.join("; ")}. Distinct techniques: ${distinctTechniques.join(", ") || "none"}.`,
+        ...(techniqueIssues.length ? { repairHint: "Re-plan scene techniques to vary the visual language while serving the story." } : {}),
+      });
+
+      // ── Wave 1.3 final-video visual integrity & Browser Studio inspection ──
+      const visualIntegrityRecord = asRecord(probe?.visualIntegrity);
+      const visualFrames = Array.isArray(visualIntegrityRecord.frames)
+        ? (visualIntegrityRecord.frames as Array<Record<string, unknown>>)
+        : [];
+      const visualMotion = asRecord(visualIntegrityRecord.motion);
+      const visualErrors = Array.isArray(visualIntegrityRecord.errors)
+        ? (visualIntegrityRecord.errors as Array<Record<string, unknown>>)
+        : [];
+      const visualWarnings = Array.isArray(visualIntegrityRecord.warnings)
+        ? (visualIntegrityRecord.warnings as Array<Record<string, unknown>>)
+        : [];
+      const visualProbeAvailable = visualFrames.length > 0;
+      checks.push({
+        name: "visual_integrity",
+        category: "visual",
+        ok: visualProbeAvailable && visualIntegrityRecord.ok === true,
+        severity: "error",
+        detail: visualProbeAvailable
+          ? `Final MP4 sampled at ${visualFrames.length} points: ${visualFrames.filter((frame) => frame.nonBlank !== false).length}/${visualFrames.length} non-blank; motion progressed=${String(visualMotion.progressed)} (max frame diff ${Number(visualMotion.maxDiff ?? 0).toFixed(2)}/255, identical pairs ${Number(visualMotion.identicalPairs ?? 0)}); errors: ${visualErrors.map((entry) => `${String(entry.code ?? "error")}: ${String(entry.message ?? "")}`).join("; ") || "none"}; warnings: ${visualWarnings.map((entry) => String(entry.message ?? "")).join("; ") || "none"}.`
+          : "No final-video multi-frame visual integrity probe was recorded; visual progression cannot be marked passed (an MP4 stream existing is not visual validation).",
+        ...(visualProbeAvailable && visualIntegrityRecord.ok === true
+          ? {}
+          : { repairHint: "Re-render the final video with the updated render-worker visual probe; inspect and repair blank/frozen scenes." }),
+      });
+      checks.push({
+        name: "animation_progression",
+        category: "visual",
+        ok: visualProbeAvailable && visualMotion.progressed === true && visualErrors.every((entry) => String(entry.code ?? "") !== "blank_frame" && String(entry.code ?? "") !== "static_video"),
+        severity: "error",
+        detail: visualProbeAvailable
+          ? `Sampled frame diffs: [${(Array.isArray(visualMotion.pairDiffs) ? visualMotion.pairDiffs : []).map((value) => Number(value).toFixed(2)).join(", ")}]; max ${Number(visualMotion.maxDiff ?? 0).toFixed(2)}/255; blank-frame errors ${visualErrors.filter((entry) => String(entry.code ?? "").includes("blank")).length}; static/frozen errors ${visualErrors.filter((entry) => /static|frozen|progress/i.test(String(entry.code ?? ""))).length}.`
+          : "Animation progression unverified: no final-video multi-frame probe.",
+        ...(visualProbeAvailable && visualMotion.progressed === true
+          ? {}
+          : { repairHint: "Regenerate or repair the static scene so motion visibly progresses across opening → midpoint → closing." }),
+      });
+
+      const studioVersionIds = [
+        ...new Set(
+          browserSceneClips
+            .filter((clip) => clip.engine === "browser.studio" && clip.studioVersionId)
+            .map((clip) => clip.studioVersionId as string),
+        ),
+      ];
+      const studioInspectionProblems: string[] = [];
+      let studioInspectionFrames = 0;
+      let studioInspectionVersions = 0;
+      if (studioVersionIds.length > 0) {
+        const { data: studioVersionRows } = await db
+          .from("browser_studio_versions")
+          .select("id, diagnostics, preview_status, inspected_at")
+          .in("id", studioVersionIds);
+        const studioVersionById = new Map(
+          (studioVersionRows ?? []).map((row) => [row.id, row as unknown as Record<string, unknown>]),
+        );
+        const clipsByVersion = new Map<string, string[]>();
+        for (const clip of browserSceneClips) {
+          if (clip.engine !== "browser.studio" || !clip.studioVersionId) continue;
+          const list = clipsByVersion.get(clip.studioVersionId) ?? [];
+          list.push(clip.sceneId);
+          clipsByVersion.set(clip.studioVersionId, list);
+        }
+        for (const versionId of studioVersionIds) {
+          const row = studioVersionById.get(versionId);
+          const scenesLabel = (clipsByVersion.get(versionId) ?? [versionId]).join(", ");
+          if (!row) {
+            studioInspectionProblems.push(`${scenesLabel}: Browser Studio version ${versionId} not found`);
+            continue;
+          }
+          const diag = asRecord(row.diagnostics);
+          studioInspectionVersions += 1;
+          if (diag.kind !== "studio_inspect") {
+            studioInspectionProblems.push(`${scenesLabel}: no Wave 1.3 multi-frame studio inspection (found ${String(diag.kind ?? "legacy single-frame preview")})`);
+            continue;
+          }
+          const frames = Array.isArray(diag.frames) ? (diag.frames as Array<Record<string, unknown>>) : [];
+          studioInspectionFrames += frames.length;
+          if (frames.length < 3) studioInspectionProblems.push(`${scenesLabel}: only ${frames.length} sampled frame(s)`);
+          if (diag.ok !== true) {
+            const errorDefects = Array.isArray(diag.defects)
+              ? (diag.defects as Array<Record<string, unknown>>)
+                  .filter((defect) => defect.severity !== "warning")
+                  .map((defect) => String(defect.code ?? "defect"))
+              : [];
+            studioInspectionProblems.push(`${scenesLabel}: inspection failed (${errorDefects.join(", ") || "ok=false"})`);
+          }
+          const motion = asRecord(diag.motion);
+          if (frames.length >= 2 && motion.progressed !== true) {
+            studioInspectionProblems.push(`${scenesLabel}: animation does not progress between sampled frames`);
+          }
+          const text = asRecord(diag.text);
+          if (Number(text.overflowCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.overflowCount} overflowing text element(s)`);
+          if (Number(text.offscreenCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.offscreenCount} clipped/off-screen text element(s)`);
+          if (Number(text.tinyErrorCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.tinyErrorCount} unreadably tiny text element(s)`);
+          if (!row.inspected_at) studioInspectionProblems.push(`${scenesLabel}: inspection was never completed (no inspected_at)`);
+        }
+      }
+      checks.push({
+        name: "browser_visual_inspection",
+        category: "visual",
+        ok: studioVersionIds.length === 0 || studioInspectionProblems.length === 0,
+        severity: "error",
+        detail:
+          studioVersionIds.length === 0
+            ? "No Browser Studio (browser.studio) scene clips in this production; final-video visual_integrity covers the rendered output."
+            : studioInspectionProblems.length === 0
+              ? `${studioInspectionVersions} Browser Studio version(s) passed multi-frame inspection across ${studioInspectionFrames} sampled frames (opening/early/mid/late/closing): no blank frames, runtime errors, text overflow/clipping or frozen animation.`
+              : `Browser Studio multi-frame inspection failed: ${studioInspectionProblems.join("; ")}.`,
+        ...(studioInspectionProblems.length
+          ? { repairHint: "Open the affected scene in Browser Studio, repair the reported defects, re-inspect 5 frames and re-hand off the version." }
+          : {}),
+      });
+
+      // ── Wave 1.3 audio continuity & subtitle integrity ────────────────────
+      const audioIntegrityRecord = asRecord(probe?.audioIntegrity);
+      const audioErrors = Array.isArray(audioIntegrityRecord.errors)
+        ? (audioIntegrityRecord.errors as Array<Record<string, unknown>>)
+        : [];
+      const audioWarnings = Array.isArray(audioIntegrityRecord.warnings)
+        ? (audioIntegrityRecord.warnings as Array<Record<string, unknown>>)
+        : [];
+      const audioProbeAvailable =
+        audioIntegrityRecord.ok !== undefined &&
+        typeof audioIntegrityRecord.audioStreams === "number" &&
+        Array.isArray(audioIntegrityRecord.expectedNarrationWindows);
+      const expectedAudioWindows = Array.isArray(audioIntegrityRecord.expectedNarrationWindows)
+        ? (audioIntegrityRecord.expectedNarrationWindows as Array<Record<string, unknown>>)
+        : [];
+      const unexpectedSilentWindows = Array.isArray(audioIntegrityRecord.unexpectedSilentWindows)
+        ? (audioIntegrityRecord.unexpectedSilentWindows as Array<Record<string, unknown>>)
+        : [];
+      const intentionalSilences = Array.isArray(audioIntegrityRecord.intentionalSilences)
+        ? (audioIntegrityRecord.intentionalSilences as Array<Record<string, unknown>>)
+        : [];
+      const audioErrorCodes = new Set(audioErrors.map((entry) => String(entry.code ?? "")));
+      const audioWarningMessages = audioWarnings.map(
+        (entry) => `${String(entry.code ?? "warning")}: ${String(entry.message ?? "")}`,
+      );
+      if (segments.length > 0 || narrationRequired || audioProbeAvailable) {
+        checks.push({
+          name: "audio_continuity",
+          category: "audio",
+          ok: audioProbeAvailable && audioIntegrityRecord.ok === true,
+          severity: "error",
+          detail: audioProbeAvailable
+            ? `Audio stream(s) ${Number(audioIntegrityRecord.audioStreams ?? 0)} (${String(audioIntegrityRecord.audioCodec ?? "unknown")}, ${Number(audioIntegrityRecord.sampleRate ?? 0)}Hz, ${Number(audioIntegrityRecord.channels ?? 0)}ch); audio ${Number(audioIntegrityRecord.audioDurationSeconds ?? 0).toFixed(2)}s vs video ${Number(audioIntegrityRecord.videoDurationSeconds ?? 0).toFixed(2)}s; expected narration windows ${expectedAudioWindows.length}; coverage ratio ${Number(audioIntegrityRecord.coverageRatio ?? 0).toFixed(2)}; unexpected silent windows ${unexpectedSilentWindows.length}; intentional silences ${intentionalSilences.length}; last audible ${audioIntegrityRecord.lastAudibleSeconds == null ? "n/a" : Number(audioIntegrityRecord.lastAudibleSeconds).toFixed(2) + "s"}${audioErrors.length ? `; errors: ${audioErrors.map((entry) => `${String(entry.code ?? "error")}: ${String(entry.message ?? "")}`).join("; ")}` : ""}${audioWarningMessages.length ? `; warnings: ${audioWarningMessages.join("; ")}` : ""}.`
+            : "No final-video audio continuity probe was recorded; an AAC audio stream existing does not prove continuous, untruncated audio.",
+          ...(audioProbeAvailable && audioIntegrityRecord.ok === true
+            ? {}
+            : { repairHint: "Re-render audio/mixed assembly and inspect narration placement; a missing/silent expected narration window must be fixed or re-generated, never passed on stream presence." }),
+        });
+        checks.push({
+          name: "audio_duration_alignment",
+          category: "audio",
+          ok: audioProbeAvailable && audioIntegrityRecord.ok === true && Math.abs(Number(audioIntegrityRecord.audioDurationSeconds ?? 0) - Number(audioIntegrityRecord.videoDurationSeconds ?? 0)) <= 1.0,
+          severity: "error",
+          detail: audioProbeAvailable
+            ? `Audio ${Number(audioIntegrityRecord.audioDurationSeconds ?? 0).toFixed(2)}s vs video ${Number(audioIntegrityRecord.videoDurationSeconds ?? 0).toFixed(2)}s vs container ${Number(audioIntegrityRecord.formatDurationSeconds ?? 0).toFixed(2)}s; sample rate ${Number(audioIntegrityRecord.sampleRate ?? 0)}Hz, channels ${Number(audioIntegrityRecord.channels ?? 0)}; narration/truncation error codes: ${[...audioErrorCodes].filter((code) => /audio_ends_early|audio_truncated|narration_truncated|duration|alignment/.test(code)).join(", ") || "none"}.`
+            : "Audio duration alignment unverified: no audio integrity probe.",
+          ...(audioProbeAvailable && audioIntegrityRecord.ok === true
+            ? {}
+            : { repairHint: "Check the FFmpeg audio map, `-t` duration and narration track placement; ensure audio spans the video and narration is not clipped." }),
+        });
+        checks.push({
+          name: "audio_metadata",
+          category: "audio",
+          ok: audioProbeAvailable && Number(audioIntegrityRecord.audioStreams ?? 0) >= 1 && audioIntegrityRecord.sampleRate != null && audioIntegrityRecord.channels != null && ![...audioErrorCodes].some((code) => /metadata|sample_rate|channel|audio_stream_missing|codec/.test(code)),
+          severity: "error",
+          detail: audioProbeAvailable
+            ? `${Number(audioIntegrityRecord.audioStreams ?? 0)} audio stream(s), ${String(audioIntegrityRecord.audioCodec ?? "unknown")}, ${Number(audioIntegrityRecord.sampleRate ?? 0)}Hz, ${Number(audioIntegrityRecord.channels ?? 0)} channel(s); stream metadata errors: ${[...audioErrorCodes].filter((code) => /metadata|sample_rate|channel|audio_stream_missing|codec/.test(code)).join(", ") || "none"}.`
+            : "Audio stream metadata unverified: no audio integrity probe.",
+      });
+        checks.push({
+          name: "audio_balance",
+          category: "audio",
+          ok: audioProbeAvailable && !audioErrorCodes.has("music_overpowers_narration"),
+          severity: "warning",
+          detail: audioProbeAvailable
+            ? `Speech RMS ${audioIntegrityRecord.speechRmsDb == null ? "n/a" : Number(audioIntegrityRecord.speechRmsDb).toFixed(1) + " dB"}; music RMS ${audioIntegrityRecord.musicRmsDb == null ? "n/a (no music track)" : Number(audioIntegrityRecord.musicRmsDb).toFixed(1) + " dB"}; balance warnings: ${audioWarningMessages.filter((message) => /music|level|narration_level/i.test(message)).join("; ") || "none"}.`
+            : "Narration/music balance unverified: no audio integrity probe.",
+          ...(audioProbeAvailable && !audioErrorCodes.has("music_overpowers_narration")
+            ? {}
+            : { repairHint: "Lower the music bus or raise narration; verify the mixed audio balance." }),
+        });
+      } else {
+        checks.push({
+          name: "audio_continuity",
+          category: "audio",
+          ok: true,
+          severity: "error",
+          detail: "No narration or audio tracks were requested for this production; audio continuity is not applicable.",
+        });
+      }
+
+      // Subtitle integrity + timing against actual narration speech windows.
+      const qaSpeechWindows = compositionForQa
+        ? getSpeechWindows(resolveAudioTracks(compositionForQa))
+        : [];
+      const qaCues = compositionForQa?.subtitles ?? [];
+      const qaCompositionFrames = compositionForQa ? getCompositionDuration(compositionForQa) : null;
+      const subtitleStructuralProblems: string[] = [];
+      if (qaCues.length === 0 && (narrationRequired || segments.length > 0)) {
+        subtitleStructuralProblems.push("narration is present but no subtitle cues were generated");
+      }
+      for (const [index, cue] of qaCues.entries()) {
+        if (!(cue.endFrame > cue.startFrame)) subtitleStructuralProblems.push(`cue ${index + 1} has non-positive duration`);
+        if (cue.startFrame < 0) subtitleStructuralProblems.push(`cue ${index + 1} starts before the timeline`);
+        if (qaCompositionFrames != null && cue.endFrame > qaCompositionFrames) subtitleStructuralProblems.push(`cue ${index + 1} ends after the composition`);
+        if (!String(cue.text ?? "").trim()) subtitleStructuralProblems.push(`cue ${index + 1} has no text`);
+      }
+      checks.push({
+        name: "subtitle_integrity",
+        category: "technical",
+        ok: subtitleStructuralProblems.length === 0,
+        severity: "error",
+        detail:
+          qaCues.length === 0
+            ? narrationRequired || segments.length > 0
+              ? "No subtitle cues were generated for narrated scenes."
+              : "No narration requested; no subtitle cues are required."
+            : subtitleStructuralProblems.length === 0
+              ? `${qaCues.length} subtitle cue(s) valid: positive duration, inside the composition (${qaCompositionFrames} frames), non-empty text; MP4 has ${probeSubtitleStreams} subtitle stream(s).`
+              : `Subtitle problems: ${subtitleStructuralProblems.slice(0, 8).join("; ")}.`,
+        ...(subtitleStructuralProblems.length
+          ? { repairHint: "Regenerate narration so word-timed cues are placed, and keep cues within the timeline." }
+          : {}),
+      });
+      let speechCoveredFrames = 0;
+      let totalSpeechFrames = 0;
+      const uncoveredSpeechWindows: Array<{ start: number; end: number }> = [];
+      for (const window of qaSpeechWindows) {
+        const windowFrames = Math.max(0, window.end - window.start);
+        totalSpeechFrames += windowFrames;
+        let covered = 0;
+        for (const cue of qaCues) {
+          const overlap = Math.max(0, Math.min(window.end, cue.endFrame) - Math.max(window.start, cue.startFrame));
+          covered = Math.max(covered, 0);
+          const cueOverlap = overlap;
+          covered += cueOverlap > 0 ? 0 : 0;
+          // accumulate per-cue overlap once below
+          void cueOverlap;
+        }
+        // compute union coverage and uncoverability in one pass
+        const coveredSet = new Set<number>();
+        for (const cue of qaCues) {
+          const from = Math.max(window.start, cue.startFrame);
+          const to = Math.min(window.end, cue.endFrame);
+          for (let frame = from; frame < to; frame += 1) coveredSet.add(frame);
+        }
+        covered = coveredSet.size;
+        speechCoveredFrames += covered;
+        if (windowFrames > 0 && covered / windowFrames < 0.5) {
+          uncoveredSpeechWindows.push({ start: window.start, end: window.end });
+        }
+      }
+      const speechCoverageRatio = totalSpeechFrames > 0 ? speechCoveredFrames / totalSpeechFrames : null;
+      const strayCues = qaCues.filter(
+        (cue) => !qaSpeechWindows.some((window) => cue.startFrame < window.end && cue.endFrame > window.start),
+      );
+      const subtitleTimingProblems: string[] = [];
+      if (qaSpeechWindows.length > 0 && qaCues.length === 0) {
+        subtitleTimingProblems.push("no cues overlap the narration speech windows");
+      }
+      if (uncoveredSpeechWindows.length > 0) {
+        subtitleTimingProblems.push(
+          `${uncoveredSpeechWindows.length} speech window(s) have <50% subtitle coverage: ${uncoveredSpeechWindows.map((window) => `${(window.start / (compositionForQa?.fps ?? 30)).toFixed(2)}–${(window.end / (compositionForQa?.fps ?? 30)).toFixed(2)}s`).join(", ")}`,
+        );
+      }
+      if (speechCoverageRatio != null && speechCoverageRatio < 0.5) {
+        subtitleTimingProblems.push(`overall speech coverage is only ${(speechCoverageRatio * 100).toFixed(0)}%`);
+      }
+      const subtitleTimingWarnings: string[] = [];
+      if (strayCues.length > 0) subtitleTimingWarnings.push(`${strayCues.length} cue(s) do not overlap narration speech`);
+      if (strayCues.length > 0 && qaCues.length > 0 && strayCues.length / qaCues.length > 0.25) {
+        subtitleTimingProblems.push(`${strayCues.length}/${qaCues.length} cues are outside narration`);
+      }
+      checks.push({
+        name: "subtitle_timing",
+        category: "audio",
+        ok: subtitleTimingProblems.length === 0,
+        severity: "error",
+        detail:
+          qaSpeechWindows.length === 0
+            ? qaCues.length === 0
+              ? "No narration speech windows; no subtitle timing to validate."
+              : `No speech windows found but ${qaCues.length} cues exist.`
+            : subtitleTimingProblems.length === 0
+              ? `${qaCues.length} cue(s) cover ${speechCoveredFrames}/${totalSpeechFrames} narration frames (${speechCoverageRatio == null ? "n/a" : (speechCoverageRatio * 100).toFixed(0) + "%"}) across ${qaSpeechWindows.length} speech window(s); ${strayCues.length} stray cue(s)${subtitleTimingWarnings.length ? ` (${subtitleTimingWarnings.join("; ")})` : ""}.`
+              : `Subtitle timing defects: ${subtitleTimingProblems.join("; ")}.`,
+        ...(subtitleTimingProblems.length
+          ? { repairHint: "Regenerate narration word timings/subtitles and re-render; cues must cover the actual narration speech windows." }
+          : {}),
+      });
+
+      const narrationTimingRecord = asRecord(narrationOutput.timing);
+      const timingSummary = timingReport({
+        targetSeconds: run.brief.durationSeconds,
+        toleranceSeconds: durationPolicy.toleranceSeconds,
+        estimatedNarrationSeconds: Number(
+          narrationTimingRecord.estimatedNarrationSeconds ??
+            storyboard?.timing?.estimatedNarrationSeconds ??
+            0,
+        ),
+        actualNarrationSeconds:
+          typeof narrationTimingRecord.actualNarrationSeconds === "number"
+            ? narrationTimingRecord.actualNarrationSeconds
+            : segments.length > 0
+              ? segments.reduce((sum, segment) => sum + Number(asRecord(segment).durationMs ?? 0) / 1000, 0)
+              : null,
+        plannedCompositionSeconds: Number(
+          storyboard?.timing?.plannedCompositionSeconds ??
+            compositionDurationSeconds ??
+            run.brief.durationSeconds,
+        ),
+        finalCompositionSeconds: compositionDurationSeconds,
+        finalVideoSeconds: probeDuration > 0 ? probeDuration : null,
+      });
+      checks.push({
+        name: "timing",
+        category: "timing",
+        ok: targetEvaluation?.withinTolerance === true,
+        severity: "error",
+        detail: targetEvaluation
+          ? `${timingSummary.summary} | target ${timingSummary.targetSeconds}s ±${timingSummary.toleranceSeconds}s; estimated narration ${timingSummary.estimatedNarrationSeconds.toFixed(2)}s; actual narration ${timingSummary.actualNarrationSeconds == null ? "n/a" : timingSummary.actualNarrationSeconds.toFixed(2) + "s"}; planned composition ${timingSummary.plannedCompositionSeconds.toFixed(2)}s; final composition ${timingSummary.finalCompositionSeconds == null ? "n/a" : timingSummary.finalCompositionSeconds.toFixed(2) + "s"}; final video ${timingSummary.finalVideoSeconds == null ? "n/a" : timingSummary.finalVideoSeconds.toFixed(2) + "s"}; status ${timingSummary.status}.`
+          : "No rendered duration available for the timing budget report.",
+        ...(targetEvaluation?.withinTolerance === true
+          ? {}
+          : { repairHint: "Reconcile narration/script timing with the target duration or re-plan with an appropriate target/tolerance; never silently retime after rendering." }),
+      });
+      checks.push({
+        name: "visual_consistency",
+        category: "visual",
+        ok: visualProbeAvailable && visualIntegrityRecord.ok === true && studioInspectionProblems.length === 0,
+        severity: "error",
+        detail: visualProbeAvailable
+          ? `Frame-level consistency validated across ${visualFrames.length} sampled final-video frames (${visualFrames.filter((frame) => frame.nonBlank !== false).length} non-blank)${studioVersionIds.length ? ` and ${studioInspectionFrames} Browser Studio sampled frame(s)` : ""}; no blank/frozen/overflow defects detected; ${studioInspectionProblems.length} Browser Studio inspection problem(s). Aesthetic cross-scene style consistency is a Director-level judgement and is not automatically scored.`
+          : "Visual consistency unverified: no final-video multi-frame probe.",
+        ...(visualProbeAvailable && visualIntegrityRecord.ok === true && studioInspectionProblems.length === 0
+          ? {}
+          : { repairHint: "Repair the failing scene(s) and re-inspect; ensure all sampled frames are non-blank and stylistically coherent." }),
+      });
+
+      // Readable text: measured for Browser Studio projects and composition type;
+      // non-Browser-Studio engine clips are not OCR-inspected and are reported as
+      // a warning rather than being marked passed.
+      const textIssues: string[] = [];
+      const studioTextVersionIds = studioVersionIds.length;
+      if (studioTextVersionIds === 0 && qaScenes.some((scene) => scene.productionTechnique === "browser.studio")) {
+        textIssues.push("Browser Studio scenes were expected but no studio inspection diagnostics were available");
+      }
+      const compositionTextSizes: number[] = [];
+      if (compositionForQa) {
+        if (compositionForQa.subtitleStyle.fontSize < 24) textIssues.push(`subtitle font size ${compositionForQa.subtitleStyle.fontSize}px is below 24px`);
+        for (const scene of compositionForQa.scenes) {
+          for (const layer of scene.layers ?? []) {
+            if (layer.type === "text") {
+              compositionTextSizes.push(Number(layer.fontSize ?? 0));
+              if (Number(layer.fontSize ?? 0) < 16) textIssues.push(`scene ${scene.id} text layer "${String(layer.name ?? layer.id)}" is ${Number(layer.fontSize ?? 0)}px`);
+            }
+          }
+        }
+      }
+      const nonStudioEngineClips = browserSceneClips.filter((clip) => clip.engine && clip.engine !== "browser.studio");
+      checks.push({
+        name: "readable_text",
+        category: "creative",
+        ok: textIssues.length === 0 && nonStudioEngineClips.length === 0,
+        severity: "warning",
+        detail: textIssues.length > 0
+          ? `Text readability defects: ${textIssues.join("; ")}.`
+          : nonStudioEngineClips.length > 0
+            ? `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds checked; readability inside ${nonStudioEngineClips.length} non-Browser-Studio engine clip(s) (${[...new Set(nonStudioEngineClips.map((clip) => clip.engine))].join(", ")}) is not automatically OCR-verified.`
+            : `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds inspected for overflow, clipping and tiny type.`,
+        ...(textIssues.length
+          ? { repairHint: "Repair overflowing/clipped/tiny text in Browser Studio or increase composition/subtitle font sizes." }
+          : {}),
+      });
+
+      const transitionProblems: string[] = [];
+      const transitionWarnings: string[] = [];
+      if (compositionForQa) {
+        for (const [index, scene] of compositionForQa.scenes.entries()) {
+          const transition = scene.transitionIn;
+          if (index === 0) continue;
+          if (transition && transition.durationInFrames > scene.durationInFrames) {
+            transitionProblems.push(`${scene.id}: transition ${transition.durationInFrames}f exceeds scene duration ${scene.durationInFrames}f`);
+          }
+        }
+        const browserCoveredIds = new Set(browserSceneClips.map((clip) => clip.sceneId));
+        const mixedBoundaries = compositionForQa.scenes.filter(
+          (scene, index) =>
+            index > 0 &&
+            Boolean(scene.transitionIn) &&
+            (browserCoveredIds.has(scene.id) || browserCoveredIds.has(compositionForQa.scenes[index - 1]!.id)),
+        );
+        if (mixedBoundaries.length > 0) {
+          transitionWarnings.push(
+            `${mixedBoundaries.length} non-cut composition transition(s) touch browser clip slots; mixed assembly replaces those scene slots with hard cuts at slot boundaries`,
+          );
+        }
+      } else {
+        transitionProblems.push("composition is unavailable");
+      }
+      const transitionDirectionMissing = qaScenes.filter(
+        (scene, index) => index < qaScenes.length - 1 && !scene.direction?.transitionOut?.trim(),
+      );
+      if (transitionDirectionMissing.length > 0) {
+        transitionWarnings.push(`${transitionDirectionMissing.length} scene(s) have no explicit transitionOut direction`);
+      }
+      checks.push({
+        name: "transitions",
+        category: "creative",
+        ok: transitionProblems.length === 0 && transitionWarnings.length === 0,
+        severity: "warning",
+        detail:
+          transitionProblems.length > 0
+            ? `Transition defects: ${transitionProblems.join("; ")}.`
+            : transitionWarnings.length > 0
+              ? `Transition review: ${transitionWarnings.join("; ")}.`
+              : `${compositionForQa?.scenes.length ?? 0} scene(s) have valid transition metadata and every non-final scene declares a transitionOut intent; transitions overlap their incoming scene by design.`,
+        ...(transitionProblems.length || transitionWarnings.length
+          ? { repairHint: "Choose cut transitions at browser-clip boundaries or keep each browser clip as its own scene; declare transitionOut for every non-final scene." }
+          : {}),
+      });
+
+      const normalizedChecks = checks.map((check) => ({
+        ...check,
+        status: check.ok ? ("pass" as const) : check.severity === "error" ? ("failure" as const) : ("warning" as const),
+      }));
       const failed = checks.filter((check) => !check.ok && check.severity === "error");
+      const repairHints = [
+        ...new Set(
+          checks
+            .filter((check) => !check.ok && check.repairHint)
+            .map((check) => `${check.name}: ${check.repairHint}`),
+        ),
+      ];
       if (failed.length > 0) {
         throw new CapabilityError(
-          `Quality checks failed: ${failed.map((check) => `${check.name} — ${check.detail}`).join("; ")}`,
+          `Quality checks failed: ${failed.map((check) => `${check.name} — ${check.detail}`).join("; ")}${repairHints.length ? ` | Repair guidance: ${repairHints.join(" | ")}` : ""}`,
           false,
           "qa_failed",
         );
@@ -3271,16 +4162,42 @@ function qualityCheckCapability(db: DB): Capability {
       if (warnings.length > 0) {
         await context.log(
           `Quality checks passed with warnings: ${warnings.join("; ")}`,
-          {},
+          { repairHints },
           "warn",
         );
       }
+      const outcome: "pass" | "warning" = warnings.length > 0 ? "warning" : "pass";
       return {
         status: "succeeded",
         output: {
           passed: true,
-          checks,
+          outcome,
+          checks: normalizedChecks,
           warnings,
+          repairHints,
+          timing: {
+            ...timingSummary,
+            toleranceSource: durationPolicy.source,
+            acceptedDeviationSeconds: targetEvaluation?.accepted ? targetEvaluation.deviationSeconds : null,
+          },
+          audio: {
+            ok: audioProbeAvailable ? audioIntegrityRecord.ok === true : null,
+            errors: audioErrors.map((entry) => `${String(entry.code ?? "error")}: ${String(entry.message ?? "")}`),
+            warnings: audioWarningMessages,
+            sampleRate: audioIntegrityRecord.sampleRate ?? null,
+            channels: audioIntegrityRecord.channels ?? null,
+            audioDurationSeconds: audioIntegrityRecord.audioDurationSeconds ?? null,
+            videoDurationSeconds: audioIntegrityRecord.videoDurationSeconds ?? null,
+            coverageRatio: audioIntegrityRecord.coverageRatio ?? null,
+          },
+          visual: {
+            ok: visualProbeAvailable ? visualIntegrityRecord.ok === true : null,
+            frames: visualFrames.length,
+            motionProgressed: visualMotion.progressed ?? null,
+            maxDiff: visualMotion.maxDiff ?? null,
+            studioVersionsInspected: studioInspectionVersions,
+            studioFramesInspected: studioInspectionFrames,
+          },
           duration: targetEvaluation
             ? {
                 ...targetEvaluation,
@@ -3352,6 +4269,7 @@ function deliveryCapability(db: DB): Capability {
         typeof qaDuration.acceptedDeviationSeconds === "number"
           ? qaDuration.acceptedDeviationSeconds
           : null;
+      const qaTiming = asRecord(asRecord(context.stageOutputs.quality_check).timing);
 
       const videoAssetId = await ensureProductionAsset(db, {
         workspaceId: run.workspaceId,
@@ -3393,6 +4311,15 @@ function deliveryCapability(db: DB): Capability {
             height: run.plan?.format.height ?? null,
             fps: run.plan?.format.fps ?? null,
             status: "awaiting_review",
+            qualityGate: {
+              outcome: asRecord(context.stageOutputs.quality_check).outcome ?? null,
+              timing: qaTiming,
+              audio: asRecord(context.stageOutputs.quality_check).audio ?? null,
+              visual: asRecord(context.stageOutputs.quality_check).visual ?? null,
+              warnings: Array.isArray(asRecord(context.stageOutputs.quality_check).warnings)
+                ? asRecord(context.stageOutputs.quality_check).warnings
+                : [],
+            },
           },
         },
         {

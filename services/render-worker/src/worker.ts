@@ -6,6 +6,8 @@ import { AssetError, renderStill, renderVideo, RenderError } from "@imagineer/vi
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
 import { probeRenderedOutput } from "./probe";
+import { audioProbeFailure, validateAudioIntegrity } from "./audio-integrity";
+import { validateVisualIntegrity, visualProbeFailure } from "./visual-integrity";
 import { assembleMixedVideo, MixedAssemblyError } from "./mixed-assembly";
 
 export const RENDERS_BUCKET = "renders";
@@ -229,6 +231,26 @@ export async function processNextJob(
     // Actual output validation: probe the final MP4 (mixed assembly included)
     // before publishing it.
     const mediaProbe = await probeRenderedOutput(outputFile, config.ffmpegPath);
+    // Audio/visual integrity findings are recorded inside media_probe, never
+    // used to fail the render: the delivery QA gate decides what to reject.
+    // Probe exceptions become ok:false result entries rather than crashing the
+    // job, so integrity must not change render success/upload semantics.
+    const [audioIntegrity, visualIntegrity] = await Promise.all([
+      validateAudioIntegrity(outputFile, {
+        composition,
+        ffmpegPath: config.ffmpegPath,
+        signal: controller.signal,
+      }).catch((error: unknown) => audioProbeFailure(error, composition)),
+      validateVisualIntegrity(outputFile, {
+        ffmpegPath: config.ffmpegPath,
+        signal: controller.signal,
+      }).catch((error: unknown) => visualProbeFailure(error)),
+    ]);
+    const finalProbe = {
+      ...mediaProbe,
+      audioIntegrity,
+      visualIntegrity,
+    };
     await upload(paths.video, video, "video/mp4");
     await upload(
       paths.poster,
@@ -256,7 +278,7 @@ export async function processNextJob(
     }
     const { error: probeError } = await db
       .from("render_jobs")
-      .update({ media_probe: mediaProbe })
+      .update({ media_probe: finalProbe })
       .eq("id", job.id);
     if (probeError) log("render.probe_store_failed", { jobId: job.id, error: probeError.message });
     log("render.succeeded", {
@@ -269,6 +291,14 @@ export async function processNextJob(
         videoStreams: mediaProbe.videoStreams,
         audioStreams: mediaProbe.audioStreams,
         subtitleStreams: mediaProbe.subtitleStreams,
+      },
+      integrity: {
+        audioOk: audioIntegrity.ok,
+        audioErrors: audioIntegrity.errors.length,
+        audioWarnings: audioIntegrity.warnings.length,
+        visualOk: visualIntegrity.ok,
+        visualErrors: visualIntegrity.errors.length,
+        visualWarnings: visualIntegrity.warnings.length,
       },
     });
     return { status: "succeeded", jobId: job.id, outputPath: paths.video };

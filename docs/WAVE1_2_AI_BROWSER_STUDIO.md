@@ -1,3 +1,5 @@
+> **Wave 1.3 update:** Browser Studio inspection now uses the multi-frame `studio_inspect` engine (opening/early/mid/late/closing frames plus text-overflow, motion/frozen, runtime and defect diagnostics) with targeted AI repair; `studio_preview` remains for quick single-frame previews. Production QA now also validates final-video audio continuity and visual progression. See [WAVE1_3_PRODUCTION_INTELLIGENCE.md](WAVE1_3_PRODUCTION_INTELLIGENCE.md).
+
 # Wave 1.2 — AI Browser Studio
 
 Status: implementation on branch `feat/ai-browser-studio-wave1-2` (from Wave 1 commit `c2c15ddbcafaa6911d2fafac9c0c5473a08a1294`). No deploy, no merge, no push. Wave 1 capabilities and the P0–P2.1 production runtime are preserved; Comic-Forge is untouched.

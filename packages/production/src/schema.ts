@@ -275,13 +275,47 @@ export const shotSchema = z.object({
 });
 export type Shot = z.infer<typeof shotSchema>;
 
+/** Wave 1.3 — AI Director creative direction for one scene. */
+export const sceneDirectionSchema = z.object({
+  narrativePurpose: z.string().trim().max(600).default(""),
+  visualApproach: z.string().trim().max(1000).default(""),
+  motionNotes: z.string().trim().max(600).default(""),
+  compositionNotes: z.string().trim().max(600).default(""),
+  transitionOut: z.string().trim().max(160).default(""),
+  pacing: z.string().trim().max(240).default(""),
+  narrationRelationship: z.string().trim().max(600).default(""),
+});
+export type SceneDirection = z.infer<typeof sceneDirectionSchema>;
+
 export const storyboardSceneSchema = z.object({
   id: z.string().regex(idPattern, "Scene ids use lowercase letters, numbers, - or _."),
   title: z.string().trim().min(1).max(160),
   purpose: z.string().trim().max(500).default(""),
   shots: z.array(shotSchema).min(1).max(6),
+  /** Wave 1.3 per-scene production technique (browser engine id, image.generate or native). */
+  productionTechnique: z.string().trim().max(80).optional(),
+  /** Browser Studio template kind when productionTechnique is browser.studio. */
+  studioKind: z.string().trim().max(40).optional(),
+  /** Explicit Huashu grammar for this scene when productionTechnique is huashu.motion. */
+  huashuGrammar: z.string().trim().max(40).optional(),
+  direction: sceneDirectionSchema.optional(),
 });
 export type StoryboardScene = z.infer<typeof storyboardSceneSchema>;
+
+/** Wave 1.3 duration planning report persisted with the storyboard. */
+export const storyboardTimingSchema = z.object({
+  targetSeconds: z.number().min(0),
+  toleranceSeconds: z.number().min(0),
+  estimatedNarrationSeconds: z.number().min(0),
+  actualNarrationSeconds: z.number().min(0).nullable().optional(),
+  plannedCompositionSeconds: z.number().min(0),
+  wordBudgetTotal: z.number().int().min(0).optional(),
+  wordBudgets: z.array(z.number().int().min(0)).max(40).optional(),
+  estimatedNarrationByScene: z.array(z.number().min(0)).max(40).optional(),
+  revisions: z.number().int().min(0).max(8).optional(),
+  status: z.enum(["within_target", "within_tolerance", "overrun", "unknown"]).optional(),
+});
+export type StoryboardTiming = z.infer<typeof storyboardTimingSchema>;
 
 export const storyboardSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -290,6 +324,7 @@ export const storyboardSchema = z.object({
   totalDurationSeconds: z.number().min(1).max(3600),
   scenes: z.array(storyboardSceneSchema).min(1).max(40),
   requiredCapabilities: z.array(z.string().trim().min(1).max(80)).max(24).default([]),
+  timing: storyboardTimingSchema.optional(),
 });
 export type Storyboard = z.infer<typeof storyboardSchema>;
 

@@ -50,6 +50,9 @@ export interface BrowserSceneClipRef {
   startFrame?: number;
   endFrame?: number;
   frames?: number;
+  /** Wave 1.3 Browser Studio provenance for QA multi-frame inspection lookup. */
+  studioProjectId?: string;
+  studioVersionId?: string;
 }
 
 export interface AssemblyClip {

@@ -114,3 +114,8 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - User and AI-generated code never runs on the server: compositions are data, and optional
   transform scripts run only in an isolated, network-less browser sandbox — see
   [docs/CODE_MODE.md](docs/CODE_MODE.md#security-boundaries).
+
+
+## Wave 1.3
+
+- [Production Intelligence, Creative Quality & Autopilot Reliability](docs/WAVE1_3_PRODUCTION_INTELLIGENCE.md) — timing coordination, multi-frame visual inspection, per-scene creative direction, final-video audio/visual integrity and the strengthened QA gate.

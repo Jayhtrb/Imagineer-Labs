@@ -29,7 +29,7 @@ export interface CreateBrowserRenderJobInput {
   /** Production linkage and engine selection for Wave 1 scene rendering. */
   productionRunId?: string | null;
   productionStageId?: string | null;
-  engine?: "browser_scene" | "hyperframes" | "studio_preview";
+  engine?: "browser_scene" | "hyperframes" | "studio_preview" | "studio_inspect";
 }
 
 export async function createBrowserRenderJob(

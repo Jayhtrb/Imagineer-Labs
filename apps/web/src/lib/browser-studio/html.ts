@@ -81,6 +81,13 @@ const BASE_CSS =
 // External references are rejected outright (CSP blocks them again at runtime).
 // data: and blob: URLs stay allowed for inline assets.
 const EXTERNAL_SCHEME_RE = /\b(?:https?|ftp|wss?):\/\//i;
+/**
+ * Standard XML namespace identifiers are strings, not network references; the
+ * DOM requires them for createElementNS (SVG/XLINK). They are safe under the
+ * locked-down CSP and are removed before the external-URL scheme check.
+ */
+const ALLOWED_XML_NAMESPACE_RE =
+  /https?:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xlink|1999\/xhtml|XML\/1998\/namespace)(?=["'`)\s,;\]]|$)/gi;
 const PROTOCOL_RELATIVE_RE =
   /(["'`(]\s*\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+)|(?:\b(?:src|href|action|poster|data|srcset|formaction|background|xlink:href)\s*=\s*["']?\s*\/\/)|(?:url\(\s*["']?\s*\/\/)/i;
 const SCRIPT_SRC_TAG_RE = /<script\b[^>]*\bsrc\s*=/i;
@@ -131,14 +138,60 @@ function embedStyle(css: string): string {
   return css.replace(/<\/style/gi, "<\\/style");
 }
 
+/**
+ * Removes comments before URL screening without touching string literals.
+ * A URL mentioned in a comment is not a reference and cannot fetch anything
+ * (the locked-down CSP also blocks network); a URL inside a string/code is
+ * still rejected. This avoids false rejections when an AI-authored scene
+ * explains "no external URLs" in a comment.
+ */
+function stripCommentsForUrlCheck(text: string, file: FileKey): string {
+  if (file === "html") {
+    return text.replace(/<!--[\s\S]*?-->/g, (comment) => " ".repeat(comment.length));
+  }
+  if (file === "css") {
+    return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => " ".repeat(comment.length));
+  }
+  let out = "";
+  let state: "code" | "single" | "double" | "template" | "line" | "block" = "code";
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    const next = text[i + 1];
+    if (state === "code") {
+      if (ch === "'") { state = "single"; out += ch; }
+      else if (ch === '"') { state = "double"; out += ch; }
+      else if (ch === "`") { state = "template"; out += ch; }
+      else if (ch === "/" && next === "/") { state = "line"; out += "  "; i += 1; }
+      else if (ch === "/" && next === "*") { state = "block"; out += "  "; i += 1; }
+      else out += ch;
+    } else if (state === "line") {
+      if (ch === "\n") { state = "code"; out += "\n"; } else out += " ";
+    } else if (state === "block") {
+      if (ch === "*" && next === "/") { state = "code"; out += "  "; i += 1; }
+      else out += ch === "\n" ? "\n" : " ";
+    } else if (state === "single" || state === "double") {
+      out += ch;
+      if (ch === "\\") { out += next ?? ""; i += 1; }
+      else if ((state === "single" && ch === "'") || (state === "double" && ch === '"')) state = "code";
+    } else {
+      out += ch;
+      if (ch === "\\") { out += next ?? ""; i += 1; }
+      else if (ch === "`") state = "code";
+    }
+  }
+  return out;
+}
+
 function assertNoExternalUrl(text: string, file: FileKey): void {
-  const scheme = EXTERNAL_SCHEME_RE.exec(text);
+  const withoutComments = stripCommentsForUrlCheck(text, file);
+  const scrubbed = withoutComments.replace(ALLOWED_XML_NAMESPACE_RE, "");
+  const scheme = EXTERNAL_SCHEME_RE.exec(scrubbed);
   if (scheme) {
     fail(
-      `files.${file} references an external URL ("${scheme[0]}"). Only inline content and data:/blob: URLs are allowed.`,
+      `files.${file} references an external URL scheme. Only inline content and data:/blob: URLs are allowed (the standard SVG/XML namespace identifier is exempt).`,
     );
   }
-  if (PROTOCOL_RELATIVE_RE.test(text)) {
+  if (PROTOCOL_RELATIVE_RE.test(scrubbed)) {
     fail(
       `files.${file} references a protocol-relative URL ("//..."). Only inline content and data:/blob: URLs are allowed.`,
     );
