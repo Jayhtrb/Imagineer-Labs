@@ -94,5 +94,6 @@
 ## 5. Branch and commit
 - Branch: `feat/creative-execution-wave1-4`
 - Base: `1790610003bfc484a3aa08eea99be51d9eb85b69`
-- Implementation commit: WAVE14_COMMIT_FINAL
+- Implementation commit: `7fcf449dfb1b84ff0e0ca668dca1508d46d00046`
+- The final branch head adds this commit-hash/documentation update on top of the implementation commit; both are local on `feat/creative-execution-wave1-4` (not pushed/merged/deployed).
 - Final branch head adds this docs/hash update; both are local on `feat/creative-execution-wave1-4` (not pushed/merged/deployed).
