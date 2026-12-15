@@ -70,6 +70,7 @@ function makeCatalogue(): CatalogueEntry[] {
     entry("papercraft.scene", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
     entry("lineart.animation", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
     entry("hyperframes.render", "tool", { kind: "render", dependencies: ["composition.assemble", "video.render"] }),
+    entry("browser.studio", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
     entry("research.web", "tool", {
       availability: {
         available: false,
@@ -943,6 +944,35 @@ describe("intent → capability blueprint resolution", () => {
     });
     const render = blueprint.stagePlan.find((stage) => stage.type === "render")!;
     expect(render.dependsOn).toEqual(expect.arrayContaining(["scene_production", "scene_production_2"]));
+    expect(validateBlueprint(blueprint)).toEqual([]);
+  });
+
+  it("allocates a browser.studio scene_production stage for a Browser Studio production", () => {
+    const blueprint = resolve(
+      decision({
+        sceneCount: 3,
+        requestedCapabilities: [
+          { id: "browser.studio", role: "AI Browser Studio scene", reason: "browser-native animation", priority: "required" },
+          { id: "image.generate", role: "Generated still", reason: "closing scene", priority: "required" },
+          { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
+        ],
+        models: [
+          { role: "planning", entryId: "model:openai:gpt-4.1-mini" },
+          { role: "image", entryId: "model:openai:gpt-image-2" },
+          { role: "voice", entryId: "model:elevenlabs:eleven_multilingual_v2" },
+        ],
+      }),
+    );
+    const sceneStages = blueprint.stagePlan.filter((stage) => stage.type === "scene_production");
+    expect(sceneStages.map((stage) => stage.capability)).toEqual(["browser.studio"]);
+    expect(sceneStages[0]?.input).toMatchObject({
+      engine: "browser.studio",
+      engineCount: 1,
+      engineIndex: 0,
+      reserveSceneForImages: true,
+      mode: "scene_clips",
+    });
+    expect(blueprint.capabilities.some((selection) => selection.entryId === "browser.studio")).toBe(true);
     expect(validateBlueprint(blueprint)).toEqual([]);
   });
 

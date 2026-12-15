@@ -347,7 +347,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "Optional stages (choose the ones you need in the JSON `stages` array):",
     "- research: web research before the script (capability: research.web)",
     "- assets: generate and place scene images (capability: image.generate)",
-    "- scene_production: scene production. Legacy AI video/3D (video.generate) is unavailable; when available, choose a browser scene engine from huashu.motion, papercraft.scene, lineart.animation or hyperframes.render and return its id in `sceneEngine`.",
+    "- scene_production: scene production. Legacy AI video/3D (video.generate) is unavailable; when available, choose a browser scene engine from huashu.motion, papercraft.scene, lineart.animation, hyperframes.render or browser.studio and return its id in `sceneEngine`.",
     "- narration: voiceover narration placed on the timeline (capability: audio.narration)",
     "",
     "WHAT TO RETURN (JSON object only)",
@@ -379,7 +379,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "- visualDirection must describe a concrete, cinematic still image; never ask for text, captions or logos in the image.",
     "- Keep requiredCapabilities consistent with the capability catalog; never require an UNAVAILABLE capability.",
     "- Include 'assets' in stages when images are requested and image.generate is available; include 'narration' when narration is requested and audio.narration is available.",
-    "- Only choose research / scene_production if they are requested and available. When you choose scene_production, set `sceneEngine` to one AVAILABLE browser scene engine id (prefer huashu.motion for kinetic/data/whiteboard explainers, papercraft.scene for pop-up paper worlds, lineart.animation for ink/line-art, hyperframes.render for custom HTML/CSS motion graphics).",
+    "- Only choose research / scene_production if they are requested and available. When you choose scene_production, set `sceneEngine` to one AVAILABLE browser scene engine id (prefer browser.studio for AI-generated stick-figure/character/kinetic-typography/infographic/Three.js/cinematic browser scenes, huashu.motion for kinetic/data/whiteboard explainers, papercraft.scene for pop-up paper worlds, lineart.animation for ink/line-art, hyperframes.render for custom HyperFrames HTML/CSS/GSAP compositions).",
     "- Respect every channel rule above.",
   ]
     .filter(Boolean)

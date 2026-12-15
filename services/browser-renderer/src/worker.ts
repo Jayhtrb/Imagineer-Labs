@@ -6,11 +6,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Config } from "./config";
 import { renderBrowserScene, BrowserRenderError } from "./render";
 import { renderHyperframes, HyperframesRenderError } from "./hyperframes";
+import { captureStudioPreview } from "./preview";
 import { probeMedia } from "./probe";
 
 export const BROWSER_RENDERS_BUCKET = "browser-renders";
 
-export type BrowserRenderEngine = "browser_scene" | "hyperframes";
+export type BrowserRenderEngine = "browser_scene" | "hyperframes" | "studio_preview";
 
 export interface ClaimedJob {
   id: string;
@@ -66,7 +67,12 @@ export async function processJob(
   job: ClaimedJob,
   config: Config,
 ): Promise<void> {
-  const engine: BrowserRenderEngine = job.engine === "hyperframes" ? "hyperframes" : "browser_scene";
+  const engine: BrowserRenderEngine =
+    job.engine === "hyperframes"
+      ? "hyperframes"
+      : job.engine === "studio_preview"
+        ? "studio_preview"
+        : "browser_scene";
   const scene = assertBrowserScene({
     html: job.scene_html,
     width: job.width,
@@ -127,6 +133,38 @@ export async function processJob(
   };
 
   try {
+    if (engine === "studio_preview") {
+      // Studio preview: one PNG screenshot + diagnostics, never a video. No
+      // MP4 encode, no ffprobe/duration validation — the job is accepted with
+      // the diagnostics payload so the AI agent can inspect/repair the scene
+      // (including when the scene reported page/runtime errors or is blank).
+      const preview = await captureStudioPreview({
+        scene,
+        ffmpegPath: config.FFMPEG_PATH,
+        chromiumPath: config.CHROMIUM_PATH,
+        signal: controller.signal,
+        singleProcess: config.BROWSER_RENDER_SINGLE_PROCESS,
+      });
+      // The timer / production-run cancellation aborts the controller; do not
+      // accept a preview captured after the job was canceled or timed out.
+      if (controller.signal.aborted) {
+        throw new BrowserRenderError("Preview capture did not finish in time.");
+      }
+
+      const storagePath = `${job.workspace_id}/${job.id}.png`;
+      const { error: uploadError } = await db.storage
+        .from(BROWSER_RENDERS_BUCKET)
+        .upload(storagePath, preview.png, { contentType: "image/png", upsert: true });
+      if (uploadError) throw new Error(`Storage upload failed: ${uploadError.message}`);
+
+      const mediaProbe = { kind: "studio_preview" as const, ...preview.diagnostics };
+      await markDone(db, job.id, storagePath, mediaProbe);
+      console.log(
+        `[job:${job.id}] studio_preview done — ${preview.diagnostics.width}x${preview.diagnostics.height} frame ${preview.diagnostics.previewFrame} (${preview.diagnostics.previewFrame / scene.fps}s), nonBlank=${preview.diagnostics.nonBlank}, ok=${preview.diagnostics.ok}, ${preview.png.length} bytes`,
+      );
+      return;
+    }
+
     let renderMs: number;
     if (engine === "hyperframes") {
       const result = await renderHyperframes({

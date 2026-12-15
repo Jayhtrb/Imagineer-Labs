@@ -542,6 +542,32 @@ const TOOL_META: Record<string, ToolMeta> = {
     pricing: BROWSER_ENGINE_PRICING,
     alternatives: ["huashu.motion", "render.browser"],
   },
+  "browser.studio": {
+    type: "tool",
+    purpose:
+      "AI Browser Studio: generate, inspect, repair and render self-contained HTML/CSS/JS/SVG/Canvas/React/GSAP/Three.js browser animations through the isolated browser renderer.",
+    description:
+      "Autopilot writes a versioned browser project from a scene brief (or renders a saved Studio version handed off from Interactive Studio), inspects a deterministic screenshot + runtime diagnostics in the isolated browser worker, repairs defects and renders a validated H.264 scene clip. Videos are mixed with images, narration and subtitles by the existing render worker. Requires the browser-renderer worker, BROWSER_RENDER_ENABLED=true and a healthy chat model for AI generation.",
+    inputs: [
+      { name: "scene_indexes", type: "number[]", description: "Optional explicit scene index assignment; omitted means resolver allocation." },
+      { name: "studio_project_id", type: "text", description: "Optional saved Browser Studio project handed off from Interactive Studio." },
+      { name: "studio_version_id", type: "text", description: "Optional exact immutable version to render for the hand-off." },
+    ],
+    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage plus Studio project/version provenance." }],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true", "AI autopilot generation requires a healthy chat model in API Hub"],
+    hosting: {
+      requirement: "browser-worker",
+      notes: "Runs in the isolated browser-renderer worker; AI code generation only writes validated project files (no shell/filesystem/network tools).",
+    },
+    licensing: {
+      license: "In-repo — original Imagineer Labs adapters; GSAP 3.15, Three.js and React under their respective licenses",
+      notes: "Vendored/runtime packages are allowlisted; external URLs and network access are blocked by the Studio builder and browser worker.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["hyperframes.render", "huashu.motion", "lineart.animation"],
+  },
   "audio.music": {
     type: "tool",
     purpose:

@@ -1,0 +1,225 @@
+html,
+body {
+  background: #0e0f12;
+}
+
+.kt-stage {
+  --ink: #f4efe6;
+  --lime: #d8ff3e;
+  --red: #ff4d1c;
+  --blue: #3d63ff;
+  --sans: "Helvetica Neue", "Arial Nova", Arial, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  transform-origin: center center;
+  overflow: hidden;
+  background: #0e0f12;
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.kt-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(10px);
+  pointer-events: none;
+}
+.kt-glow-a {
+  right: -140px;
+  top: -160px;
+  width: 760px;
+  height: 760px;
+  background: radial-gradient(circle at 50% 50%, rgba(216, 255, 62, 0.16), rgba(216, 255, 62, 0) 68%);
+}
+.kt-glow-b {
+  left: -220px;
+  bottom: -260px;
+  width: 820px;
+  height: 820px;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 77, 28, 0.2), rgba(255, 77, 28, 0) 68%);
+}
+.kt-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, rgba(244, 239, 230, 0.055) 1px, transparent 1px);
+  background-size: 160px 100%;
+  background-position: 112px 0;
+  pointer-events: none;
+}
+
+.kt-kicker {
+  position: absolute;
+  left: 122px;
+  top: 82px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.76);
+  white-space: nowrap;
+}
+.kt-kicker-mark {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background: var(--lime);
+  border-radius: 4px;
+}
+
+.kt-side-rule {
+  position: absolute;
+  right: 40px;
+  top: 120px;
+  width: 14px;
+  height: 800px;
+  background: var(--red);
+  transform-origin: 50% 0%;
+}
+
+.kt-line {
+  position: absolute;
+  left: 108px;
+  white-space: nowrap;
+  line-height: 0.92;
+}
+.kt-line-1 {
+  top: 140px;
+}
+.kt-line-2 {
+  top: 332px;
+}
+.kt-line-3 {
+  top: 612px;
+}
+.kt-word {
+  display: inline-block;
+  white-space: nowrap;
+  transform-origin: 0% 100%;
+}
+.kt-line-1 .kt-word,
+.kt-line-3 .kt-word {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: 228px;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  color: var(--ink);
+  padding-right: 0.04em;
+}
+.kt-line-2 .kt-word {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 286px;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
+  color: var(--ink);
+  padding-right: 0.06em;
+}
+.kt-dot {
+  color: var(--lime);
+}
+
+.kt-bar {
+  position: absolute;
+  left: 112px;
+  top: 582px;
+  width: 620px;
+  height: 18px;
+  background: var(--red);
+  transform-origin: 0% 50%;
+}
+
+.kt-sun {
+  position: absolute;
+  right: 96px;
+  top: 132px;
+  width: 296px;
+  height: 296px;
+  transform-origin: 50% 50%;
+}
+.kt-ring {
+  position: absolute;
+  right: 132px;
+  top: 610px;
+  width: 214px;
+  height: 214px;
+  border: 16px solid var(--red);
+  border-radius: 50%;
+  transform-origin: 50% 50%;
+  box-sizing: border-box;
+}
+
+.kt-statement {
+  position: absolute;
+  left: 112px;
+  top: 852px;
+  display: inline-flex;
+  align-items: center;
+  gap: 26px;
+  max-width: 1420px;
+  padding: 20px 36px 22px;
+  background: var(--lime);
+  color: #0e0f12;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  border-radius: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kt-arrow {
+  font-size: 42px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.kt-footnote {
+  position: absolute;
+  right: 104px;
+  top: 946px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.5);
+  white-space: nowrap;
+}
+
+.kt-ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 84px;
+  background: var(--lime);
+  overflow: hidden;
+}
+.kt-ticker-track {
+  display: flex;
+  width: max-content;
+  height: 84px;
+  align-items: center;
+  will-change: transform;
+}
+.kt-ticker-copy {
+  display: inline-block;
+  white-space: nowrap;
+  color: #0e0f12;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 84px;
+}

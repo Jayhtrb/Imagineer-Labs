@@ -1,0 +1,15 @@
+{
+  "id": "whiteboard",
+  "name": "Whiteboard Sketch",
+  "description": "A hand-drawn whiteboard explainer: three doodle steps draw themselves on with stroke-dashoffset, highlighter swashes, handwritten labels and a marker that follows the active stroke. Inline SVG, no libraries.",
+  "category": "whiteboard",
+  "defaultDurationSeconds": 6,
+  "packages": [],
+  "defaultTitle": "How it works",
+  "defaultSubtitle": "Three small steps, one clear idea.",
+  "defaultData": {
+    "steps": ["Ask", "Imagine", "Make it"],
+    "notes": ["Start with a real question.", "Sketch the simplest idea.", "Ship it, then learn."],
+    "footer": "DRAWN LIVE · ONE IDEA AT A TIME"
+  }
+}

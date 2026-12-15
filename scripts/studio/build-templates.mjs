@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// Generates apps/web/src/lib/browser-studio/templates.ts from the authored
+// template assets under scripts/studio/templates/<id>/.
+//
+//   meta.json      metadata + default content payload
+//   template.html  body markup snippet (no document wrapper)
+//   template.css   scene CSS
+//   template.js    classic inline script; must contain __STUDIO_DEFAULTS__ once
+//                  (replaced per build() by a JSON literal of {title, subtitle, data})
+//
+// Usage: node scripts/studio/build-templates.mjs
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const SRC = join(ROOT, "scripts/studio/templates");
+const OUT = join(ROOT, "apps/web/src/lib/browser-studio/templates.ts");
+
+// Public catalogue order (also the order shown in Studio).
+const ORDER = [
+  "stick-figure",
+  "kinetic-typography",
+  "infographic",
+  "whiteboard",
+  "two-d-character",
+  "svg-canvas",
+  "three-scene",
+  "cinematic",
+];
+
+const ALLOWED_PACKAGES = ["gsap", "three", "react"];
+const EXTERNAL_URL = /\b(?:https?|ftp|wss?):\/\//i;
+const REQUIRED_META = [
+  "id",
+  "name",
+  "description",
+  "category",
+  "defaultDurationSeconds",
+  "packages",
+  "defaultTitle",
+  "defaultSubtitle",
+];
+
+const PARTIAL = process.env.STUDIO_TEMPLATES_PARTIAL === "1";
+const dirs = readdirSync(SRC, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+for (const id of ORDER) {
+  if (!dirs.includes(id) && !PARTIAL) {
+    throw new Error(`Missing template directory: scripts/studio/templates/${id}`);
+  }
+}
+for (const id of dirs) {
+  if (!ORDER.includes(id)) throw new Error(`Template directory ${id} is not listed in ORDER in build-templates.mjs`);
+}
+
+const sources = [];
+for (const id of ORDER) {
+  if (!dirs.includes(id)) continue;
+  const dir = join(SRC, id);
+  if (PARTIAL && !existsSync(join(dir, "template.js"))) continue;
+  const metaPath = join(dir, "meta.json");
+  if (!existsSync(metaPath)) throw new Error(`Missing ${id}/meta.json`);
+  const meta = JSON.parse(readFileSync(metaPath, "utf8"));
+  for (const field of REQUIRED_META) {
+    if (!(field in meta)) throw new Error(`${id}/meta.json is missing "${field}"`);
+  }
+  if (meta.id !== id) throw new Error(`${id}/meta.json id "${meta.id}" does not match its directory`);
+  if (!Array.isArray(meta.packages) || meta.packages.some((pkg) => !ALLOWED_PACKAGES.includes(pkg))) {
+    throw new Error(`${id}: packages must be a subset of ${ALLOWED_PACKAGES.join(", ")}`);
+  }
+  for (const file of ["template.html", "template.css", "template.js"]) {
+    if (!existsSync(join(dir, file))) {
+      if (PARTIAL) continue;
+      throw new Error(`Missing ${id}/${file}`);
+    }
+  }
+  const html = readFileSync(join(dir, "template.html"), "utf8");
+  const css = readFileSync(join(dir, "template.css"), "utf8");
+  const js = readFileSync(join(dir, "template.js"), "utf8");
+  for (const [name, text] of [
+    ["html", html],
+    ["css", css],
+    ["js", js],
+  ]) {
+    if (EXTERNAL_URL.test(text)) throw new Error(`${id}/template.${name} references an external URL`);
+  }
+  if (!html.trim() || !css.trim() || !js.trim()) throw new Error(`${id}: html, css and js must be non-empty`);
+  const tokenCount = js.split("__STUDIO_DEFAULTS__").length - 1;
+  if (tokenCount !== 1) {
+    throw new Error(`${id}/template.js must contain the __STUDIO_DEFAULTS__ token exactly once (found ${tokenCount})`);
+  }
+  sources.push({
+    id,
+    meta,
+    html,
+    css,
+    js,
+    defaultData: meta.defaultData && typeof meta.defaultData === "object" ? meta.defaultData : {},
+  });
+}
+
+function json(value) {
+  return JSON.stringify(value);
+}
+
+const sourceEntries = sources
+  .map(
+    (s) =>
+      `  ${json(s.id)}: {\n` +
+      `    html: ${json(s.html)},\n` +
+      `    css: ${json(s.css)},\n` +
+      `    js: ${json(s.js)},\n` +
+      `    defaultTitle: ${json(s.meta.defaultTitle)},\n` +
+      `    defaultSubtitle: ${json(s.meta.defaultSubtitle)},\n` +
+      `    defaultData: ${json(s.defaultData)},\n` +
+      `  },`,
+  )
+  .join("\n");
+
+const publicEntries = sources
+  .map(
+    (s) =>
+      `  {\n` +
+      `    id: ${json(s.meta.id)},\n` +
+      `    name: ${json(s.meta.name)},\n` +
+      `    description: ${json(s.meta.description)},\n` +
+      `    category: ${json(s.meta.category)},\n` +
+      `    defaultDurationSeconds: ${json(s.meta.defaultDurationSeconds)},\n` +
+      `    packages: ${json(s.meta.packages)},\n` +
+      `    defaultTitle: ${json(s.meta.defaultTitle)},\n` +
+      `    defaultSubtitle: ${json(s.meta.defaultSubtitle)},\n` +
+      `    build: (input) => renderFiles(${json(s.meta.id)}, input),\n` +
+      `  },`,
+  )
+  .join("\n");
+
+const output = `// GENERATED by scripts/studio/build-templates.mjs — do not edit by hand.
+// Authoring sources: scripts/studio/templates/<id>/{meta.json,template.html,template.css,template.js}.
+// Rebuild after editing template assets: node scripts/studio/build-templates.mjs
+//
+// Pure module (no "server-only"): imported by the Studio service, the AI agent
+// reference builder and Vitest.
+import type { BrowserStudioFiles, StudioPackage } from "./html";
+
+export interface BrowserStudioTemplateInput {
+  title?: string;
+  subtitle?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface BrowserStudioTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  defaultDurationSeconds: number;
+  packages: StudioPackage[];
+  defaultTitle: string;
+  defaultSubtitle: string;
+  /** Builds the scene files for this template, embedding title/subtitle/data defaults. */
+  build(input?: BrowserStudioTemplateInput): BrowserStudioFiles;
+}
+
+interface TemplateSource {
+  html: string;
+  css: string;
+  js: string;
+  defaultTitle: string;
+  defaultSubtitle: string;
+  defaultData: Record<string, unknown>;
+}
+
+/** Per-build defaults are embedded here; runtime spec.title / spec.data still win. */
+const TEMPLATE_SOURCES: Record<string, TemplateSource> = {
+${sourceEntries}
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function inlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\\\u003c")
+    .replace(/\\u2028/g, "\\\\u2028")
+    .replace(/\\u2029/g, "\\\\u2029");
+}
+
+function renderFiles(id: string, input?: BrowserStudioTemplateInput): BrowserStudioFiles {
+  const source = TEMPLATE_SOURCES[id];
+  if (!source) throw new Error(\`Unknown Browser Studio template "\${id}".\`);
+  const title = typeof input?.title === "string" && input.title.trim() ? input.title : source.defaultTitle;
+  const subtitle = typeof input?.subtitle === "string" ? input.subtitle : source.defaultSubtitle;
+  const data = Object.assign({}, source.defaultData, isRecord(input?.data) ? input.data : {});
+  const defaultsJson = inlineJson({ title, subtitle, data });
+  return {
+    html: source.html,
+    css: source.css,
+    js: source.js.replace("__STUDIO_DEFAULTS__", () => defaultsJson),
+  };
+}
+
+export const BROWSER_STUDIO_TEMPLATES: BrowserStudioTemplate[] = [
+${publicEntries}
+];
+
+const TEMPLATES_BY_ID = new Map(BROWSER_STUDIO_TEMPLATES.map((template) => [template.id, template]));
+
+/** Looks up a template by id; returns undefined for unknown/empty ids. */
+export function getBrowserStudioTemplate(id: string | null | undefined): BrowserStudioTemplate | undefined {
+  if (!id) return undefined;
+  return TEMPLATES_BY_ID.get(id);
+}
+`;
+
+writeFileSync(OUT, output);
+console.log(`Wrote ${OUT} (${Buffer.byteLength(output)} bytes, ${sources.length} templates).`);

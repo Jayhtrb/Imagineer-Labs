@@ -1,0 +1,38 @@
+{
+  "id": "infographic",
+  "name": "Animated Infographic",
+  "description": "A polished editorial data story: three counting stat cards, an animated bar chart, a segmented donut, drawn connectors, staggered reveals and a source line. HTML + SVG, no libraries.",
+  "category": "data",
+  "defaultDurationSeconds": 7,
+  "packages": [],
+  "defaultTitle": "Small changes, big momentum",
+  "defaultSubtitle": "A year of shipping better, together.",
+  "defaultData": {
+    "kicker": "IMPACT REPORT — 2026",
+    "stats": [
+      { "label": "Faster delivery", "value": 3.2, "suffix": "×", "decimals": 1, "delta": "+38% vs last year" },
+      { "label": "Hours saved / team", "value": 128, "suffix": "h", "decimals": 0, "delta": "+21% vs last year" },
+      { "label": "Team adoption", "value": 92, "suffix": "%", "decimals": 0, "delta": "+14 pts vs last year" }
+    ],
+    "barTitle": "Adoption by team",
+    "barUnit": "%",
+    "bars": [
+      { "label": "Design", "value": 86 },
+      { "label": "Product", "value": 72 },
+      { "label": "Engineering", "value": 64 },
+      { "label": "Marketing", "value": 48 },
+      { "label": "Sales", "value": 37 }
+    ],
+    "donutTitle": "Projects on track",
+    "donut": {
+      "value": 72,
+      "label": "on track",
+      "segments": [
+        { "label": "On track", "value": 72, "color": "#ff6b35" },
+        { "label": "At risk", "value": 18, "color": "#0e7c7b" },
+        { "label": "Delayed", "value": 10, "color": "#f2b705" }
+      ]
+    },
+    "source": "Source: Imagineer Labs internal study, n=1,240 · Illustrative data"
+  }
+}

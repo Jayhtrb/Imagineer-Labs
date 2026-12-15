@@ -1,0 +1,16 @@
+{
+  "id": "cinematic",
+  "name": "Cinematic Sunrise",
+  "description": "A filmic title sequence: a parallax mountain world in CSS 3D perspective, a rising sun with light rays and twinkling stars, drifting cloud streaks and birds, a camera push-in with pan, and three title acts (main title, statement, end card) joined by a warm flash transition.",
+  "category": "cinematic",
+  "defaultDurationSeconds": 8,
+  "packages": [],
+  "defaultTitle": "First Light",
+  "defaultSubtitle": "Every frame begins with a single idea.",
+  "defaultData": {
+    "kicker": "AN IMAGINEER FILM",
+    "line": "Some mornings ask you to begin again.",
+    "credit": "IMAGINEER LABS",
+    "creditSub": "A BROWSER STUDIO FILM"
+  }
+}

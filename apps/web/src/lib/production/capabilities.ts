@@ -63,6 +63,8 @@ import { enforceDurationCompliance } from "./duration";
 import { resolveDurationPolicy, evaluateDuration } from "./duration-policy";
 import { completeChat } from "./llm";
 import { estimateUsageCost } from "./pricing";
+import { getStudioProjectVersionHtml } from "@/lib/browser-studio/service";
+import { BrowserStudioAgentError, runBrowserStudioAgent } from "@/lib/browser-studio/agent";
 
 /**
  * Capability implementations. Each one wraps an existing engine/service — the
@@ -1941,6 +1943,9 @@ interface SceneJobState {
   htmlBytes?: number;
   details?: Record<string, unknown>;
   requeueCount?: number;
+  /** Browser Studio provenance for engine "browser.studio" clips. */
+  studioProjectId?: string;
+  studioVersionId?: string;
 }
 
 function collectBrowserSceneClips(
@@ -2003,6 +2008,8 @@ function sceneJobState(raw: unknown, engine: SceneEngineId): SceneJobState | nul
       ? { details: asRecord(job.details) }
       : {}),
     ...(typeof job.requeueCount === "number" ? { requeueCount: job.requeueCount } : {}),
+    ...(textOf(job.studioProjectId) ? { studioProjectId: textOf(job.studioProjectId)! } : {}),
+    ...(textOf(job.studioVersionId) ? { studioVersionId: textOf(job.studioVersionId)! } : {}),
   };
 }
 
@@ -2024,6 +2031,8 @@ async function queueSceneClipJob(
     storyboard: Storyboard;
     overrides: Parameters<typeof buildSceneHtml>[2];
     requeueCount?: number;
+    /** Saved Browser Studio project/version to render (engine browser.studio). */
+    studio?: { projectId: string; versionId: string };
   },
 ): Promise<SceneJobState> {
   const composition = input.composition;
@@ -2039,21 +2048,60 @@ async function queueSceneClipJob(
     );
   }
   const shot = scene.shots[0];
-  const built = buildSceneHtml(
-    engine,
-    {
-      title: context.run.title,
-      headline: shot?.onScreenText || scene.title || context.run.title,
-      narration: shot?.narration || scene.purpose || "",
-      sceneIndex: input.sceneIndex,
-      sceneCount: input.storyboard.scenes.length,
+  let built: { html: string; htmlBytes: number; details: Record<string, unknown> };
+  if (engine === "browser.studio") {
+    if (!input.studio) {
+      throw new CapabilityError(
+        `No Browser Studio project was resolved for scene "${input.sceneId}".`,
+        false,
+        "studio_project_missing",
+      );
+    }
+    const studio = await getStudioProjectVersionHtml(db, {
+      workspaceId: context.workspaceId,
+      projectId: input.studio.projectId,
+      versionId: input.studio.versionId,
+      durationSeconds: input.frames / composition.fps,
       width: composition.width,
       height: composition.height,
       fps: composition.fps,
-      durationInFrames: input.frames,
-    },
-    input.overrides,
-  );
+      title: shot?.onScreenText || scene.title || context.run.title,
+    });
+    if (!studio) {
+      throw new CapabilityError(
+        `The Browser Studio project/version for scene "${input.sceneId}" no longer exists.`,
+        false,
+        "studio_project_missing",
+      );
+    }
+    built = {
+      html: studio.html,
+      htmlBytes: studio.htmlBytes,
+      details: {
+        projectId: studio.project.id,
+        versionId: studio.version.id,
+        projectName: studio.project.name,
+        versionNumber: studio.version.version_number,
+        packages: studio.packages,
+      },
+    };
+  } else {
+    built = buildSceneHtml(
+      engine,
+      {
+        title: context.run.title,
+        headline: shot?.onScreenText || scene.title || context.run.title,
+        narration: shot?.narration || scene.purpose || "",
+        sceneIndex: input.sceneIndex,
+        sceneCount: input.storyboard.scenes.length,
+        width: composition.width,
+        height: composition.height,
+        fps: composition.fps,
+        durationInFrames: input.frames,
+      },
+      input.overrides,
+    );
+  }
   const job = await createBrowserRenderJob(
     db as unknown as Parameters<typeof createBrowserRenderJob>[0],
     {
@@ -2079,6 +2127,9 @@ async function queueSceneClipJob(
     htmlBytes: built.htmlBytes,
     details: built.details,
     requeueCount: input.requeueCount ?? 0,
+    ...(input.studio
+      ? { studioProjectId: input.studio.projectId, studioVersionId: input.studio.versionId }
+      : {}),
   };
 }
 
@@ -2088,7 +2139,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
     id: engine,
     name: label,
     description:
-      engine === "huashu.motion"
+      engine === "browser.studio"
+        ? "AI Browser Studio: generates and repairs a self-contained browser animation for each assigned scene (or renders a saved Studio project handed off from Interactive Studio), visually inspects it in the isolated browser worker and renders validated scene clips for mixed assembly."
+        : engine === "huashu.motion"
         ? "Renders Huashu Art Motion explainer clips (its clip grammars, themes and Canvas 2D animation workflow) as deterministic scene clips through the isolated browser renderer."
         : engine === "papercraft.scene"
           ? "Generates a pop-up papercraft diorama scene with the Papercraft 2D kit and fixed pop-up harness as deterministic browser-rendered scene clips."
@@ -2142,7 +2195,7 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
       } else {
         requestedAssigned = slots.map((slot) => slot.sceneIndex);
       }
-      const assigned = requestedAssigned.filter((index) => Boolean(slots[index]));
+      let assigned = requestedAssigned.filter((index) => Boolean(slots[index]));
       if (assigned.length === 0) {
         throw new CapabilityError(
           `The ${label} stage has no scenes assigned inside the composition (${slots.length} scene(s)).`,
@@ -2158,6 +2211,23 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           { engine, assigned, requestedAssigned },
           "warn",
         );
+      }
+      // AI Browser Studio autopilot generates and visually inspects a project
+      // per scene (LLM + browser preview + repair), so cap a single stage to
+      // two generated scenes and let the composition render cover any extra
+      // storyboard scenes. A hand-off supplies a saved project and is not
+      // capped (hand-offs normally pin scene indexes explicitly).
+      const isStudioHandoff =
+        engine === "browser.studio" &&
+        Boolean(textOf(context.input.studioProjectId) && textOf(context.input.studioVersionId));
+      if (engine === "browser.studio" && !isStudioHandoff && assigned.length > 2) {
+        const renderedIndexes = assigned.slice(0, 2);
+        await context.log(
+          `AI Browser Studio autopilot will generate ${renderedIndexes.length} of ${assigned.length} assigned scenes; the remaining scene(s) stay on the composition/image render.`,
+          { engine, assigned, renderedIndexes },
+          "warn",
+        );
+        assigned = renderedIndexes;
       }
 
       const overrides: Parameters<typeof buildSceneHtml>[2] = {};
@@ -2180,10 +2250,120 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             .filter((job): job is SceneJobState => job !== null)
         : [];
 
+      // Browser Studio: resolve the project/version for each assigned scene.
+      // A hand-off supplies a saved project version; otherwise the AI Browser
+      // Agent generates and visually inspects a fresh project per scene.
+      const studioProjectsByScene: Record<string, { projectId: string; versionId: string }> = {};
+      for (const [key, value] of Object.entries(asRecord(previous.studioProjects))) {
+        const entry = asRecord(value);
+        if (textOf(entry.projectId) && textOf(entry.versionId)) {
+          studioProjectsByScene[key] = {
+            projectId: textOf(entry.projectId)!,
+            versionId: textOf(entry.versionId)!,
+          };
+        }
+      }
+      const handoffStudioProjectId = textOf(context.input.studioProjectId);
+      const handoffStudioVersionId = textOf(context.input.studioVersionId);
+      const studioHandoff =
+        engine === "browser.studio" && handoffStudioProjectId && handoffStudioVersionId
+          ? { projectId: handoffStudioProjectId, versionId: handoffStudioVersionId }
+          : null;
+      if (studioHandoff) {
+        for (const index of assigned) studioProjectsByScene[String(index)] = studioHandoff;
+      }
+      let studioUserId: string | null = context.run.createdBy ?? null;
+      if (engine === "browser.studio" && !studioHandoff && assigned.length > 2) {
+        throw new CapabilityError(
+          "AI Browser Studio autopilot supports at most 2 generated scenes in one stage; use a saved Studio project hand-off or split the scenes across stages/engines.",
+          false,
+          "studio_too_many_autopilot_scenes",
+        );
+      }
+
       // Ensure every assigned scene has a browser job (first call, or partial).
       for (const index of assigned) {
         if (jobs.some((job) => job.sceneIndex === index)) continue;
         const slot = slots[index]!;
+        let studio: { projectId: string; versionId: string } | undefined;
+        if (engine === "browser.studio") {
+          studio = studioProjectsByScene[String(index)];
+          if (!studio) {
+            if (!studioUserId) {
+              const auth = await db.auth.getUser();
+              studioUserId = auth.data.user?.id ?? null;
+            }
+            if (!studioUserId) {
+              throw new CapabilityError(
+                "Browser Studio AI generation needs a signed-in workspace member for workspace permissions.",
+                false,
+                "studio_no_user",
+              );
+            }
+            const scene = storyboard.scenes[index];
+            const shot = scene?.shots[0];
+            const durationSeconds = slot.frames / composition.fps;
+            const headline = shot?.onScreenText || scene?.title || context.run.title;
+            const narration = shot?.narration || scene?.purpose || "";
+            const briefText = [
+              `Create a complete browser-animated scene for the production "${context.run.title}".`,
+              `Topic: ${context.run.brief.topic}.`,
+              scene?.title ? `Scene title: ${scene.title}.` : "",
+              scene?.purpose ? `Scene purpose: ${scene.purpose}.` : "",
+              headline ? `On-screen headline: ${headline}.` : "",
+              narration ? `Narration that must match the visuals: ${narration}.` : "",
+              `Duration: ${durationSeconds.toFixed(2)} seconds at ${composition.width}x${composition.height} ${composition.fps}fps.`,
+              "All motion must be deterministic (a pure function of seconds/progress) and the key headline/visual must be clearly visible around 35% of the duration.",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            const kindHint =
+              typeof context.input.studioKind === "string" && context.input.studioKind.trim()
+                ? context.input.studioKind.trim()
+                : "kinetic-typography";
+            await context.log(
+              `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
+              { engine, sceneIndex: index, kindHint },
+              "info",
+            );
+            try {
+              const generated = await runBrowserStudioAgent(db, {
+                workspaceId: context.workspaceId,
+                userId: studioUserId,
+                mode: "generate",
+                prompt: briefText,
+                kind: kindHint,
+                durationSeconds,
+                titleHint: headline,
+                subtitleHint: narration.slice(0, 120),
+                maxRepairs: 2,
+                renderFinal: false,
+              });
+              studio = { projectId: generated.projectId, versionId: generated.versionId };
+              studioProjectsByScene[String(index)] = studio;
+              await context.log(
+                `AI Browser Studio generated project ${generated.projectId} (version ${generated.versionId}) for scene "${scene?.title ?? index + 1}": ${generated.inspections} inspection(s), ${generated.repairs} repair(s).`,
+                {
+                  engine,
+                  sceneIndex: index,
+                  studioProjectId: generated.projectId,
+                  studioVersionId: generated.versionId,
+                  agentRunId: generated.agentRunId,
+                  diagnostics: generated.diagnostics,
+                },
+                "info",
+              );
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              const report = error instanceof BrowserStudioAgentError ? error.result.report : "";
+              throw new CapabilityError(
+                `AI Browser Studio generation failed for scene "${scene?.title ?? index + 1}": ${message}${report ? ` (${report.slice(0, 400)})` : ""}`,
+                false,
+                "studio_agent_failed",
+              );
+            }
+          }
+        }
         const created = await queueSceneClipJob(db, engine, context, {
           composition,
           sceneId: slot.sceneId,
@@ -2194,6 +2374,7 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           storyboard,
           overrides,
           requeueCount: previousRequeueCount,
+          ...(studio ? { studio } : {}),
         });
         jobs.push(created);
       }
@@ -2217,6 +2398,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             requeueCount: previousRequeueCount,
             progress: 0,
             validated: false,
+            ...(Object.keys(studioProjectsByScene).length > 0
+              ? { studioProjects: studioProjectsByScene }
+              : {}),
           },
           message: `Queued ${jobs.length} ${label} scene clip(s).`,
         };
@@ -2247,6 +2431,10 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
               continue;
             }
             const slot = slots[job.sceneIndex]!;
+            const retryStudio =
+              job.studioProjectId && job.studioVersionId
+                ? { projectId: job.studioProjectId, versionId: job.studioVersionId }
+                : studioProjectsByScene[String(job.sceneIndex)];
             const created = await queueSceneClipJob(db, engine, context, {
               composition,
               sceneId: slot.sceneId,
@@ -2257,6 +2445,7 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
               storyboard,
               overrides,
               requeueCount: 1,
+              ...(retryStudio ? { studio: retryStudio } : {}),
             });
             replaced.push(created);
           }
@@ -2278,6 +2467,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
               requeueCount: 1,
               progress: 0,
               validated: false,
+              ...(Object.keys(studioProjectsByScene).length > 0
+                ? { studioProjects: studioProjectsByScene }
+                : {}),
             },
             message: `Requeued ${failed.length} failed ${label} scene clip(s).`,
           };
@@ -2368,6 +2560,8 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             startFrame: job.startFrame,
             endFrame: job.endFrame,
             mediaProbe: probe,
+            ...(job.studioProjectId ? { studioProjectId: job.studioProjectId } : {}),
+            ...(job.studioVersionId ? { studioVersionId: job.studioVersionId } : {}),
           },
         });
         clips.push({
@@ -2375,6 +2569,8 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           sceneIndex: job.sceneIndex,
           engine,
           browserJobId: job.browserJobId,
+          ...(job.studioProjectId ? { studioProjectId: job.studioProjectId } : {}),
+          ...(job.studioVersionId ? { studioVersionId: job.studioVersionId } : {}),
           storageBucket: "browser-renders",
           storagePath,
           startFrame: job.startFrame,
@@ -2404,6 +2600,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           requeueCount: previousRequeueCount,
           progress: 1,
           validated: true,
+          ...(Object.keys(studioProjectsByScene).length > 0
+            ? { studioProjects: studioProjectsByScene }
+            : {}),
         },
       };
     },

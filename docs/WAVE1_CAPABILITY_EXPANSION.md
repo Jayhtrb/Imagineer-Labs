@@ -1,3 +1,5 @@
+> **Wave 1.2 update:** `browser.studio` is now a fifth scene engine/capability (AI Browser Studio) sharing the same browser-renderer queue and mixed-assembly pipeline. See [WAVE1_2_AI_BROWSER_STUDIO.md](WAVE1_2_AI_BROWSER_STUDIO.md).
+
 # Capability Expansion — Wave 1
 
 Status: implemented on branch `feat/capability-expansion-wave1` (based on P2.1 `53842e0c3cf720b4f09f452e09f479ce969d2824`). No deploy, no merge, no push. P0–P2.1 and Comic-Forge are untouched.

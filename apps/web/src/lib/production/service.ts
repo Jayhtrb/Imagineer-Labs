@@ -56,6 +56,16 @@ export interface StartProductionInput {
   replannedFromRunId?: string | null;
   /** Internal: usage carried into this run's budget (blueprint/re-plan planning, prior run usage). */
   budgetCarryover?: UsageRecord[];
+  /**
+   * Wave 1.2 hand-off: render a saved Browser Studio version as scene 1 of this
+   * production (the Director still plans the script, storyboard, narration and
+   * images; the orchestrator executes and mixes the Studio clip with them).
+   */
+  browserStudio?: {
+    projectId: string;
+    versionId: string;
+    sceneIndexes?: number[];
+  } | null;
 }
 
 export interface StartProductionResult {
@@ -253,6 +263,47 @@ export async function startProduction(
     capabilities,
     blueprint: blueprintContext,
   });
+
+  // Wave 1.2 Browser Studio hand-off: the Director planned the story, narration
+  // and images; pin scene 1 (or the requested scene indexes) to the saved
+  // Browser Studio version and route that stage through the browser.studio
+  // capability. The StagePlan/Capability ids are kept consistent so the
+  // orchestrator approval check and audit trail see the real executor.
+  if (input.browserStudio) {
+    const stage = plan.stages.find((candidate) => candidate.type === "scene_production");
+    if (!stage) {
+      throw new CapabilityError(
+        "The Browser Studio hand-off needs a scene_production stage, but the AI Director did not plan one. Check that browser.studio and BROWSER_RENDER_ENABLED are available.",
+        false,
+        "browser_studio_stage_missing",
+      );
+    }
+    stage.capability = "browser.studio";
+    stage.title = "AI Browser Studio";
+    const indexes = Array.isArray(input.browserStudio.sceneIndexes) && input.browserStudio.sceneIndexes.length > 0
+      ? input.browserStudio.sceneIndexes
+      : [0];
+    stage.input = {
+      ...stage.input,
+      engine: "browser.studio",
+      mode: "scene_clips",
+      studioProjectId: input.browserStudio.projectId,
+      studioVersionId: input.browserStudio.versionId,
+      sceneIndexes: indexes,
+      engineIndex: 0,
+      engineCount: 1,
+      reserveSceneForImages: true,
+    };
+    if (stage.condition && typeof stage.condition === "object") {
+      stage.condition = { ...stage.condition, capability: "browser.studio" };
+    }
+    if (!plan.capabilities.includes("browser.studio")) {
+      (plan.capabilities as string[]).push("browser.studio");
+    }
+    if (!storyboard.requiredCapabilities.includes("browser.studio")) {
+      storyboard.requiredCapabilities.push("browser.studio");
+    }
+  }
 
   // Planning is part of the production budget: blueprint planning (carried in)
   // plus this AI Director planning call must already fit the configured limits

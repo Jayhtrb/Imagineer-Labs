@@ -46,6 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Renders", href: "/renders", icon: Clapperboard },
       { label: "Explainer Studio", href: "/explainer", icon: MonitorPlay },
       { label: "Cinematic Studio", href: "/cinematic", icon: Video },
+      { label: "AI Browser Studio", href: "/studio/browser", icon: MonitorPlay },
       { label: "AI Director", href: "/director", icon: Sparkles },
       { label: "Video Analyzer", href: "/analyzer", icon: ScanSearch },
       { label: "Absorb skill", href: "/absorb", icon: BrainCircuit },

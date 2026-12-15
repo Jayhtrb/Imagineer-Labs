@@ -10,6 +10,7 @@ export const SCENE_ENGINE_IDS = [
   "papercraft.scene",
   "lineart.animation",
   "hyperframes.render",
+  "browser.studio",
 ] as const;
 
 export type SceneEngineId = (typeof SCENE_ENGINE_IDS)[number];
@@ -19,6 +20,7 @@ export const SCENE_ENGINE_LABELS: Record<SceneEngineId, string> = {
   "papercraft.scene": "Papercraft pop-up scene",
   "lineart.animation": "Line Art ink animation",
   "hyperframes.render": "HyperFrames HTML composition",
+  "browser.studio": "AI Browser Studio",
 };
 
 export function isSceneEngineId(value: unknown): value is SceneEngineId {

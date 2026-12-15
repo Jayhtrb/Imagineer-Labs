@@ -1,0 +1,17 @@
+{
+  "id": "two-d-character",
+  "name": "2D Character Presenter",
+  "description": "A friendly rounded mascot with a colour-block hoodie presents on a bright stage: articulated arms wave, point and cheer, eyes blink, the head turns to a live dashboard that animates in. Canvas 2D, no libraries.",
+  "category": "character",
+  "defaultDurationSeconds": 6,
+  "packages": [],
+  "defaultTitle": "Meet your new idea",
+  "defaultSubtitle": "A friendly face for the message.",
+  "defaultData": {
+    "kicker": "STUDIO PRESENTS",
+    "bubble": "Hi! Let me show you.",
+    "screenTitle": "Good ideas, clearly shown.",
+    "stat": { "value": 92, "suffix": "%", "label": "on track" },
+    "bars": [58, 76, 46, 88]
+  }
+}
