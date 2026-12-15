@@ -230,4 +230,5 @@ All three acceptance formats were started as **Autopilot without a blueprint** t
 
 - Working branch: `feat/production-intelligence-wave1-3`
 - Base commit: `fd009eaf0d94a7712e96a9e1f6ff7fa67b7dbafd` (Wave 1.2)
-- Wave 1.3 commit: `COMMIT_SHA_PENDING`
+- Wave 1.3 implementation commit: `15f1efd81c9446305ae3f3fa81c15ea61548cef4`
+- The final branch head adds this commit-hash documentation update on top of the implementation commit; both are local on `feat/production-intelligence-wave1-3` (not pushed/merged/deployed).
