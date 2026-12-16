@@ -92,6 +92,7 @@ New:
 
 Changed:
 - `apps/web/src/app/(app)/cinematic/page.tsx` — two-tab Cinematic Studio; existing quick templates preserved.
+- `apps/web/src/app/(app)/projects/_components/render-panel.tsx` + `apps/web/src/app/(app)/renders/page.tsx` — Renders page now has a Storage cleanup tab and inline admin Delete actions (follow-up, see [MEDIA_CLEANUP.md](MEDIA_CLEANUP.md)).
 - `apps/web/src/lib/browser-studio/service.ts` — `listStudioProjects` excludes `cinematic-scene` projects from AI Browser Studio (they belong to `/cinematic`; `getStudioProject`/hand-off still work).
 - `apps/web/src/lib/production/vision.ts` — exports the existing vision-model selection helper and its type for reuse (no behaviour change).
 - `README.md` — Wave 1.5 link.
@@ -99,6 +100,7 @@ Changed:
 ## Migrations
 
 - **`20261227000000_cinematic_scene_skill.sql`** — data-only seed for the built-in Skills Registry technique “Cinematic Scene Studio Direction”; applied to the local Supabase project. **No schema, table, column, policy or bucket changes.** Scenes reuse the existing Browser Studio tables and `browser-renders`/`assets` buckets.
+- **`20261228000000_media_cleanup.sql`** (follow-up) — policy-only migration for deleting old generated media: admin-only DELETE policies on `render_jobs`, `browser_render_jobs` and the `renders` / `browser-renders` storage objects, plus the `render_jobs` DELETE table grant. No tables or columns change. See [MEDIA_CLEANUP.md](MEDIA_CLEANUP.md).
 
 ## Adapted from the reference repository
 

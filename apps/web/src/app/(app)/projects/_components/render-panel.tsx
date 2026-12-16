@@ -1,11 +1,12 @@
 "use client";
 
-import { Download, FileText, Film, ImageIcon, Loader2, X } from "lucide-react";
+import { Download, FileText, Film, ImageIcon, Loader2, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
+import { deleteMediaItemsAction } from "@/lib/media/actions";
 import type { RenderJobSummary, RenderStatus } from "@/lib/video/service";
 import { cn } from "@/lib/utils";
 import { cancelRenderAction, requestRenderAction, type VideoActionState } from "../actions";
@@ -87,14 +88,75 @@ function CancelButton({ jobId }: { jobId: string }) {
   );
 }
 
+function DeleteRenderButton({ jobId }: { jobId: string }) {
+  const router = useRouter();
+  const [stage, setStage] = useState<"idle" | "confirm" | "deleting">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function runDelete() {
+    setStage("deleting");
+    setError(null);
+    const result = await deleteMediaItemsAction([{ kind: "render", id: jobId }]);
+    if (!result.ok) {
+      setError(result.error ?? "Could not delete the render.");
+      setStage("confirm");
+      return;
+    }
+    setStage("idle");
+    router.refresh();
+  }
+
+  if (stage === "idle") {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setStage("confirm")}
+          aria-label="Delete this render and its stored files"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Delete
+        </Button>
+        {error && <p className="text-xs text-danger">{error}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      {error && <p className="text-xs text-danger">{error}</p>}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={stage === "deleting"}
+        onClick={() => {
+          setStage("idle");
+          setError(null);
+        }}
+      >
+        Cancel
+      </Button>
+      <Button type="button" variant="danger" size="sm" disabled={stage === "deleting"} onClick={runDelete}>
+        {stage === "deleting" && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+        {stage === "deleting" ? "Deleting…" : "Confirm delete"}
+      </Button>
+    </div>
+  );
+}
+
 export function RenderList({
   jobs,
   canManage,
+  canDelete = false,
   showComposition = false,
   createdLabels,
 }: {
   jobs: RenderJobSummary[];
   canManage: boolean;
+  /** Admins can also permanently delete finished/failed/canceled renders and their files. */
+  canDelete?: boolean;
   showComposition?: boolean;
   /** Pre-formatted on the server. */
   createdLabels: Record<string, string>;
@@ -191,6 +253,17 @@ export function RenderList({
                   {formatBytes(job.outputBytes)}
                   {job.renderMs != null && ` · rendered in ${(job.renderMs / 1000).toFixed(1)}s`}
                 </span>
+              </div>
+            )}
+
+            {canDelete && !isActive(job) && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                <p className="text-[11px] leading-relaxed text-subtle">
+                  {job.hasOutput
+                    ? "Removes the MP4, poster and subtitles from storage."
+                    : "Removes this render record. No stored files remain."}
+                </p>
+                <DeleteRenderButton jobId={job.id} />
               </div>
             )}
           </li>

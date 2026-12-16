@@ -128,3 +128,4 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 ## Wave 1.5
 
 - [Cinematic Scene Studio](docs/WAVE1_5_CINEMATIC_SCENE_STUDIO.md) — reference-image and text-to-scene Three.js cinematic scenes: reusable 3D worlds, validated camera presets/keyframes, volumetric clouds, god rays, film post-processing, live 3D preview, three render qualities, 16:9/9:16, versioned source, Skills Registry guidance and hand-off to the existing production/FFmpeg workflow.
+- [Media cleanup](docs/MEDIA_CLEANUP.md) — delete old rendered videos, studio clips and generated preview/inspection frames from Renders → Storage cleanup (admin-only, bulk selection, per-item delete) to reclaim storage.
