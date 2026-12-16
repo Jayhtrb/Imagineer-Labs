@@ -144,5 +144,5 @@ Reference: [`michaelheina/threejs-cinematic-skill-for-agents`](https://github.co
 ## Branch / commit
 
 - Branch: `feat/creative-execution-wave1-4`
-- Implementation commit: WAVE15_COMMIT_FINAL
+- Implementation commit: `783d733944c2274505933172bf7c3ad3855f734d`
 - This branch continues from Wave 1.4 head `f3ee0253dbcd83512d1a310be3a4307733858567`; commits are local only (not pushed/merged/deployed).
