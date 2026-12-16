@@ -55,7 +55,7 @@ function asStudioFiles(value: unknown): { html: string; css: string; js: string 
 function asStudioPackages(value: unknown): StudioPackage[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is StudioPackage =>
-    item === "gsap" || item === "three" || item === "react",
+    item === "gsap" || item === "three" || item === "react" || item === "pixi" || item === "anime",
   );
 }
 
@@ -877,6 +877,8 @@ export async function saveManualStudioVersion(
     title?: string;
     subtitle?: string;
     durationSeconds?: number;
+    /** Explicit in-page package selection for the new version ([] = none). */
+    packages?: string[];
   },
 ): Promise<StudioVersionRow> {
   return createStudioVersion(db, {

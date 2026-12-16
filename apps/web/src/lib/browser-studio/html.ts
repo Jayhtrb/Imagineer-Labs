@@ -9,10 +9,12 @@
  *
  * Document order is part of the contract:
  *   CSP + base CSS -> __STUDIO_SPEC__ -> STUDIO runtime -> package runtimes
- *   (GSAP, Three, React) -> user CSS -> user HTML snippet -> user JS ->
+ *   (GSAP, Three, React, PixiJS, Anime.js) -> user CSS -> user HTML snippet -> user JS ->
  *   `__STUDIO_START__(); __IMAGINEER_READY__ = true;`.
  */
 import { GSAP_JS } from "../production/creative-engines/vendor/gsap-runtime";
+import { ANIME_RUNTIME_JS } from "./vendor/anime-runtime";
+import { PIXI_RUNTIME_JS } from "./vendor/pixi-runtime";
 import { REACT_RUNTIME_JS } from "./vendor/react-runtime";
 import { THREE_RUNTIME_JS } from "./vendor/three-runtime";
 import { STUDIO_RUNTIME_JS } from "./runtime-source";
@@ -26,7 +28,7 @@ export interface BrowserStudioFiles {
   js: string;
 }
 
-export type StudioPackage = "gsap" | "three" | "react";
+export type StudioPackage = "gsap" | "three" | "react" | "pixi" | "anime";
 
 export interface BrowserStudioSpec {
   title: string;
@@ -51,7 +53,7 @@ export interface BrowserStudioBuildResult {
 }
 
 /** Allowlisted in-page runtimes, in canonical injection order. */
-export const BROWSER_STUDIO_PACKAGES: readonly StudioPackage[] = ["gsap", "three", "react"];
+export const BROWSER_STUDIO_PACKAGES: readonly StudioPackage[] = ["gsap", "three", "react", "pixi", "anime"];
 
 export const BROWSER_STUDIO_LIMITS = {
   /** Combined html + css + js input cap (6 MB). */
@@ -235,7 +237,7 @@ function assertCssSafe(css: string): void {
 function assertJsSafe(js: string): void {
   if (JS_IMPORT_RE.test(js) || JS_DYNAMIC_IMPORT_RE.test(js) || JS_IMPORT_META_RE.test(js)) {
     fail(
-      "files.js uses ES module import syntax, which is not supported. Use a classic inline script and the allowlisted packages (gsap, three, react).",
+      `files.js uses ES module import syntax, which is not supported. Use a classic inline script and the allowlisted packages (${BROWSER_STUDIO_PACKAGES.join(", ")}).`,
     );
   }
   if (JS_EXPORT_RE.test(js)) {
@@ -405,6 +407,8 @@ const PACKAGE_SCRIPTS: Record<StudioPackage, string> = {
   gsap: GSAP_JS,
   three: THREE_RUNTIME_JS,
   react: REACT_RUNTIME_JS,
+  pixi: PIXI_RUNTIME_JS,
+  anime: ANIME_RUNTIME_JS,
 };
 
 /**

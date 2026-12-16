@@ -164,6 +164,7 @@ export function BrowserStudioEditor({
   const [tab, setTab] = useState<"html" | "css" | "js">("html");
   const [title, setTitle] = useState(selected.title || project.name);
   const [subtitle, setSubtitle] = useState(selected.subtitle);
+  const [packages, setPackages] = useState<string[]>(selected.packages);
   const [html, setHtml] = useState(selected.files.html);
   const [css, setCss] = useState(selected.files.css);
   const [js, setJs] = useState(selected.files.js);
@@ -540,7 +541,7 @@ export function BrowserStudioEditor({
                     {key === "html" ? "HTML snippet" : key === "css" ? "CSS" : "JavaScript"}
                   </button>
                 ))}
-                <span className="ml-auto self-center text-[11px] text-subtle">packages: {selected.packages.length ? selected.packages.join(", ") : "none"}</span>
+                <span className="ml-auto self-center text-[11px] text-subtle">active packages: {selected.packages.length ? selected.packages.join(", ") : "none"}</span>
               </div>
               <div className="relative">
                 <label htmlFor="studio-code" className="sr-only">{tab}</label>
@@ -559,6 +560,39 @@ export function BrowserStudioEditor({
                 <input type="hidden" name="css" value={css} />
                 <input type="hidden" name="js" value={js} />
               </div>
+              <div>
+                <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-subtle uppercase">In-page packages</span>
+                <div className="flex flex-wrap gap-2">
+                  {["gsap", "three", "react", "pixi", "anime"].map((pkg) => (
+                    <label
+                      key={pkg}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                        packages.includes(pkg)
+                          ? "border-orange-500/50 bg-orange-500/10 text-orange-800"
+                          : "border-border bg-white/50 text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        name="packages"
+                        value={pkg}
+                        checked={packages.includes(pkg)}
+                        onChange={(event) =>
+                          setPackages((current) =>
+                            event.target.checked ? [...current, pkg] : current.filter((item) => item !== pkg),
+                          )
+                        }
+                        className="h-3.5 w-3.5 accent-orange-500"
+                      />
+                      {pkg}
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+                  Only checked runtimes are inlined into the scene. Declare PixiJS/Anime.js/Three.js/GSAP here when your code uses window.PIXI / window.anime /
+                  window.THREE / window.gsap. React exposes window.React and window.ReactDOM. Keep the page self-contained — no import statements.
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={savePending}>
                   <Save className="h-4 w-4" aria-hidden="true" />
@@ -566,8 +600,8 @@ export function BrowserStudioEditor({
                 </Button>
                 <span className="text-xs text-subtle">Saving switches the project to manual control; history is immutable.</span>
               </div>
-              {selected.packages.includes("three") && (
-                <p className="text-xs text-amber-700">Three.js scene: rendering depends on WebGL support in the isolated Chromium; capture a preview to verify the frame is not blank.</p>
+              {(packages.includes("three") || packages.includes("pixi")) && (
+                <p className="text-xs text-amber-700">WebGL scene: rendering depends on WebGL support in the isolated Chromium; capture a preview to verify the frame is not blank.</p>
               )}
               <FormFeedback state={{ error: saveState.error, message: saveState.message }} />
             </form>

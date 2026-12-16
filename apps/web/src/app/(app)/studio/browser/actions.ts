@@ -247,6 +247,7 @@ const saveSchema = z.object({
   css: z.string().max(400_000),
   js: z.string().max(600_000),
   label: z.string().max(160).optional(),
+  packages: z.array(z.enum(["gsap", "three", "react", "pixi", "anime"])).max(5).default([]),
 });
 
 export async function saveManualVersionAction(
@@ -264,6 +265,7 @@ export async function saveManualVersionAction(
     css: formData.get("css"),
     js: formData.get("js"),
     label: formData.get("label") || undefined,
+    packages: formData.getAll("packages"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid project files." };
   try {
@@ -276,6 +278,7 @@ export async function saveManualVersionAction(
       subtitle: parsed.data.subtitle,
       files: { html: parsed.data.html, css: parsed.data.css, js: parsed.data.js },
       label: parsed.data.label,
+      packages: parsed.data.packages,
     });
     revalidateStudio(parsed.data.projectId);
     return {

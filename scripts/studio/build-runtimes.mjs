@@ -7,6 +7,10 @@
 //   React    : apps/web/node_modules/react@19.3.1 + react-dom@19.3.1 (MIT)
 //              -> vendor/studio/react/react-runtime.global.js (IIFE)
 //              -> apps/web/src/lib/browser-studio/vendor/react-runtime.ts
+//   PixiJS   : vendor/studio/pixi/pixi.min.js  (pixi.js@7.4.3, MIT, browser UMD global PIXI)
+//              -> apps/web/src/lib/browser-studio/vendor/pixi-runtime.ts
+//   Anime.js : vendor/studio/anime/anime.umd.min.js (animejs@5.1.0, MIT, UMD global anime)
+//              -> apps/web/src/lib/browser-studio/vendor/anime-runtime.ts
 //
 // Usage: node scripts/studio/build-runtimes.mjs
 // No network access is needed; no package.json dependencies are added.
@@ -108,6 +112,41 @@ async function buildReact() {
   console.log(`react runtime: ${chars} chars`);
 }
 
+// ── PixiJS ──────────────────────────────────────────────────────────────────
+async function buildPixi() {
+  const version = JSON.parse(readFileSync(join(VENDOR, "pixi/package.json"), "utf8")).version;
+  const source = readFileSync(join(VENDOR, "pixi/pixi.min.js"), "utf8");
+  if (!/\bvar PIXI\s*=/.test(source)) throw new Error("PixiJS browser bundle does not declare global PIXI");
+  const banner =
+    `/*! PixiJS ${version} (MIT) — browser UMD build for Imagineer Browser Studio (window.PIXI). ` +
+    `Source: vendor/studio/pixi/pixi.min.js, license: vendor/studio/pixi/LICENSE. */\n`;
+  const output = banner + source;
+  writeFileSync(join(VENDOR, "pixi/pixi.global.min.js"), output);
+  const chars = writeRuntimeModule("pixi-runtime.ts", "PIXI_RUNTIME_JS", output, [
+    `// PixiJS ${version} (MIT) — browser UMD build exposing window.PIXI.`,
+    `// Vendored source + license: vendor/studio/pixi/. Rebuild: node scripts/studio/build-runtimes.mjs`,
+  ]);
+  console.log(`pixi runtime: ${chars} chars`);
+}
+
+// ── Anime.js ────────────────────────────────────────────────────────────────
+async function buildAnime() {
+  const version = JSON.parse(readFileSync(join(VENDOR, "anime/package.json"), "utf8")).version;
+  const source = readFileSync(join(VENDOR, "anime/anime.umd.min.js"), "utf8");
+  if (!source.includes("anime={}") || !source.includes("createTimeline")) {
+    throw new Error("Anime.js UMD bundle is missing its global anime object or createTimeline export");
+  }
+  const output = source;
+  writeFileSync(join(VENDOR, "anime/anime.global.min.js"), output);
+  const chars = writeRuntimeModule("anime-runtime.ts", "ANIME_RUNTIME_JS", output, [
+    `// Anime.js ${version} (MIT) — UMD bundle exposing window.anime (createTimeline, animate, ...).`,
+    `// Vendored source + license: vendor/studio/anime/. Rebuild: node scripts/studio/build-runtimes.mjs`,
+  ]);
+  console.log(`anime runtime: ${chars} chars`);
+}
+
 await buildThree();
 await buildReact();
+await buildPixi();
+await buildAnime();
 console.log("Browser Studio runtimes built.");

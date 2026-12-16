@@ -20,7 +20,19 @@ MIT License (reference project):
 
 ## Three.js
 
-Three.js 0.160.0 is vendored in `apps/web/src/lib/browser-studio/vendor/three-runtime.ts` (and its licence/source under the repository’s existing vendor artefacts). MIT License, © 2010–2023 three.js authors.
+Three.js 0.160.0 is vendored in `vendor/studio/three/` and embedded by `apps/web/src/lib/browser-studio/vendor/three-runtime.ts`. MIT License, © 2010–2023 three.js authors.
+
+## PixiJS
+
+PixiJS 7.4.3 (`pixi.js@7.4.3`, browser UMD build) is vendored in `vendor/studio/pixi/` and embedded by `apps/web/src/lib/browser-studio/vendor/pixi-runtime.ts`. MIT License, © 2013–2023 Mathew Groves, Chad Engler. See `vendor/studio/pixi/LICENSE`.
+
+## Anime.js
+
+Anime.js 5.1.0 (`animejs@5.1.0`, UMD build) is vendored in `vendor/studio/anime/` and embedded by `apps/web/src/lib/browser-studio/vendor/anime-runtime.ts`. MIT License, © 2025 Julian Garnier. See `vendor/studio/anime/LICENSE.md`.
+
+## Not bundled
+
+Remotion and Motion Canvas are not installed, bundled or wired into this repository. Their licences and runtime requirements are described in `docs/VIDEO_TOOLS.md` and `docs/MOTION_ENGINE_EVALUATION.md`.
 
 ## Other existing dependencies
 

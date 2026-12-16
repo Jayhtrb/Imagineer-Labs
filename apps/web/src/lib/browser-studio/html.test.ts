@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   BROWSER_STUDIO_LIMITS,
-  BROWSER_STUDIO_PACKAGES,
   STUDIO_CSP,
   buildBrowserStudioHtml,
   type BrowserStudioFiles,
@@ -164,9 +163,26 @@ describe("buildBrowserStudioHtml — document structure", () => {
     expect(build().html).not.toContain("data-studio=\"package-");
     // Package order does not depend on request order.
     const reversed = build({ packages: ["react", "three", "gsap"] });
-    expect(reversed.packages).toEqual(BROWSER_STUDIO_PACKAGES);
+    expect(reversed.packages).toEqual(["gsap", "three", "react"]);
     expect(reversed.html.indexOf("package-gsap")).toBeLessThan(reversed.html.indexOf("package-three"));
     expect(reversed.html.indexOf("package-three")).toBeLessThan(reversed.html.indexOf("package-react"));
+  });
+
+  it("injects the vendored PixiJS and Anime.js runtimes when requested", () => {
+    const built = build({ packages: ["anime", "pixi"] });
+    expect(built.packages).toEqual(["pixi", "anime"]);
+    const pixiAt = built.html.indexOf('data-studio="package-pixi"');
+    const animeAt = built.html.indexOf('data-studio="package-anime"');
+    const userAt = built.html.indexOf("window.STUDIO.onFrame");
+    expect(pixiAt).toBeGreaterThan(-1);
+    expect(animeAt).toBeGreaterThan(pixiAt);
+    expect(userAt).toBeGreaterThan(animeAt);
+    // Real vendored browser builds, not stubs.
+    expect(built.html).toContain("var PIXI=");
+    expect(built.html).toContain("createTimeline");
+    expect(built.html).toContain("PixiJS 7.4.3");
+    expect(built.html).toContain("Anime.js");
+    expect(built.htmlBytes).toBeLessThan(BROWSER_STUDIO_LIMITS.maxHtmlBytes);
   });
 
   it("keeps total document size modest for normal scenes and well under the scene-core 10 MB limit", () => {
@@ -332,7 +348,7 @@ describe("buildBrowserStudioHtml — rejection of unsafe / invalid input", () =>
 
   it("rejects packages outside the allowlist and malformed package lists", () => {
     reject(
-      /unsupported package "framer-motion"\. Allowed packages: gsap, three, react\./i,
+      /unsupported package "framer-motion"\. Allowed packages: gsap, three, react, pixi, anime\./i,
       // @ts-expect-error deliberate invalid package
       { packages: ["framer-motion"] },
     );

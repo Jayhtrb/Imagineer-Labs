@@ -23,7 +23,7 @@ import {
 } from "./types";
 
 const MAX_OUTPUT_TOKENS = 7_000;
-const ALLOWED_PACKAGES = ["gsap", "three", "react"] as const;
+const ALLOWED_PACKAGES = ["gsap", "three", "react", "pixi", "anime"] as const;
 
 const agentFilesSchema = z.object({
   html: z.string().min(1).max(250_000),
@@ -35,13 +35,13 @@ const generateOutputSchema = z.object({
   title: z.string().min(1).max(120),
   subtitle: z.string().max(200).optional().default(""),
   summary: z.string().max(1200).optional().default(""),
-  packages: z.array(z.enum(ALLOWED_PACKAGES)).max(3).optional().default([]),
+  packages: z.array(z.enum(ALLOWED_PACKAGES)).max(5).optional().default([]),
   files: agentFilesSchema,
   notes: z.array(z.string().max(500)).max(8).optional().default([]),
 });
 
 const repairOutputSchema = z.object({
-  packages: z.array(z.enum(ALLOWED_PACKAGES)).max(3).optional().default([]),
+  packages: z.array(z.enum(ALLOWED_PACKAGES)).max(5).optional().default([]),
   files: agentFilesSchema,
   notes: z.array(z.string().max(500)).max(8).optional().default([]),
 });
@@ -135,7 +135,7 @@ OUTPUT FORMAT — return JSON only:
   "title": "short scene title",
   "subtitle": "one supporting line",
   "summary": "one or two sentences about the visual idea",
-  "packages": ["gsap" | "three" | "react"] (only include packages you actually use; [] if plain HTML/CSS/JS/SVG/Canvas),
+  "packages": ["gsap" | "three" | "react" | "pixi" | "anime"] (only include packages you actually use; [] if plain HTML/CSS/JS/SVG/Canvas),
   "files": { "html": "body markup snippet only (NO <html>/<head>/<body> wrapper, NO <script src>, NO <link>)", "css": "CSS for your scene", "js": "JavaScript using STUDIO.onFrame" },
   "notes": ["short notes / limitations"]
 }
@@ -146,6 +146,8 @@ RUNTIME CONTRACT:
 - If packages includes "gsap": window.gsap is GSAP 3.15. You may create paused timelines and register them on window.__timelines (e.g. window.__timelines = window.__timelines || {}; window.__timelines.main = gsap.timeline({paused:true}); ...); the STUDIO runtime seeks every timeline to seconds on each frame. Alternatively tween values yourself inside STUDIO.onFrame.
 - If packages includes "three": window.THREE is Three.js; use a WebGLRenderer on a canvas sized spec.width x spec.height and render inside STUDIO.onFrame.
 - If packages includes "react": window.React and window.ReactDOM (createRoot, flushSync) are available; use React.createElement (no JSX) and render synchronously inside STUDIO.onFrame.
+- If packages includes "pixi": window.PIXI is PixiJS 7.4.3 (WebGL). Create one new PIXI.Application({ view: canvas, width: STUDIO.width, height: STUDIO.height, backgroundAlpha: 0, antialias: true, autoStart: false, sharedTicker: false, preserveDrawingBuffer: true, resolution: 1 }); add PIXI.Graphics/PIXI.Text/containers to app.stage; stop/avoid tickers and never use requestAnimationFrame — update transforms/geometry as a pure function of seconds/progress inside STUDIO.onFrame and call app.renderer.render(app.stage) there. Wrap WebGL creation in try/catch and fall back to Canvas2D/SVG if it fails.
+- If packages includes "anime": window.anime is Anime.js 5.1.0. Create paused timelines (const tl = anime.createTimeline({ autoplay: false, defaults: { ease: 'outExpo', duration: 1000 } }); tl.add(target, { x: 120, opacity: [0, 1], duration: 800 }, 0);) and seek them deterministically inside STUDIO.onFrame (tl.seek(seconds * 1000)). Never call play() or animate() with autoplay; targets may be DOM elements or plain JS objects rendered each frame. Do not use Math.random for motion; use anime's utils/createSeededRandom if needed.
 - Use only inline HTML/CSS/SVG/Canvas and the allowed packages. NO external or network URLs (no remote images/fonts/scripts), NO imports, NO network, NO iframes, NO localStorage, NO cookies. The standard SVG/XML namespace identifier passed to document.createElementNS or an inline SVG xmlns is the only URI-like string allowed (it is a DOM identifier, not a network request). Do not put any other URL scheme in code or assets.
 - The viewport is spec.width x spec.height; use percentages/vw/vh or the spec dimensions so 1920x1080 and 1280x720 both fit. Body has margin 0 and overflow hidden; provide a full-bleed scene (background, composition, focal visual, legible text).
 - Wave 1.3 inspection samples FIVE frames: opening (~4%), early (~18%), midpoint (~35%), late (~62%) and closing (~90%). Every sampled frame must be non-blank with readable text inside the viewport; the animation MUST visibly progress between samples (do not ship a static poster), the key visual and headline must be clearly visible by ~35%, and the closing state must look intentional.
@@ -295,7 +297,7 @@ function buildEditPrompt(input: {
     JSON.stringify(input.files),
     input.previousNotes.length ? `\nPREVIOUS REPAIR/DESIGN NOTES: ${JSON.stringify(input.previousNotes)}` : "",
     "",
-    "Return the complete updated JSON object with \"summary\", \"packages\", \"files\": {\"html\", \"css\", \"js\"}, and \"notes\". Change only what the request needs, but keep the project runnable and visually complete. You may keep or update the packages list; only gsap/three/react are allowed.",
+    "Return the complete updated JSON object with \"summary\", \"packages\", \"files\": {\"html\", \"css\", \"js\"}, and \"notes\". Change only what the request needs, but keep the project runnable and visually complete. You may keep or update the packages list; only gsap/three/react/pixi/anime are allowed.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -401,7 +403,7 @@ function reportText(input: {
     lines.push("No clip was rendered in this agent run; the validated project version is ready to render or hand off.");
   }
   if (input.notes.length > 0) lines.push(`Agent notes: ${input.notes.join("; ")}`);
-  lines.push("Limitations: the agent only writes project files through the controlled Studio builder (no shell/filesystem/network tools); browser WebGL/Three.js and React depend on the isolated Chromium build and allowlisted packages; inspection covers a deterministic screenshot at ~35% of the duration plus DOM/runtime diagnostics, not every frame or a human aesthetic review.");
+  lines.push("Limitations: the agent only writes project files through the controlled Studio builder (no shell/filesystem/network tools); browser WebGL/Three.js/PixiJS and React depend on the isolated Chromium build and allowlisted packages; inspection covers a deterministic screenshot at ~35% of the duration plus DOM/runtime diagnostics, not every frame or a human aesthetic review.");
   return lines.join("\n");
 }
 
