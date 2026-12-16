@@ -356,12 +356,12 @@ function normalizeFrames(input: unknown): { frames: NormalizedFrame[]; dropped: 
 
 // ─── Model selection ────────────────────────────────────────────────────────
 
-interface VisionModelChoice {
+export interface VisionModelChoice {
   provider: ProviderId;
   model: string;
 }
 
-type VisionModelSelection =
+export type VisionModelSelection =
   | { ok: true; choice: VisionModelChoice }
   | { ok: false; reason: string };
 
@@ -382,7 +382,7 @@ interface VisionCandidate extends VisionModelChoice {
  * is preferred; otherwise provider priority (OpenAI → OpenAI-compatible →
  * Anthropic → Gemini) and connection order decide deterministically.
  */
-async function selectVisionModel(
+export async function selectVisionModel(
   db: DB,
   workspaceId: string,
   preferred: PreferredModel | null | undefined,

@@ -162,6 +162,9 @@ export async function listStudioProjects(db: DB, workspaceId: string): Promise<S
     .from("browser_studio_projects")
     .select(PROJECT_COLUMNS)
     .eq("workspace_id", workspaceId)
+    // Cinematic Scene Studio projects reuse these tables but are listed in
+    // their own studio (/cinematic), not in AI Browser Studio.
+    .neq("kind", "cinematic-scene")
     .neq("status", "archived")
     .order("updated_at", { ascending: false })
     .limit(100);

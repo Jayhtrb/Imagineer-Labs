@@ -20,6 +20,8 @@ export async function handoffStudioProjectToProduction(
     versionId?: string | null;
     budget?: unknown;
     inspect?: boolean;
+    /** Ask the production brief for the existing procedural music bed (off by default). */
+    includeMusic?: boolean;
   },
 ): Promise<{ runId: string; productionProjectId: string; versionId: string }> {
   const bundle = await getStudioProject(db, input.workspaceId, input.projectId);
@@ -46,18 +48,23 @@ export async function handoffStudioProjectToProduction(
     }
   }
   const targetDuration = Math.max(10, Math.min(24, Math.round(version.duration_seconds * 2)));
+  // Follow the saved project's orientation so portrait Browser Studio / Cinematic
+  // Scene Studio clips are handed off into a portrait composition, not stretched
+  // into 16:9. Landscape projects keep the original 16:9 default.
+  const portrait = Number(version.height) > Number(version.width);
   const brief = {
     topic: bundle.project.name,
     creativeBrief: [
       bundle.project.brief || bundle.project.description || "A short browser-animated explainer.",
-      `The first scene is a hand-off Browser Studio animation titled "${version.title || bundle.project.name}". Use exactly 2 storyboard scenes: scene 1 is the Browser Studio animation (its storyboard narration must stay short, at most 10 words); scene 2 is a generated still. Keep the total narration short so the target duration is ${targetDuration}s.`,
+      `The first scene is a hand-off Browser Studio animation titled "${version.title || bundle.project.name}". Use exactly 2 storyboard scenes: scene 1 is the Browser Studio animation (its storyboard narration must stay short, at most 10 words); scene 2 is a generated still. Keep the total narration short so the target duration is ${targetDuration}s.${portrait ? " Deliver in portrait 9:16; all scenes, captions and generated imagery must fit a vertical frame." : ""}`,
     ].join(" "),
     platform: "youtube",
-    aspectRatio: "16:9",
+    aspectRatio: portrait ? "9:16" : "16:9",
     durationSeconds: targetDuration,
     includeImages: true,
     includeNarration: true,
     includeSceneProduction: true,
+    ...(input.includeMusic === true ? { includeMusic: true } : {}),
   };
   const result = await startProduction(db, {
     workspaceId: input.workspaceId,

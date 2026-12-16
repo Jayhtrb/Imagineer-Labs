@@ -124,3 +124,7 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 ## Wave 1.4
 
 - [Creative Execution & Production Refinement](docs/WAVE1_4_CREATIVE_EXECUTION.md) — cinematic execution fidelity, cross-engine transitions, vision-assisted QA, targeted Autopilot recovery, cost attribution, longer-form planning and the 3-minute documentary.
+
+## Wave 1.5
+
+- [Cinematic Scene Studio](docs/WAVE1_5_CINEMATIC_SCENE_STUDIO.md) — reference-image and text-to-scene Three.js cinematic scenes: reusable 3D worlds, validated camera presets/keyframes, volumetric clouds, god rays, film post-processing, live 3D preview, three render qualities, 16:9/9:16, versioned source, Skills Registry guidance and hand-off to the existing production/FFmpeg workflow.
