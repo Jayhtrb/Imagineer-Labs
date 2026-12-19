@@ -126,6 +126,52 @@ pnpm --filter @imagineer/render-worker start
 - **FFmpeg** is invoked by both workers and by the native `video-renderer`; the browser worker's clip durations are capped by the Cinematic studio presets (Preview ≤12s, Standard ≤6s, Cinematic ≤4s).
 - **No service-role key** is used by the web app (media cleanup runs under the member session with admin RLS policies).
 
+### Local worker startup (this macOS host)
+
+On this machine the system DNS is blocked for spawned processes and Node 26.x aborts on package imports (`std::bad_alloc`), so both workers are started with **Node 20** (nvm) plus a small preload that maps the Supabase host to its Cloudflare IPs and stubs the unused Realtime WebSocket:
+
+```bash
+# render worker (single-threaded frame raster is forced for local Node 20: RENDER_WORKERS=1 is in .env)
+cd services/render-worker
+set -a; source .env; source ../../.secrets/supabase.env; set +a
+export PATH="$HOME/.nvm/versions/node/v20.20.2/bin:$PATH"
+export NODE_OPTIONS="--require \"$(cd ../.. && pwd)/scripts/local-worker-preload.cjs\""
+node_modules/.bin/tsx src/main.ts
+
+# browser worker (Playwright + Chromium headless shell + ffmpeg)
+cd services/browser-renderer
+set -a; source .env; set +a
+export PATH="$HOME/.nvm/versions/node/v20.20.2/bin:$PATH"
+export NODE_OPTIONS="--require \"$(cd ../.. && pwd)/scripts/local-worker-preload.cjs\""
+node_modules/.bin/tsx src/main.ts
+```
+
+The inner quotes matter: `NODE_OPTIONS` splits on whitespace and this repo path contains spaces. Equivalent preload copy:
+`cp scripts/local-worker-preload.cjs /tmp/th_worker.cjs && NODE_OPTIONS="--require /tmp/th_worker.cjs"`.
+
+- `services/browser-renderer/.env` points `CHROMIUM_PATH` / `HYPERFRAMES_BROWSER_PATH` at Playwright's cached `chrome-headless-shell` and `FFMPEG_PATH` / `FFPROBE_PATH` at Homebrew's binaries.
+- The local HTTP proxy at `http://127.0.0.1:8899` truncates large streamed downloads (it returned a 241 KB prefix of a 1.8 MB storage object), which is why the workers use direct connections with the preload instead of `HTTP_PROXY`.
+- `RENDER_WORKERS=1` avoids the frame-worker thread path (`--import tsx` fails inside worker threads on Node 20). Renders are slower but complete.
+- Production containers should install Node 22+, Chromium, FFmpeg/ffprobe and normal DNS; the preload and single-worker flag are local-sandbox workarounds only.
+
+## Background removal — rembg microservice
+
+`services/rembg-service/` is a standalone FastAPI microservice wrapping [rembg](https://github.com/danielgatis/rembg) (`rembg[new]`, ONNX) for transparent-background cutouts. It is **not** a video-render tool and the web app does not call it yet; it is an HTTP service ready for agent tools, asset pipelines and batch jobs.
+
+| Item | Value |
+| --- | --- |
+| Start | `cd services/rembg-service && ./start-local.sh` (Python 3.11 `.venv311` + uvicorn on `http://0.0.0.0:8080`) |
+| Health | `GET http://127.0.0.1:8080/health` → `{"status":"ok","model":"isnet-general-use"}` |
+| Remove background | `POST /remove` multipart `file` → RGBA PNG. Optional: `model`, `alpha_matting`, `alpha_matting_foreground_threshold` (240), `alpha_matting_background_threshold` (10), `alpha_matting_erode_size` (10), `only_mask` |
+| Batch | `POST /remove-batch` multipart `files` (repeat the field) → ZIP of `nobg_<name>.png` |
+| Default model | `isnet-general-use` (~179 MB; cached under `/tmp/.rembg/models/isnet-general-use/` with `HOME=/tmp`; override with `REMBG_HOME` / `U2NET_HOME`, or pick per request with `model=`) |
+| Docs | `services/rembg-service/README.md` |
+
+- Python 3.11 is required here (onnxruntime has no wheels for the host's 3.15 Python); the venv is `services/rembg-service/.venv311`.
+- Model downloads and pip traffic go through `http://127.0.0.1:8899` on this host; `start-local.sh` exports the proxy and keeps the model cache out of the sandboxed home directory.
+- Docker: `docker build -t imagineer-rembg services/rembg-service && docker run --rm -p 8080:8080 imagineer-rembg` (weights download on first use; mount a volume for offline use).
+- Verified: health, single cutout (RGBA with alpha 0–255), `alpha_matting=true`, `only_mask=true` (8-bit grayscale mask), batch ZIP, and `400 {"detail":"File must be an image"}` for non-images.
+
 ## Blender via the existing Connectors path
 
 Blender 4.5.17 is installed at `/Applications/Blender.app` (Homebrew cask; `/usr/local/bin/blender` wrapper). It is **not started or driven by the web app**, and the normal Blender MCP path needs Blender running with its add-on server on the same machine as the worker that executes connectors:

@@ -1,0 +1,5 @@
+rembg[new]
+fastapi
+uvicorn[standard]
+python-multipart
+pillow

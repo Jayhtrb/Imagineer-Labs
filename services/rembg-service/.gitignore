@@ -1,0 +1,8 @@
+# Local Python environments and caches (not part of the service source)
+.venv/
+.venv311/
+__pycache__/
+*.pyc
+.env
+*.log
+.DS_Store
