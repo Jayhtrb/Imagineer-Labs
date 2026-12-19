@@ -6,17 +6,17 @@ This page answers two questions: which video-creation tools are installed and wi
 
 ## Status — the nine tools
 
-| Tool | Installed? | Wired into the app? | How it is used | Status |
-| --- | --- | --- | --- | --- |
-| **Three.js** 0.160.0 | Yes (vendored, MIT) | **Yes** | Browser Studio package `three` → `window.THREE`; also powers Cinematic Scene Studio's four 3D worlds, camera presets/keyframes, shaders and film finish | Ready |
-| **GSAP** 3.15.0 | Yes (vendored, GreenSock standard license) | **Yes** | Browser Studio package `gsap` → `window.gsap`; runtime seeks paused `window.__timelines` every frame | Ready |
-| **PixiJS** 7.4.3 | Yes (vendored, MIT) — **new** | **Yes** — newly wired | Browser Studio package `pixi` → `window.PIXI`; WebGL 2D scene graph rendered inside `STUDIO.onFrame` | Ready |
-| **Anime.js** 5.1.0 | Yes (vendored, MIT) — **new** | **Yes** — newly wired | Browser Studio package `anime` → `window.anime`; paused timelines seeked inside `STUDIO.onFrame` | Ready |
-| **FFmpeg** (host: 9.0.2) | Yes on this host | **Yes** | `render-worker` (composition + production final/mixed assembly), `browser-renderer` (frame sequence → H.264 MP4), `video-renderer` (SVG/resvg → ffmpeg), probing/keyframes | Ready |
-| **Playwright** 1.49.0 | Yes (+ Chromium headless shell) | **Yes** | `browser-renderer` loads self-contained scenes, dispatches `imagineer:frame`, screenshots frames, runs inspections — AI Browser Studio, Cinematic Studio, Cinematic Scene Studio, HyperFrames scenes, production browser clips | Ready |
-| **Blender** (host: 4.5.17) | Yes on this machine | **Not embedded**; available through the existing **MCP Connectors** path | Register a stdio MCP server (`blender-mcp`) that talks to the BlenderMCP add-on on the worker host; call tools, save rendered images to the Asset Library | Installed · connector setup |
-| **Remotion** | No | **No** — deliberate | React video framework. Needs a paid company licence for larger commercial use; adding it would duplicate the existing Node/Chromium→FFmpeg pipelines. Use standalone only, or build a deliberate engine-seam worker | Not integrated |
-| **Motion Canvas** | No | **No** — deliberate | TypeScript/browser animation with a Vite dev server editor, no Node renderer; `@motion-canvas/ffmpeg` is GPLv3. Registered as unavailable in `packages/video-renderer/src/engines.ts`; the repo's evaluation rejected wiring it into the FFmpeg-only worker | Not integrated |
+| Tool                       | Installed?                                 | Wired into the app?                                                      | How it is used                                                                                                                                                                                                                                              | Status                      |
+| -------------------------- | ------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| **Three.js** 0.160.0       | Yes (vendored, MIT)                        | **Yes**                                                                  | Browser Studio package `three` → `window.THREE`; also powers Cinematic Scene Studio's four 3D worlds, camera presets/keyframes, shaders and film finish                                                                                                     | Ready                       |
+| **GSAP** 3.15.0            | Yes (vendored, GreenSock standard license) | **Yes**                                                                  | Browser Studio package `gsap` → `window.gsap`; runtime seeks paused `window.__timelines` every frame                                                                                                                                                        | Ready                       |
+| **PixiJS** 7.4.3           | Yes (vendored, MIT) — **new**              | **Yes** — newly wired                                                    | Browser Studio package `pixi` → `window.PIXI`; WebGL 2D scene graph rendered inside `STUDIO.onFrame`                                                                                                                                                        | Ready                       |
+| **Anime.js** 5.1.0         | Yes (vendored, MIT) — **new**              | **Yes** — newly wired                                                    | Browser Studio package `anime` → `window.anime`; paused timelines seeked inside `STUDIO.onFrame`                                                                                                                                                            | Ready                       |
+| **FFmpeg** (host: 9.0.2)   | Yes on this host                           | **Yes**                                                                  | `render-worker` (composition + production final/mixed assembly), `browser-renderer` (frame sequence → H.264 MP4), `video-renderer` (SVG/resvg → ffmpeg), probing/keyframes                                                                                  | Ready                       |
+| **Playwright** 1.49.0      | Yes (+ Chromium headless shell)            | **Yes**                                                                  | `browser-renderer` loads self-contained scenes, dispatches `imagineer:frame`, screenshots frames, runs inspections — AI Browser Studio, Cinematic Studio, Cinematic Scene Studio, HyperFrames scenes, production browser clips                              | Ready                       |
+| **Blender** (host: 4.5.17) | Yes on this machine                        | **Not embedded**; available through the existing **MCP Connectors** path | Register a stdio MCP server (`blender-mcp`) that talks to the BlenderMCP add-on on the worker host; call tools, save rendered images to the Asset Library                                                                                                   | Installed · connector setup |
+| **Remotion**               | No                                         | **No** — deliberate                                                      | React video framework. Needs a paid company licence for larger commercial use; adding it would duplicate the existing Node/Chromium→FFmpeg pipelines. Use standalone only, or build a deliberate engine-seam worker                                         | Not integrated              |
+| **Motion Canvas**          | No                                         | **No** — deliberate                                                      | TypeScript/browser animation with a Vite dev server editor, no Node renderer; `@motion-canvas/ffmpeg` is GPLv3. Registered as unavailable in `packages/video-renderer/src/engines.ts`; the repo's evaluation rejected wiring it into the FFmpeg-only worker | Not integrated              |
 
 “Ready” = detected/installed on the app host **and** wired into render paths. In a split deployment, FFmpeg/Playwright/Chromium must be installed on the browser-render/render worker hosts; the web host only needs them for live probes here. The in-app page labels host detection vs. wiring so the status is never misleading.
 
@@ -34,17 +34,17 @@ This page answers two questions: which video-creation tools are installed and wi
 
 ## How to create videos — pick a path
 
-| Goal | Path | Steps |
-| --- | --- | --- |
-| Filmic 3D scene from a reference image or idea, 16:9 or 9:16, final clip | **Cinematic Studio** (`/cinematic`) | Upload a reference or write an idea → choose Auto/template, orientation, duration, shots, quality → Generate → tune camera/look/shots → Render clip → Send to production if you want narration/music/subtitles/final mix |
-| Custom animated motion with code/HTML (Three.js, GSAP, PixiJS, Anime.js, React, Canvas/SVG) | **AI Browser Studio** (`/studio/browser`) | New project or template → ask the AI agent, or edit HTML/CSS/JS and tick the packages you use → Save as new version → Preview → Render clip |
-| Fast 2D cinematic titles/motion | **Quick 2D Templates** (`/cinematic?tab=templates`) | Pick the quick template tab, fill copy, render on the browser worker |
-| Social reel from a prompt | **Quick Reel** (`/quick-reel`) | Prompt + platform + duration → AI Director builds and renders the reel |
-| Full narrated/scored production with review | **Productions / Autopilot** (`/productions`) | Brief + channel profile → plan → scene assets → browser scenes → mixed assembly → final render |
-| Timeline-level 2D composition | **Projects / Video Core** (`/projects`) | Edit in Creative or Code Mode, or use the Director → Render MP4 |
-| 3D modelling, stills, frame sequences | **Blender + Connectors** | Start Blender with the BlenderMCP add-on; add stdio MCP server `uvx blender-mcp`; discover/call tools; save rendered PNGs to Assets; use those stills in a composition/reel or production. No direct MP4/GLB layer rendering in Imagineer |
-| Licensed React video outside the app | **Remotion** (standalone) | Create a Remotion project, render externally. Not connected to Imagineer's timeline/storage |
-| TypeScript animation with browser editor | **Motion Canvas** (standalone) | Official template + Vite editor; export from the editor; GPLv3 exporter. Not connected to Imagineer |
+| Goal                                                                                        | Path                                                | Steps                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filmic 3D scene from a reference image or idea, 16:9 or 9:16, final clip                    | **Cinematic Studio** (`/cinematic`)                 | Upload a reference or write an idea → choose Auto/template, orientation, duration, shots, quality → Generate → tune camera/look/shots → Render clip → Send to production if you want narration/music/subtitles/final mix                  |
+| Custom animated motion with code/HTML (Three.js, GSAP, PixiJS, Anime.js, React, Canvas/SVG) | **AI Browser Studio** (`/studio/browser`)           | New project or template → ask the AI agent, or edit HTML/CSS/JS and tick the packages you use → Save as new version → Preview → Render clip                                                                                               |
+| Fast 2D cinematic titles/motion                                                             | **Quick 2D Templates** (`/cinematic?tab=templates`) | Pick the quick template tab, fill copy, render on the browser worker                                                                                                                                                                      |
+| Social reel from a prompt                                                                   | **Quick Reel** (`/quick-reel`)                      | Prompt + platform + duration → AI Director builds and renders the reel                                                                                                                                                                    |
+| Full narrated/scored production with review                                                 | **Productions / Autopilot** (`/productions`)        | Brief + channel profile → plan → scene assets → browser scenes → mixed assembly → final render                                                                                                                                            |
+| Timeline-level 2D composition                                                               | **Projects / Video Core** (`/projects`)             | Edit in Creative or Code Mode, or use the Director → Render MP4                                                                                                                                                                           |
+| 3D modelling, stills, frame sequences                                                       | **Blender + Connectors**                            | Start Blender with the BlenderMCP add-on; add stdio MCP server `uvx blender-mcp`; discover/call tools; save rendered PNGs to Assets; use those stills in a composition/reel or production. No direct MP4/GLB layer rendering in Imagineer |
+| Licensed React video outside the app                                                        | **Remotion** (standalone)                           | Create a Remotion project, render externally. Not connected to Imagineer's timeline/storage                                                                                                                                               |
+| TypeScript animation with browser editor                                                    | **Motion Canvas** (standalone)                      | Official template + Vite editor; export from the editor; GPLv3 exporter. Not connected to Imagineer                                                                                                                                       |
 
 For frames, the browser worker renders deterministic browser scenes; for compositions/productions, frames come from the native React/SVG/resvg renderer. Both finish through FFmpeg.
 
@@ -67,9 +67,15 @@ Every package is inlined into one self-contained HTML document (locked CSP, no n
 ```js
 const S = window.STUDIO;
 const app = new PIXI.Application({
-  view: document.getElementById("stage"), width: S.width, height: S.height,
-  backgroundAlpha: 0, antialias: true, autoStart: false, sharedTicker: false,
-  preserveDrawingBuffer: true, resolution: 1,
+  view: document.getElementById("stage"),
+  width: S.width,
+  height: S.height,
+  backgroundAlpha: 0,
+  antialias: true,
+  autoStart: false,
+  sharedTicker: false,
+  preserveDrawingBuffer: true,
+  resolution: 1,
 });
 app.ticker.stop();
 const dot = new PIXI.Graphics().beginFill(0xff6b35).drawCircle(0, 0, 80).endFill();
@@ -158,14 +164,14 @@ The inner quotes matter: `NODE_OPTIONS` splits on whitespace and this repo path 
 
 `services/rembg-service/` is a standalone FastAPI microservice wrapping [rembg](https://github.com/danielgatis/rembg) (`rembg[new]`, ONNX) for transparent-background cutouts. It is **not** a video-render tool and the web app does not call it yet; it is an HTTP service ready for agent tools, asset pipelines and batch jobs.
 
-| Item | Value |
-| --- | --- |
-| Start | `cd services/rembg-service && ./start-local.sh` (Python 3.11 `.venv311` + uvicorn on `http://0.0.0.0:8080`) |
-| Health | `GET http://127.0.0.1:8080/health` → `{"status":"ok","model":"isnet-general-use"}` |
+| Item              | Value                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start             | `cd services/rembg-service && ./start-local.sh` (Python 3.11 `.venv311` + uvicorn on `http://0.0.0.0:8080`)                                                                                                         |
+| Health            | `GET http://127.0.0.1:8080/health` → `{"status":"ok","model":"isnet-general-use"}`                                                                                                                                  |
 | Remove background | `POST /remove` multipart `file` → RGBA PNG. Optional: `model`, `alpha_matting`, `alpha_matting_foreground_threshold` (240), `alpha_matting_background_threshold` (10), `alpha_matting_erode_size` (10), `only_mask` |
-| Batch | `POST /remove-batch` multipart `files` (repeat the field) → ZIP of `nobg_<name>.png` |
-| Default model | `isnet-general-use` (~179 MB; cached under `/tmp/.rembg/models/isnet-general-use/` with `HOME=/tmp`; override with `REMBG_HOME` / `U2NET_HOME`, or pick per request with `model=`) |
-| Docs | `services/rembg-service/README.md` |
+| Batch             | `POST /remove-batch` multipart `files` (repeat the field) → ZIP of `nobg_<name>.png`                                                                                                                                |
+| Default model     | `isnet-general-use` (~179 MB; cached under `/tmp/.rembg/models/isnet-general-use/` with `HOME=/tmp`; override with `REMBG_HOME` / `U2NET_HOME`, or pick per request with `model=`)                                  |
+| Docs              | `services/rembg-service/README.md`                                                                                                                                                                                  |
 
 - Python 3.11 is required here (onnxruntime has no wheels for the host's 3.15 Python); the venv is `services/rembg-service/.venv311`.
 - Model downloads and pip traffic go through `http://127.0.0.1:8899` on this host; `start-local.sh` exports the proxy and keeps the model cache out of the sandboxed home directory.
@@ -207,6 +213,7 @@ The temporary smoke script used for the Chromium run is not committed; the runti
 ## Files
 
 New:
+
 - `vendor/studio/pixi/` — `pixi.min.js` (PixiJS 7.4.3), `LICENSE`, `README.md`, `package.json`.
 - `vendor/studio/anime/` — `anime.umd.min.js` (Anime.js 5.1.0), `LICENSE.md`, `README.md`, `package.json`.
 - `apps/web/src/lib/browser-studio/vendor/pixi-runtime.ts`, `anime-runtime.ts` — generated by `scripts/studio/build-runtimes.mjs`.
@@ -215,6 +222,7 @@ New:
 - `docs/VIDEO_TOOLS.md` — this guide.
 
 Changed:
+
 - `scripts/studio/build-runtimes.mjs`, `scripts/studio/README.md`, `vendor/studio/NOTICE.md`, `THIRD_PARTY_NOTICES.md`.
 - `apps/web/src/lib/browser-studio/html.ts` — allowlist/type/injection/messages for `pixi` + `anime`.
 - `apps/web/src/lib/browser-studio/agent.ts`, `runtime-source.ts` — package schema max 5, prompts and usage contracts.

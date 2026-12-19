@@ -1,6 +1,7 @@
 # DSH Implementation Prompt: Explainer Video Engine Integration
 
 ## Objective
+
 Integrate the **explainer-video** engine (132 deterministic Three.js/Canvas templates, 100+ YouTube styles, 32 dev launch styles) into Imagineer Labs as a native capability — **not an iframe**. Retain the original rendering pipeline as fallback. Build a native style preview gallery inside Imagineer. Keep rendering workers on-demand via existing browser-renderer infrastructure.
 
 **DSH MUST INSPECT ACTUAL REPOSITORY APIs BEFORE IMPLEMENTING. NO INVENTED IMPORTS OR IMAGINARY METHODS.**
@@ -8,6 +9,7 @@ Integrate the **explainer-video** engine (132 deterministic Three.js/Canvas temp
 ---
 
 ## 📦 Source Repository (Verified)
+
 ```
 Location: /Users/jayhtrb/Imagineer Labs- Video creator /Imagineer-Labs/explainer-video
 Git: https://github.com/doorlessai/explainer-video
@@ -19,51 +21,72 @@ Commit: Latest main (132 styles, 8 categories, 100+ YouTube styles + 32 dev styl
 ## ✅ VERIFIED APIs (DSH MUST USE THESE EXACT PATHS)
 
 ### Core Runtime (ES Modules)
+
 ```javascript
 // Stage - Main deterministic canvas stage
-import { ExplainerStage, ASPECT_PRESETS, parseAspectParam } 
-  from '/core/runtime/stage.js';
+import { ExplainerStage, ASPECT_PRESETS, parseAspectParam } from "/core/runtime/stage.js";
 
 // Motion utilities
-import { clamp, lerp, noise2D, withAlpha, Easing, createRng }
-  from '/core/runtime/motion.js';
+import { clamp, lerp, noise2D, withAlpha, Easing, createRng } from "/core/runtime/motion.js";
 
 // Player HUD
-import { mountPlayerHUD } from '/core/runtime/player.js';
+import { mountPlayerHUD } from "/core/runtime/player.js";
 
 // Physics world
-import { createPhysicalWorld, PhysicalMaterials, drawMonumentType, drawPhysicalCaption, drawBoringCorporateSlide, drawPaperTearOverlay } 
-  from '/core/runtime/physical-world.js';
+import {
+  createPhysicalWorld,
+  PhysicalMaterials,
+  drawMonumentType,
+  drawPhysicalCaption,
+  drawBoringCorporateSlide,
+  drawPaperTearOverlay,
+} from "/core/runtime/physical-world.js";
 
 // Cinema/Camera
-import { resolveScene } from '/core/runtime/cinema.js';
-import { drawCutTransition, drawStyledCaptions } from '/core/runtime/cinema-fx.js';
+import { resolveScene } from "/core/runtime/cinema.js";
+import { drawCutTransition, drawStyledCaptions } from "/core/runtime/cinema-fx.js";
 
 // Primitives
-import { drawCard, drawFlowEdge, drawBarChart, drawLineChart, drawDonutChart, drawWorldMap, lonLatToXY, drawRouteArc, drawMapPin, drawIsoPrism, drawWindowChrome } 
-  from '/core/runtime/primitives.js';
+import {
+  drawCard,
+  drawFlowEdge,
+  drawBarChart,
+  drawLineChart,
+  drawDonutChart,
+  drawWorldMap,
+  lonLatToXY,
+  drawRouteArc,
+  drawMapPin,
+  drawIsoPrism,
+  drawWindowChrome,
+} from "/core/runtime/primitives.js";
 
 // Cinema FX
-import { drawCutTransition, drawStyledCaptions } from '/core/runtime/cinema-fx.js';
+import { drawCutTransition, drawStyledCaptions } from "/core/runtime/cinema-fx.js";
 
 // Primitives
-import { drawMonumentType, drawPhysicalCaption, drawBoringCorporateSlide, drawPaperTearOverlay } 
-  from '/core/runtime/primitives.js';
+import {
+  drawMonumentType,
+  drawPhysicalCaption,
+  drawBoringCorporateSlide,
+  drawPaperTearOverlay,
+} from "/core/runtime/primitives.js";
 
 // Sketch effects
-import { drawSketchLine, drawHandwrittenText } from '/core/runtime/sketch-fx.js';
+import { drawSketchLine, drawHandwrittenText } from "/core/runtime/sketch-fx.js";
 
 // Shaders
-import { SHADERS } from '/core/runtime/shaders.js';
+import { SHADERS } from "/core/runtime/shaders.js";
 
 // Three.js helpers
-import { THREE_HELPERS } from '/core/runtime/three-helpers.js';
+import { THREE_HELPERS } from "/core/runtime/three-helpers.js";
 
 // Motion utilities (deterministic RNG, noise, easing)
-import { createRng, noise2D, clamp, lerp, Easing } from '/core/runtime/motion.js';
+import { createRng, noise2D, clamp, lerp, Easing } from "/core/runtime/motion.js";
 ```
 
 ### Style System
+
 ```
 styles/<style-id>/
 ├── style.json          # Metadata, metadata, default data
@@ -74,6 +97,7 @@ styles/<style-id>/
 ```
 
 ### Style JSON Schema (Verified)
+
 ```json
 {
   "id": "vox-halftone",
@@ -90,22 +114,23 @@ styles/<style-id>/
   "demoTitleEn": "Trace Vancouver's shoreline from orbit",
   "benchmarkChannel": { "handle": "@Vox", "subscribersDisplay": "12.7M" },
   "bestForEn": ["Documentary", "Data Viz", "Geopolitics"],
-  "defaultData": { /* style-specific defaults */ }
+  "defaultData": {/* style-specific defaults */}
 }
 ```
 
 ### Runtime Packages (Allowlisted)
+
 ```javascript
 // In browser-studio/html.ts - EXACT allowlist
 const BROWSER_STUDIO_PACKAGES = ["gsap", "three", "react", "pixi", "anime"];
 
 // Package scripts injected in this order:
 const PACKAGE_SCRIPTS = {
-  gsap: GSAP_JS,           // 3.15.0, window.gsap, window.__timelines
+  gsap: GSAP_JS, // 3.15.0, window.gsap, window.__timelines
   three: THREE_RUNTIME_JS, // 0.160.0, window.THREE
   react: REACT_RUNTIME_JS, // React 19 + ReactDOM, window.React, window.ReactDOM
-  pixi: PIXI_RUNTIME_JS,   // 7.4.3, window.PIXI
-  anime: ANIME_RUNTIME_JS  // 5.1.0, window.anime (createTimeline, animate)
+  pixi: PIXI_RUNTIME_JS, // 7.4.3, window.PIXI
+  anime: ANIME_RUNTIME_JS, // 5.1.0, window.anime (createTimeline, animate)
 };
 ```
 
@@ -114,6 +139,7 @@ const PACKAGE_SCRIPTS = {
 ## 🏗️ EXISTING IMAGINEER INFRASTRUCTURE (REUSE THESE)
 
 ### 1. Browser Renderer (Already Exists)
+
 ```
 services/browser-renderer/
 ├── src/render.ts           # openScenePage, renderBrowserScene, awaitSceneReady
@@ -129,6 +155,7 @@ export async function createBrowserRenderJob(db, { workspaceId, sceneHtml, width
 ```
 
 ### 2. Browser Studio Infrastructure (Already Exists)
+
 ```
 apps/web/src/lib/browser-studio/
 ├── html.ts                 # buildBrowserStudioHtml() - builds self-contained HTML
@@ -142,6 +169,7 @@ apps/web/src/lib/browser-studio/
 ```
 
 ### 3. Production Pipeline (Already Exists)
+
 ```
 packages/video-core/          # Composition schema, timeline, animation, transitions, subtitles, synth audio
 packages/video-renderer/      # React → SVG → resvg → FFmpeg
@@ -150,6 +178,7 @@ packages/production/          # AI Director, Autopilot, capabilities, blueprints
 ```
 
 ### 4. Existing Browser Studio Templates (4, Verified)
+
 ```javascript
 // apps/web/src/lib/browser-studio/templates.ts
 const BROWSER_STUDIO_TEMPLATES = [
@@ -163,6 +192,7 @@ const BROWSER_STUDIO_PACKAGES = ["gsap", "three", "react"];
 ```
 
 ### 5. Database (Already Exists)
+
 ```sql
 -- browser_studio_projects (kind = "cinematic-scene" for explainer videos)
 -- browser_studio_versions (immutable, files html/css/js ≤3MB, data jsonb ≤100KB)
@@ -175,6 +205,7 @@ const BROWSER_STUDIO_PACKAGES = ["gsap", "three", "react"];
 ## 🎯 IMPLEMENTATION REQUIREMENTS
 
 ### 1. Native Engine Integration (Not Iframe)
+
 - **Integrate explainer-video's core/runtime/** as a new `RenderEngine` in `packages/video-renderer/src/engines.ts`
 - Register as `"explainer-video"` engine alongside `"native"` and `"motion-canvas"`
 - Use existing `RenderEngine` interface:
@@ -188,6 +219,7 @@ const BROWSER_STUDIO_PACKAGES = ["gsap", "three", "react"];
   ```
 
 ### 2. Style Preview Gallery (Inside Imagineer)
+
 - **New page**: `/explainer-studio` (alongside `/cinematic`, `/studio/browser`)
 - **Components**:
   - Style gallery grid (132 styles, 8 categories, search/filter)
@@ -199,46 +231,54 @@ const BROWSER_STUDIO_PACKAGES = ["gsap", "three", "react"];
 - **Reuse**: `browser-studio/service.ts`, `browser-studio/html.ts`, `browser-render/service.ts`
 
 ### 3. Render Engine Registration
+
 ```typescript
 // packages/video-renderer/src/engines.ts
-import { RenderEngine } from './types';
+import { RenderEngine } from "./types";
 
 const explainerVideoEngine: RenderEngine = {
   id: "explainer-video",
   name: "Explainer Video (Three.js/Canvas)",
-  available: () => ({ 
-    available: true, 
-    reason: "Explainer Video engine - 132 deterministic Three.js/Canvas templates" 
+  available: () => ({
+    available: true,
+    reason: "Explainer Video engine - 132 deterministic Three.js/Canvas templates",
   }),
   render: async (options) => {
     // 1. Build HTML via buildBrowserStudioHtml with explainer-video runtime
     // 2. Queue via createBrowserRenderJob with engine: "explainer-video"
     // 3. Return RenderResult
-  }
+  },
 };
 
 export function getRenderEngine(id: EngineId): RenderEngine | undefined {
   switch (id) {
-    case "native": return nativeEngine;
-    case "motion-canvas": return motionCanvasEngine;
-    case "explainer-video": return explainerVideoEngine;
-    default: return undefined;
+    case "native":
+      return nativeEngine;
+    case "motion-canvas":
+      return motionCanvasEngine;
+    case "explainer-video":
+      return explainerVideoEngine;
+    default:
+      return undefined;
   }
 }
 ```
 
 ### 4. Reuse Existing Browser Renderer Worker
+
 - **No new worker needed** — use existing `browser-renderer` service
 - Engine value: `"explainer-video"` (worker handles via `engine` parameter)
 - Worker already handles: Playwright Chromium, deterministic `imagineer:frame` events, FFmpeg encoding
 - Queue via existing `createBrowserRenderJob(db, { ..., engine: "explainer-video" })`
 
 ### 5. Reuse Browser Studio Hand-off to Production
+
 ```typescript
 // apps/web/src/lib/browser-studio/handoff.ts (EXISTING)
-export async function handoffStudioProjectToProduction(db, {
-  workspaceId, projectId, versionId, budget, inspect = false
-}) {
+export async function handoffStudioProjectToProduction(
+  db,
+  { workspaceId, projectId, versionId, budget, inspect = false },
+) {
   // Creates production run where version becomes scene 1
   // AI Director plans narration, scene 2, music, subtitles, FFmpeg final mix
   // Set inspect: false to skip inspection (clip already rendered/probed)
@@ -250,6 +290,7 @@ export async function handoffStudioProjectToProduction(db, {
 ## 📁 FILE STRUCTURE TO CREATE/MODIFY
 
 ### New Files
+
 ```
 apps/web/src/app/(app)/explainer-studio/
 ├── page.tsx                          // Main page (reuse cinematic page pattern)
@@ -279,6 +320,7 @@ packages/video-renderer/src/engines.ts  # MODIFY - register explainer-video engi
 ```
 
 ### Modified Files
+
 ```
 packages/video-renderer/src/engines.ts          // Register explainer-video engine
 apps/web/src/lib/browser-studio/html.ts         // Ensure explainer-video runtime injection
@@ -292,11 +334,13 @@ apps/web/src/config/navigation.ts               // Add "Explainer Studio" to Stu
 ## 🎨 STYLE PREVIEW GALLERY SPEC
 
 ### Page: `/explainer-studio` (New Tab alongside `/cinematic`)
+
 ```
 Tabs: [Explainer Studio] [Cinematic Studio] [Quick Templates]
 ```
 
 ### Components
+
 ```
 ExplainerStudio
 ├── StyleGallery (left sidebar)
@@ -318,23 +362,26 @@ ExplainerStudio
 ```
 
 ### Live Preview Implementation
+
 ```tsx
 // Reuse buildBrowserStudioHtml with preview: true
 const previewHtml = buildBrowserStudioHtml({
   files: { html: style.demoHtml, css: style.demoCss, js: style.demoJs },
-  spec: { 
-    ...styleJson, 
-    preview: true, 
-    width: 640, height: 360, fps: 24 
-  }
+  spec: {
+    ...styleJson,
+    preview: true,
+    width: 640,
+    height: 360,
+    fps: 24,
+  },
 });
 
 // Render via srcDoc iframe (bypasses X-Frame-Options)
-<iframe 
-  srcDoc={previewHtml} 
-  sandbox="allow-scripts" 
-  style={{ width: '100%', aspectRatio: '16/9' }}
-/>
+<iframe
+  srcDoc={previewHtml}
+  sandbox="allow-scripts"
+  style={{ width: "100%", aspectRatio: "16/9" }}
+/>;
 ```
 
 ---
@@ -342,6 +389,7 @@ const previewHtml = buildBrowserStudioHtml({
 ## 🔄 RENDERING PIPELINE (REUSE EXISTING)
 
 ### 1. Style Selection → HTML Generation
+
 ```typescript
 // apps/web/src/lib/explainer-video/loader.ts
 export async function loadStyle(styleId: string): Promise<StyleBundle> {
@@ -355,11 +403,12 @@ export async function loadStyle(styleId: string): Promise<StyleBundle> {
 // Generate HTML via existing buildBrowserStudioHtml
 const html = buildBrowserStudioHtml({
   files: { html: demoHtml, css: demoCss, js: demoJs },
-  spec: { ...styleJson, preview: true, width, height, fps, packages }
+  spec: { ...styleJson, preview: true, width, height, fps, packages },
 });
 ```
 
 ### 2. Render Job Queue
+
 ```typescript
 // Reuse existing createBrowserRenderJob
 const job = await createBrowserRenderJob(db, {
@@ -369,13 +418,14 @@ const job = await createBrowserRenderJob(db, {
   height: 1080,
   fps: 30,
   durationInFrames: 360,
-  engine: "explainer-video",  // <-- NEW ENGINE VALUE
+  engine: "explainer-video", // <-- NEW ENGINE VALUE
   productionRunId: null,
-  productionStageId: null
+  productionStageId: null,
 });
 ```
 
 ### 3. Worker Handling (Existing)
+
 - Worker picks up job via `getBrowserRenderJobRows`
 - Launches Playwright Chromium with `engine: "explainer-video"`
 - Loads HTML, runs `STUDIO.onFrame(seconds)` for each frame
@@ -418,12 +468,12 @@ DSH must verify each of these APIs exist and match exactly:
 1. **NO IFRAMES FOR ENGINE** — Integrate the actual rendering engine
 2. **NO INVENTED APIS** — DSH must verify every import path before coding
 3. **REUSE EXISTING INFRASTRUCTURE** — Browser renderer, Browser Studio, Production pipeline, Database
-3. **ON-DEMAND WORKERS** — Use existing `browser-renderer` worker, no new workers
-4. **FALLBACK** — Original rendering pipeline remains available
-5. **ON-DEMAND RENDERING** — Workers start only when jobs queued
-5. **132 STYLES** — All 132 styles must be accessible via gallery
-6. **DUAL ASPECT** — 16:9 and 9:16 native support
-7. **DETERMINISTIC** — All rendering via `STUDIO.onFrame(seconds)` protocol
+4. **ON-DEMAND WORKERS** — Use existing `browser-renderer` worker, no new workers
+5. **FALLBACK** — Original rendering pipeline remains available
+6. **ON-DEMAND RENDERING** — Workers start only when jobs queued
+7. **132 STYLES** — All 132 styles must be accessible via gallery
+8. **DUAL ASPECT** — 16:9 and 9:16 native support
+9. **DETERMINISTIC** — All rendering via `STUDIO.onFrame(seconds)` protocol
 
 ---
 
@@ -433,8 +483,8 @@ DSH must verify each of these APIs exist and match exactly:
 2. **Style Gallery** with 132 styles, live preview, editor
 3. **Explainer Video Render Engine** registered in `video-renderer`
 4. **Reused Infrastructure** — Browser renderer, Browser Studio, Production pipeline
-7. **On-demand rendering** via existing `browser-renderer` worker
-8. **Documentation** updated in `docs/EXPLAINER_VIDEO_INTEGRATION.md`
+5. **On-demand rendering** via existing `browser-renderer` worker
+6. **Documentation** updated in `docs/EXPLAINER_VIDEO_INTEGRATION.md`
 
 ---
 
@@ -443,31 +493,32 @@ DSH must verify each of these APIs exist and match exactly:
 1. **DSH Inspection** — Verify all APIs in checklist above
 2. **Engine Registration** — `packages/video-renderer/src/engines/explainer-video-engine.ts`
 3. **Engine Registration** — Modify `packages/video-renderer/src/engines.ts`
-3. **Loader** — `apps/web/src/lib/explainer-video/loader.ts`
-4. **API Routes** — `apps/web/src/app/api/explainer-styles/`
-5. **Studio Page** — `apps/web/src/app/(app)/explainer-studio/page.tsx`
-4. **Studio Components** — Gallery, Detail Modal, Editor, Preview, Render Queue
-5. **Navigation** — Add "Explainer Studio" to Studio nav
-5. **Engine Registration** — Modify `packages/video-renderer/src/engines.ts`
-6. **Browser Studio Integration** — Ensure `html.ts` injects explainer runtime
-6. **Hand-off** — Verify `handoffStudioProjectToProduction` works
-7. **Navigation** — Add "Explainer Studio" to Studio nav
-7. **Documentation** — `docs/EXPLAINER_VIDEO_INTEGRATION.md`
+4. **Loader** — `apps/web/src/lib/explainer-video/loader.ts`
+5. **API Routes** — `apps/web/src/app/api/explainer-styles/`
+6. **Studio Page** — `apps/web/src/app/(app)/explainer-studio/page.tsx`
+7. **Studio Components** — Gallery, Detail Modal, Editor, Preview, Render Queue
+8. **Navigation** — Add "Explainer Studio" to Studio nav
+9. **Engine Registration** — Modify `packages/video-renderer/src/engines.ts`
+10. **Browser Studio Integration** — Ensure `html.ts` injects explainer runtime
+11. **Hand-off** — Verify `handoffStudioProjectToProduction` works
+12. **Navigation** — Add "Explainer Studio" to Studio nav
+13. **Documentation** — `docs/EXPLAINER_VIDEO_INTEGRATION.md`
 
 ---
 
 ## 🔍 DSH START HERE
 
 **Before writing any code, DSH must:**
+
 1. `cd /Users/jayhtrb/Imagineer Labs- Video creator /Imagineer-Labs/explainer-video`
 2. Verify every API in the **DSH Inspection Checklist** above
 3. Confirm `explainer-video` engine can be added to `video-renderer`
-3. Confirm `browser-renderer` worker handles `engine: "explainer-video"`
-4. Confirm `handoffStudioProjectToProduction` works for `kind: "cinematic-scene"`
-5. Only then begin implementation
+4. Confirm `browser-renderer` worker handles `engine: "explainer-video"`
+5. Confirm `handoffStudioProjectToProduction` works for `kind: "cinematic-scene"`
+6. Only then begin implementation
 
 **No code until inspection complete. No invented imports. No imaginary methods.**
 
 ---
 
-*This prompt contains only verified APIs from actual repository inspection. DSH must inspect before implementing.*
+_This prompt contains only verified APIs from actual repository inspection. DSH must inspect before implementing._

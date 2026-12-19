@@ -8,11 +8,11 @@ The default model is **`isnet-general-use`** (~179 MB, downloaded on first use).
 
 ## Endpoints
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| `GET` | `/health` | — | `{"status":"ok","model":"isnet-general-use"}` |
-| `POST` | `/remove` | multipart: `file` (image), optional `model`, `alpha_matting`, `alpha_matting_foreground_threshold` (240), `alpha_matting_background_threshold` (10), `alpha_matting_erode_size` (10), `only_mask` | `image/png` (RGBA cutout, or 8-bit mask with `only_mask=true`) |
-| `POST` | `/remove-batch` | multipart: `files` (one or more images), optional `model`, alpha-matting fields | `application/zip` of `nobg_<name>.png` files |
+| Method | Path            | Body                                                                                                                                                                                              | Returns                                                        |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `GET`  | `/health`       | —                                                                                                                                                                                                 | `{"status":"ok","model":"isnet-general-use"}`                  |
+| `POST` | `/remove`       | multipart: `file` (image), optional `model`, `alpha_matting`, `alpha_matting_foreground_threshold` (240), `alpha_matting_background_threshold` (10), `alpha_matting_erode_size` (10), `only_mask` | `image/png` (RGBA cutout, or 8-bit mask with `only_mask=true`) |
+| `POST` | `/remove-batch` | multipart: `files` (one or more images), optional `model`, alpha-matting fields                                                                                                                   | `application/zip` of `nobg_<name>.png` files                   |
 
 Non-image uploads to `/remove` are rejected with `400`.
 
@@ -80,14 +80,14 @@ this rembg version.)
 
 ### Environment variables
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `REMBG_MODEL` | `isnet-general-use` | Default session used by `/health`, `/remove`, `/remove-batch` |
-| `REMBG_HOST` / `REMBG_PORT` | `0.0.0.0` / `8080` | `start-local.sh` bind address |
-| `HOME` | `start-local.sh` sets `/tmp` | Model cache location (`$HOME/.rembg`) |
-| `XDG_CACHE_HOME` | `start-local.sh` sets `/tmp/cache` | Alternative cache root |
-| `REMBG_HOME` | — | Explicit rembg data root (overrides `HOME/.rembg`) |
-| `HTTP_PROXY` / `HTTPS_PROXY` | set by `start-local.sh` to `http://127.0.0.1:8899` | Needed on this host for model download / pip |
+| Variable                     | Default                                            | Purpose                                                       |
+| ---------------------------- | -------------------------------------------------- | ------------------------------------------------------------- |
+| `REMBG_MODEL`                | `isnet-general-use`                                | Default session used by `/health`, `/remove`, `/remove-batch` |
+| `REMBG_HOST` / `REMBG_PORT`  | `0.0.0.0` / `8080`                                 | `start-local.sh` bind address                                 |
+| `HOME`                       | `start-local.sh` sets `/tmp`                       | Model cache location (`$HOME/.rembg`)                         |
+| `XDG_CACHE_HOME`             | `start-local.sh` sets `/tmp/cache`                 | Alternative cache root                                        |
+| `REMBG_HOME`                 | —                                                  | Explicit rembg data root (overrides `HOME/.rembg`)            |
+| `HTTP_PROXY` / `HTTPS_PROXY` | set by `start-local.sh` to `http://127.0.0.1:8899` | Needed on this host for model download / pip                  |
 
 ## Docker
 
