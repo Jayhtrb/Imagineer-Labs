@@ -37,3 +37,11 @@ Remotion and Motion Canvas are not installed, bundled or wired into this reposit
 ## Other existing dependencies
 
 Playwright (Apache-2.0), FFmpeg (LGPL/GPL depending on build), Supabase client (MIT), Zod (MIT), and the rest of the repository’s dependencies retain their own licences. No new third-party dependencies were added for Wave 1.5.
+
+## Cinetic Studio (installed skill)
+
+- **Project:** https://github.com/Leonxlnx/cinetic
+- **Commit:** `ba59853731b5c1a8053fcdc979120f62921ce040`
+- **Copyright:** © 2026 Leonxlnx
+- **Licence:** MIT
+- **How used:** The `cinetic-studio` skill is vendored under `.agents/skills/cinetic-studio/` (copy also at `.claude/skills/cinetic-studio/`) with its `SKILL.md`, scripts, references, assets and `LICENSE.txt`. The Imagineer Skill Library's built-in "Cinetic Studio Direction" technique adapts the skill's direction text into structured prompt guidance (no code is executed by the web app). A short local-environment note is appended to the installed `SKILL.md` so agents use the repository's `.venv-cinetic` interpreter.

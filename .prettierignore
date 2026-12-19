@@ -6,3 +6,8 @@ pnpm-lock.yaml
 supabase/.temp
 *.sql
 apps/web/public/monaco
+
+# Vendored agent skill + local Python env (third-party / not app source)
+.agents
+.claude/skills
+.venv-cinetic

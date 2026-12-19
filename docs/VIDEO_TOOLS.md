@@ -178,6 +178,14 @@ The inner quotes matter: `NODE_OPTIONS` splits on whitespace and this repo path 
 - Docker: `docker build -t imagineer-rembg services/rembg-service && docker run --rm -p 8080:8080 imagineer-rembg` (weights download on first use; mount a volume for offline use).
 - Verified: health, single cutout (RGBA with alpha 0–255), `alpha_matting=true`, `only_mask=true` (8-bit grayscale mask), batch ZIP, and `400 {"detail":"File must be an image"}` for non-images.
 
+## Cinetic Studio — motion-design agent skill
+
+**Installed** (v3, MIT): the **`cinetic-studio`** skill is vendored at `.agents/skills/cinetic-studio/` (copy at `.claude/skills/cinetic-studio/`) and recorded in `skills-lock.json`; the workspace skill catalog now exposes `cinetic-studio`. Its Python environment is at `.venv-cinetic/bin/python` (numpy, scipy, skia-python, uharfbuzz, opencv-python-headless; FFmpeg/ffprobe on PATH). Setup: `bash scripts/setup-cinetic-studio.sh`.
+
+**How it is used:** ask the agent to "use Cinetic Studio" for a launch film, feature update, visual article, kinetic type or VFX piece; the agent writes the film code in a project folder, renders locally with the skill's `stage.py` / `fx.py` / `sound.py` tools and FFmpeg, and reviews the exported file. It delivers the MP4 plus editable source. See `docs/CINETIC_STUDIO.md` for the install, verification and tool map.
+
+**In-app:** a built-in Skill Library technique **"Cinetic Studio Direction"** is seeded (migration `20261229000000_cinetic_studio_skill.sql`, applied live) so the AI Director can select Cinetic's pacing/motion direction as creative guidance for future productions. The web app does not execute the Cinetic Python scripts; automatic in-app Cinetic rendering would be a separate renderer job. The Remotion v2 kit is not installed (Remotion remains unwired).
+
 ## Blender via the existing Connectors path
 
 Blender 4.5.17 is installed at `/Applications/Blender.app` (Homebrew cask; `/usr/local/bin/blender` wrapper). It is **not started or driven by the web app**, and the normal Blender MCP path needs Blender running with its add-on server on the same machine as the worker that executes connectors:

@@ -42,3 +42,6 @@ apps/web/public/monaco/
 
 # local clone of the external explainer-video repo (third-party source, not vendored)
 /explainer-video/
+
+# Cinetic Studio Python environment (created by scripts/setup-cinetic-studio.sh)
+.venv-cinetic/
