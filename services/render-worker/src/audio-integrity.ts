@@ -878,7 +878,16 @@ export async function validateAudioIntegrity(
       silenceCandidates.push({ startSeconds: audioEnd, endSeconds: videoEnd });
     }
     const intentionalRaw = subtractWindows(mergeWindows(silenceCandidates), expectedMerged);
-    const intentionalSilences: IntentionalSilence[] = intentionalRaw
+    // ffmpeg's silencedetect can extend the last silent window by AAC padding.
+    // When audio and video lengths agree within tolerance, report silence only
+    // up to the video end instead of exposing codec padding as extra duration.
+    const audioMatchesVideo =
+      videoEnd > 0 && Math.abs(audioEnd - videoEnd) <= AUDIO_VIDEO_DURATION_TOLERANCE_SECONDS;
+    const intentionalNormalized = intentionalRaw.map((window) => ({
+      startSeconds: window.startSeconds,
+      endSeconds: audioMatchesVideo && window.endSeconds > videoEnd ? videoEnd : window.endSeconds,
+    }));
+    const intentionalSilences: IntentionalSilence[] = intentionalNormalized
       .filter((window) => window.endSeconds - window.startSeconds >= MIN_REPORTED_SILENCE_SECONDS)
       .map((window) => {
         let reason: string;
