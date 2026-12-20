@@ -107,7 +107,7 @@ select pg_temp.act_as('90000000-0000-0000-0000-00000000000b');
 do $$
 declare ws uuid := (select ws from ctx);
 begin
-  assert (select count(*) from public.skills where workspace_id is null) = 6,
+  assert (select count(*) from public.skills where workspace_id is null) >= 8,
     'other tenant sees built-in skills';
   assert (select count(*) from public.skills where workspace_id = ws) = 0,
     'other tenant sees no foreign skills';

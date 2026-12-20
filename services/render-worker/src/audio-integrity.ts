@@ -862,8 +862,17 @@ export async function validateAudioIntegrity(
 
     // ── Intentional silences (outside narration expectations) ────────────
     const silenceCandidates: AudioTimeWindow[] = [...silentMerged];
-    if (audioEnd > pcmDuration + 1e-6 && audioEnd > 0) {
-      silenceCandidates.push({ startSeconds: pcmDuration, endSeconds: audioEnd });
+    // AAC encoding adds a few milliseconds of priming/padding beyond the video
+    // duration. Treat that tail as encoder padding rather than reported silence
+    // when it is within the same tolerance used for audio/video duration checks.
+    const clampedAudioEnd =
+      videoEnd > 0 &&
+      audioEnd > videoEnd &&
+      audioEnd - videoEnd <= AUDIO_VIDEO_DURATION_TOLERANCE_SECONDS
+        ? videoEnd
+        : audioEnd;
+    if (audioEnd > pcmDuration + 1e-6 && clampedAudioEnd > pcmDuration + 1e-6) {
+      silenceCandidates.push({ startSeconds: pcmDuration, endSeconds: clampedAudioEnd });
     }
     if (videoEnd > audioEnd + 1e-6) {
       silenceCandidates.push({ startSeconds: audioEnd, endSeconds: videoEnd });
