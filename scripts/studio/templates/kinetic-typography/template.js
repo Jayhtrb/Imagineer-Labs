@@ -4,8 +4,14 @@
   if (!S) return;
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DATA = Object.assign({}, DEFAULTS.data || {}, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "Make it move";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "Ideas land when they move.";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "Make it move";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) ||
+    DEFAULTS.subtitle ||
+    "Ideas land when they move.";
   var D = Math.max(0.5, Number(S.duration) || 6);
 
   function clean(value, fallback) {
@@ -19,10 +25,18 @@
   // ── Copy: big words come from title words when the title has 3+ words,
   // otherwise from data.words, otherwise the designed defaults. ─────────────
   var defaultWords = ["Make", "It", "Move"];
-  var titleWords = String(TITLE).replace(/[.,!?;:]+$/g, "").split(/\s+/).filter(Boolean);
+  var titleWords = String(TITLE)
+    .replace(/[.,!?;:]+$/g, "")
+    .split(/\s+/)
+    .filter(Boolean);
   var words;
   if (Array.isArray(DATA.words) && DATA.words.length) {
-    words = DATA.words.slice(0, 3).map(function (w) { return clean(String(w), ""); }).filter(Boolean);
+    words = DATA.words
+      .slice(0, 3)
+      .map(function (w) {
+        return clean(String(w), "");
+      })
+      .filter(Boolean);
   }
   if (!words || !words.length) {
     words = titleWords.length >= 3 ? titleWords.slice(0, 3) : defaultWords.slice();
@@ -86,9 +100,24 @@
   tl.to(".kt-ticker-track", { xPercent: -50, duration: u, ease: "none" }, 0);
 
   // Opening: kicker + side rule.
-  tl.fromTo(".kt-kicker", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.16 * u, ease: "power2.out" }, 0.015 * u);
-  tl.fromTo(".kt-side-rule", { scaleY: 0 }, { scaleY: 1, duration: 0.46 * u, ease: "power2.inOut" }, 0.04 * u);
-  tl.fromTo(".kt-ticker", { opacity: 0 }, { opacity: 1, duration: 0.12 * u, ease: "power1.out" }, 0);
+  tl.fromTo(
+    ".kt-kicker",
+    { y: 18, opacity: 0 },
+    { y: 0, opacity: 1, duration: 0.16 * u, ease: "power2.out" },
+    0.015 * u,
+  );
+  tl.fromTo(
+    ".kt-side-rule",
+    { scaleY: 0 },
+    { scaleY: 1, duration: 0.46 * u, ease: "power2.inOut" },
+    0.04 * u,
+  );
+  tl.fromTo(
+    ".kt-ticker",
+    { opacity: 0 },
+    { opacity: 1, duration: 0.12 * u, ease: "power1.out" },
+    0,
+  );
 
   // Words arrive one after another, staggered like a headline slamming in.
   tl.fromTo(
@@ -111,7 +140,12 @@
   );
 
   // Accent bar, sunburst, ring.
-  tl.fromTo(".kt-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.3 * u, ease: "power3.inOut" }, 0.16 * u);
+  tl.fromTo(
+    ".kt-bar",
+    { scaleX: 0 },
+    { scaleX: 1, duration: 0.3 * u, ease: "power3.inOut" },
+    0.16 * u,
+  );
   tl.fromTo(
     ".kt-sun",
     { scale: 0, opacity: 0 },
@@ -132,8 +166,18 @@
     { yPercent: 0, opacity: 1, duration: 0.28 * u, ease: "power3.out" },
     0.38 * u,
   );
-  tl.fromTo(".kt-arrow", { x: -16, opacity: 0 }, { x: 0, opacity: 1, duration: 0.18 * u }, 0.52 * u);
-  tl.fromTo(".kt-footnote", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.18 * u }, 0.46 * u);
+  tl.fromTo(
+    ".kt-arrow",
+    { x: -16, opacity: 0 },
+    { x: 0, opacity: 1, duration: 0.18 * u },
+    0.52 * u,
+  );
+  tl.fromTo(
+    ".kt-footnote",
+    { opacity: 0, y: 12 },
+    { opacity: 1, y: 0, duration: 0.18 * u },
+    0.46 * u,
+  );
 
   // Pin the timeline to the full scene duration so seeking past the last tween
   // holds the finished poster frame.

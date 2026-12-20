@@ -4,10 +4,7 @@ import { z } from "zod";
 import { completeStructured, type ChatUsage } from "@/lib/production/llm";
 import type { DB } from "@/lib/video/service";
 import { buildBrowserStudioHtml, type StudioPackage } from "./html";
-import {
-  getBrowserStudioTemplate,
-  BROWSER_STUDIO_TEMPLATES,
-} from "./templates";
+import { getBrowserStudioTemplate, BROWSER_STUDIO_TEMPLATES } from "./templates";
 import { STUDIO_RUNTIME_DOCS } from "./runtime-source";
 import {
   createStudioVersion,
@@ -212,62 +209,67 @@ function buildRepairPrompt(input: {
     input.diagnostics
       ? `INSPECTION DIAGNOSTICS (isolated browser renderer; Wave 1.3 multi-frame opening/early/mid/late/closing):
 ${JSON.stringify({
-        ok: input.diagnostics.ok,
-        kind: input.diagnostics.kind,
-        summary: input.diagnostics.summary,
-        motion: input.diagnostics.motion,
-        text: input.diagnostics.text,
-        defects: Array.isArray(input.diagnostics.defects)
-          ? input.diagnostics.defects.slice(0, 14).map((defect) => ({
-              code: defect.code,
-              severity: defect.severity,
-              frame: defect.frame,
-              ratio: defect.ratio,
-              message: String(defect.message ?? "").slice(0, 500),
-            }))
-          : [],
-        frames: Array.isArray(input.diagnostics.frames)
-          ? input.diagnostics.frames.map((frame) => ({
-              index: frame.index,
-              frame: frame.frame,
-              ratio: frame.ratio,
-              ok: frame.ok,
-              nonBlank: frame.nonBlank,
-              meanLuma: frame.meanLuma,
-              lumaStdDev: frame.lumaStdDev,
-              diffFromPrevious: frame.diffFromPrevious,
-              domText: typeof frame.domText === "string" ? frame.domText.slice(0, 260) : "",
-              elementCount: frame.elementCount,
-              canvasCount: frame.canvasCount,
-              pageErrors: frame.pageErrors,
-              runtimeError: frame.runtimeError,
-              text: frame.textMetrics
-                ? {
-                    overflowCount: frame.textMetrics.overflowCount,
-                    offscreenCount: frame.textMetrics.offscreenCount,
-                    tinyCount: frame.textMetrics.tinyCount,
-                    overflow: Array.isArray(frame.textMetrics.overflow) ? frame.textMetrics.overflow.slice(0, 3) : [],
-                    offscreen: Array.isArray(frame.textMetrics.offscreen) ? frame.textMetrics.offscreen.slice(0, 3) : [],
-                  }
-                : null,
-            }))
-          : undefined,
-        nonBlank: input.diagnostics.nonBlank,
-        meanLuma: input.diagnostics.meanLuma,
-        lumaStdDev: input.diagnostics.lumaStdDev,
-        pageErrors: input.diagnostics.pageErrors,
-        runtimeError: input.diagnostics.runtimeError,
-        domText: typeof input.diagnostics.domText === "string" ? input.diagnostics.domText.slice(0, 1200) : "",
-        elementCount: input.diagnostics.elementCount,
-        canvasCount: input.diagnostics.canvasCount,
-      })}`
+  ok: input.diagnostics.ok,
+  kind: input.diagnostics.kind,
+  summary: input.diagnostics.summary,
+  motion: input.diagnostics.motion,
+  text: input.diagnostics.text,
+  defects: Array.isArray(input.diagnostics.defects)
+    ? input.diagnostics.defects.slice(0, 14).map((defect) => ({
+        code: defect.code,
+        severity: defect.severity,
+        frame: defect.frame,
+        ratio: defect.ratio,
+        message: String(defect.message ?? "").slice(0, 500),
+      }))
+    : [],
+  frames: Array.isArray(input.diagnostics.frames)
+    ? input.diagnostics.frames.map((frame) => ({
+        index: frame.index,
+        frame: frame.frame,
+        ratio: frame.ratio,
+        ok: frame.ok,
+        nonBlank: frame.nonBlank,
+        meanLuma: frame.meanLuma,
+        lumaStdDev: frame.lumaStdDev,
+        diffFromPrevious: frame.diffFromPrevious,
+        domText: typeof frame.domText === "string" ? frame.domText.slice(0, 260) : "",
+        elementCount: frame.elementCount,
+        canvasCount: frame.canvasCount,
+        pageErrors: frame.pageErrors,
+        runtimeError: frame.runtimeError,
+        text: frame.textMetrics
+          ? {
+              overflowCount: frame.textMetrics.overflowCount,
+              offscreenCount: frame.textMetrics.offscreenCount,
+              tinyCount: frame.textMetrics.tinyCount,
+              overflow: Array.isArray(frame.textMetrics.overflow)
+                ? frame.textMetrics.overflow.slice(0, 3)
+                : [],
+              offscreen: Array.isArray(frame.textMetrics.offscreen)
+                ? frame.textMetrics.offscreen.slice(0, 3)
+                : [],
+            }
+          : null,
+      }))
+    : undefined,
+  nonBlank: input.diagnostics.nonBlank,
+  meanLuma: input.diagnostics.meanLuma,
+  lumaStdDev: input.diagnostics.lumaStdDev,
+  pageErrors: input.diagnostics.pageErrors,
+  runtimeError: input.diagnostics.runtimeError,
+  domText:
+    typeof input.diagnostics.domText === "string" ? input.diagnostics.domText.slice(0, 1200) : "",
+  elementCount: input.diagnostics.elementCount,
+  canvasCount: input.diagnostics.canvasCount,
+})}`
       : "",
     "",
     `CURRENT FILES (packages: ${JSON.stringify(input.packages)}):`,
     JSON.stringify(input.files),
     input.notes.length ? `\nNOTES FROM THE PREVIOUS ATTEMPT: ${JSON.stringify(input.notes)}` : "",
     "",
-    "Return the complete corrected JSON object: {\"packages\": [...], \"files\": {\"html\", \"css\", \"js\"}, \"notes\": [...]}. Do not return a patch or partial files.",
+    'Return the complete corrected JSON object: {"packages": [...], "files": {"html", "css", "js"}, "notes": [...]}. Do not return a patch or partial files.',
   ]
     .filter(Boolean)
     .join("\n");
@@ -295,9 +297,11 @@ function buildEditPrompt(input: {
     "",
     "CURRENT FILES:",
     JSON.stringify(input.files),
-    input.previousNotes.length ? `\nPREVIOUS REPAIR/DESIGN NOTES: ${JSON.stringify(input.previousNotes)}` : "",
+    input.previousNotes.length
+      ? `\nPREVIOUS REPAIR/DESIGN NOTES: ${JSON.stringify(input.previousNotes)}`
+      : "",
     "",
-    "Return the complete updated JSON object with \"summary\", \"packages\", \"files\": {\"html\", \"css\", \"js\"}, and \"notes\". Change only what the request needs, but keep the project runnable and visually complete. You may keep or update the packages list; only gsap/three/react/pixi/anime are allowed.",
+    'Return the complete updated JSON object with "summary", "packages", "files": {"html", "css", "js"}, and "notes". Change only what the request needs, but keep the project runnable and visually complete. You may keep or update the packages list; only gsap/three/react/pixi/anime are allowed.',
   ]
     .filter(Boolean)
     .join("\n");
@@ -308,7 +312,8 @@ function describeDiagnostics(diagnostics: StudioDiagnostics): InspectionVerdict 
   const frames = Array.isArray(diagnostics.frames) ? diagnostics.frames : [];
   const isMultiFrame = diagnostics.kind === "studio_inspect" || frames.length > 0;
   if (isMultiFrame) {
-    if (diagnostics.ok !== true) reasons.push("The multi-frame visual inspection reported defects.");
+    if (diagnostics.ok !== true)
+      reasons.push("The multi-frame visual inspection reported defects.");
     const defects = Array.isArray(diagnostics.defects) ? diagnostics.defects : [];
     for (const defect of defects) {
       if (defect.severity === "warning") continue;
@@ -316,20 +321,28 @@ function describeDiagnostics(diagnostics: StudioDiagnostics): InspectionVerdict 
         defect.frame !== undefined
           ? `frame ${defect.frame}${defect.ratio !== undefined ? ` (~${Math.round(Number(defect.ratio) * 100)}%)` : ""}: `
           : "";
-      reasons.push(`${where}${defect.code ? `[${defect.code}] ` : ""}${String(defect.message ?? "visual defect").slice(0, 700)}`);
+      reasons.push(
+        `${where}${defect.code ? `[${defect.code}] ` : ""}${String(defect.message ?? "visual defect").slice(0, 700)}`,
+      );
     }
     if (frames.length === 0) reasons.push("The multi-frame inspection returned no sampled frames.");
     frames.forEach((frame, index) => {
       const label = `frame ${frame.frame ?? index}${frame.ratio !== undefined ? ` (~${Math.round(Number(frame.ratio) * 100)}%)` : ""}`;
       const frameErrors = Array.isArray(frame.pageErrors) ? frame.pageErrors.filter(Boolean) : [];
-      if (frameErrors.length > 0) reasons.push(`${label}: runtime/page errors: ${frameErrors.slice(0, 2).join(" | ")}`.slice(0, 700));
+      if (frameErrors.length > 0)
+        reasons.push(
+          `${label}: runtime/page errors: ${frameErrors.slice(0, 2).join(" | ")}`.slice(0, 700),
+        );
       if (frame.runtimeError) reasons.push(`${label}: ${String(frame.runtimeError).slice(0, 500)}`);
       if (frame.nonBlank === false) {
         reasons.push(
           `${label}: blank or nearly blank (mean luma ${Number(frame.meanLuma ?? 0).toFixed(1)}, stddev ${Number(frame.lumaStdDev ?? 0).toFixed(1)}); keep a visible composition in the opening, middle and closing frames.`,
         );
       }
-      if (frame.analysisError) reasons.push(`${label}: screenshot analysis failed: ${String(frame.analysisError).slice(0, 300)}`);
+      if (frame.analysisError)
+        reasons.push(
+          `${label}: screenshot analysis failed: ${String(frame.analysisError).slice(0, 300)}`,
+        );
     });
     const motion = diagnostics.motion;
     if (frames.length >= 2 && motion && motion.progressed !== true) {
@@ -339,37 +352,68 @@ function describeDiagnostics(diagnostics: StudioDiagnostics): InspectionVerdict 
     }
     const text = diagnostics.text;
     if (text) {
-      if (Number(text.overflowCount ?? 0) > 0) reasons.push(`${text.overflowCount} text element(s) overflow their container; resize/wrap/reposition them.`);
-      if (Number(text.offscreenCount ?? 0) > 0) reasons.push(`${text.offscreenCount} text element(s) are clipped or off-screen; keep readable text inside the viewport safe margins.`);
-      if (Number(text.tinyErrorCount ?? 0) > 0) reasons.push(`${text.tinyErrorCount} text element(s) are below 8px and unreadable; increase type sizes.`);
+      if (Number(text.overflowCount ?? 0) > 0)
+        reasons.push(
+          `${text.overflowCount} text element(s) overflow their container; resize/wrap/reposition them.`,
+        );
+      if (Number(text.offscreenCount ?? 0) > 0)
+        reasons.push(
+          `${text.offscreenCount} text element(s) are clipped or off-screen; keep readable text inside the viewport safe margins.`,
+        );
+      if (Number(text.tinyErrorCount ?? 0) > 0)
+        reasons.push(
+          `${text.tinyErrorCount} text element(s) are below 8px and unreadable; increase type sizes.`,
+        );
     }
-    const domText = frames.map((frame) => String(frame.domText ?? "")).join(" ").trim();
-    const canvasCount = frames.reduce((max, frame) => Math.max(max, Number(frame.canvasCount ?? 0)), 0);
+    const domText = frames
+      .map((frame) => String(frame.domText ?? ""))
+      .join(" ")
+      .trim();
+    const canvasCount = frames.reduce(
+      (max, frame) => Math.max(max, Number(frame.canvasCount ?? 0)),
+      0,
+    );
     if (domText.length < 8 && canvasCount === 0) {
-      reasons.push("No visible DOM text and no canvas were found; add readable on-screen text and a visual composition.");
+      reasons.push(
+        "No visible DOM text and no canvas were found; add readable on-screen text and a visual composition.",
+      );
     }
-    const pageErrors = Array.isArray(diagnostics.pageErrors) ? diagnostics.pageErrors.filter(Boolean) : [];
-    if (pageErrors.length > 0) reasons.push(`Runtime/page errors: ${pageErrors.slice(0, 4).join(" | ")}`);
-    const runtimeErrors = Array.isArray(diagnostics.runtimeErrors) ? diagnostics.runtimeErrors.filter(Boolean) : [];
-    if (runtimeErrors.length > 0) reasons.push(`Scene runtime errors: ${runtimeErrors.slice(0, 3).join(" | ")}`);
+    const pageErrors = Array.isArray(diagnostics.pageErrors)
+      ? diagnostics.pageErrors.filter(Boolean)
+      : [];
+    if (pageErrors.length > 0)
+      reasons.push(`Runtime/page errors: ${pageErrors.slice(0, 4).join(" | ")}`);
+    const runtimeErrors = Array.isArray(diagnostics.runtimeErrors)
+      ? diagnostics.runtimeErrors.filter(Boolean)
+      : [];
+    if (runtimeErrors.length > 0)
+      reasons.push(`Scene runtime errors: ${runtimeErrors.slice(0, 3).join(" | ")}`);
     return { pass: reasons.length === 0, reasons: [...new Set(reasons)] };
   }
   // Legacy single-frame diagnostics fallback.
-  if (diagnostics.ok !== true) reasons.push("The browser preview did not pass the visual/runtime check.");
+  if (diagnostics.ok !== true)
+    reasons.push("The browser preview did not pass the visual/runtime check.");
   if (diagnostics.nonBlank !== true) {
     reasons.push(
       `The captured frame is blank or nearly blank (mean luma ${Number(diagnostics.meanLuma ?? 0).toFixed(1)}, stddev ${Number(diagnostics.lumaStdDev ?? 0).toFixed(1)}). Draw a visible full-bleed background and foreground content.`,
     );
   }
-  const pageErrors = Array.isArray(diagnostics.pageErrors) ? diagnostics.pageErrors.filter(Boolean) : [];
-  if (pageErrors.length > 0) reasons.push(`Runtime/page errors: ${pageErrors.slice(0, 4).join(" | ")}`);
-  if (diagnostics.runtimeError) reasons.push(`Scene runtime error: ${String(diagnostics.runtimeError).slice(0, 600)}`);
+  const pageErrors = Array.isArray(diagnostics.pageErrors)
+    ? diagnostics.pageErrors.filter(Boolean)
+    : [];
+  if (pageErrors.length > 0)
+    reasons.push(`Runtime/page errors: ${pageErrors.slice(0, 4).join(" | ")}`);
+  if (diagnostics.runtimeError)
+    reasons.push(`Scene runtime error: ${String(diagnostics.runtimeError).slice(0, 600)}`);
   const domText = String(diagnostics.domText ?? "").trim();
   const canvasCount = Number(diagnostics.canvasCount ?? 0);
   if (domText.length < 8 && canvasCount === 0) {
-    reasons.push("No visible DOM text and no canvas were found; add readable on-screen text and a visual composition.");
+    reasons.push(
+      "No visible DOM text and no canvas were found; add readable on-screen text and a visual composition.",
+    );
   }
-  if (diagnostics.analysisError) reasons.push(`Screenshot analysis failed: ${diagnostics.analysisError}`);
+  if (diagnostics.analysisError)
+    reasons.push(`Screenshot analysis failed: ${diagnostics.analysisError}`);
   return { pass: reasons.length === 0, reasons };
 }
 
@@ -378,7 +422,11 @@ function candidatePackages(
   fallback: readonly StudioPackage[],
 ): StudioPackage[] {
   const source = requested.length > 0 ? requested : fallback;
-  return [...new Set(source.filter((p): p is StudioPackage => (ALLOWED_PACKAGES as readonly string[]).includes(p)))];
+  return [
+    ...new Set(
+      source.filter((p): p is StudioPackage => (ALLOWED_PACKAGES as readonly string[]).includes(p)),
+    ),
+  ];
 }
 
 function reportText(input: {
@@ -400,10 +448,14 @@ function reportText(input: {
       `Rendered clip: ${input.rendered.storagePath} (${Number(input.rendered.mediaProbe.width ?? 0)}x${Number(input.rendered.mediaProbe.height ?? 0)}, ${Number(input.rendered.mediaProbe.durationSeconds ?? 0).toFixed(3)}s, ${Number(input.rendered.mediaProbe.fps ?? 0)}fps, ${Number(input.rendered.mediaProbe.bytes ?? 0)} bytes).`,
     );
   } else {
-    lines.push("No clip was rendered in this agent run; the validated project version is ready to render or hand off.");
+    lines.push(
+      "No clip was rendered in this agent run; the validated project version is ready to render or hand off.",
+    );
   }
   if (input.notes.length > 0) lines.push(`Agent notes: ${input.notes.join("; ")}`);
-  lines.push("Limitations: the agent only writes project files through the controlled Studio builder (no shell/filesystem/network tools); browser WebGL/Three.js/PixiJS and React depend on the isolated Chromium build and allowlisted packages; inspection covers a deterministic screenshot at ~35% of the duration plus DOM/runtime diagnostics, not every frame or a human aesthetic review.");
+  lines.push(
+    "Limitations: the agent only writes project files through the controlled Studio builder (no shell/filesystem/network tools); browser WebGL/Three.js/PixiJS and React depend on the isolated Chromium build and allowlisted packages; inspection covers a deterministic screenshot at ~35% of the duration plus DOM/runtime diagnostics, not every frame or a human aesthetic review.",
+  );
   return lines.join("\n");
 }
 
@@ -411,10 +463,17 @@ function accumulateUsage(total: ChatUsage[], usage: ChatUsage): void {
   total.push(usage);
 }
 
-function summarizeUsage(total: ChatUsage[]): { usage: unknown[]; costUsd: number | null; provider: string | null; model: string | null } {
+function summarizeUsage(total: ChatUsage[]): {
+  usage: unknown[];
+  costUsd: number | null;
+  provider: string | null;
+  model: string | null;
+} {
   const records = total.flatMap((entry) => entry.usage);
   const costs = total.map((entry) => entry.costUsd);
-  const costUsd = costs.some((c) => c === null) ? null : costs.reduce<number>((sum, c) => sum + (c ?? 0), 0);
+  const costUsd = costs.some((c) => c === null)
+    ? null
+    : costs.reduce<number>((sum, c) => sum + (c ?? 0), 0);
   const last = total[total.length - 1];
   return {
     usage: records as unknown[],
@@ -426,7 +485,14 @@ function summarizeUsage(total: ChatUsage[]): { usage: unknown[]; costUsd: number
 
 async function insertAgentRun(
   db: DB,
-  input: { workspaceId: string; userId: string; projectId: string; versionId: string | null; mode: string; prompt: string },
+  input: {
+    workspaceId: string;
+    userId: string;
+    projectId: string;
+    versionId: string | null;
+    mode: string;
+    prompt: string;
+  },
 ): Promise<string> {
   const { data, error } = await db
     .from("browser_studio_agent_runs")
@@ -441,7 +507,10 @@ async function insertAgentRun(
     })
     .select("id")
     .single();
-  if (error || !data) throw new BrowserStudioError(`Could not create the agent run: ${error?.message ?? "unknown error"}`);
+  if (error || !data)
+    throw new BrowserStudioError(
+      `Could not create the agent run: ${error?.message ?? "unknown error"}`,
+    );
   return String(data.id);
 }
 
@@ -455,17 +524,28 @@ async function finishAgentRun(
     error?: string | null;
     versionId?: string | null;
     attempts?: number;
-    usage?: { usage: unknown[]; costUsd: number | null; provider: string | null; model: string | null };
+    usage?: {
+      usage: unknown[];
+      costUsd: number | null;
+      provider: string | null;
+      model: string | null;
+    };
   },
 ): Promise<void> {
   const { error } = await db
     .from("browser_studio_agent_runs")
     .update({
       status: input.status,
-      ...(input.report !== undefined ? { report: sanitizeStudioText(input.report).slice(0, 8000) } : {}),
-      ...(input.error !== undefined ? { error: input.error ? sanitizeStudioText(input.error).slice(0, 2000) : null } : {}),
+      ...(input.report !== undefined
+        ? { report: sanitizeStudioText(input.report).slice(0, 8000) }
+        : {}),
+      ...(input.error !== undefined
+        ? { error: input.error ? sanitizeStudioText(input.error).slice(0, 2000) : null }
+        : {}),
       ...(input.versionId !== undefined ? { version_id: input.versionId } : {}),
-      ...(input.attempts !== undefined ? { attempts: Math.min(20, Math.max(0, input.attempts)) } : {}),
+      ...(input.attempts !== undefined
+        ? { attempts: Math.min(20, Math.max(0, input.attempts)) }
+        : {}),
       ...(input.usage
         ? {
             usage: input.usage.usage as unknown as import("@/lib/supabase/database.types").Json,
@@ -491,7 +571,12 @@ export async function runBrowserStudioAgent(
   db: DB,
   options: StudioAgentOptions,
 ): Promise<StudioAgentResult> {
-  if (!options.userId) throw new BrowserStudioError("A signed-in user is required to run the Browser Studio agent.", false, "no_user");
+  if (!options.userId)
+    throw new BrowserStudioError(
+      "A signed-in user is required to run the Browser Studio agent.",
+      false,
+      "no_user",
+    );
   const maxRepairs = Math.max(0, Math.min(3, options.maxRepairs ?? 2));
   const usageLog: ChatUsage[] = [];
   let inspections = 0;
@@ -505,12 +590,25 @@ export async function runBrowserStudioAgent(
 
   try {
     if (options.mode === "edit") {
-      if (!projectId) throw new BrowserStudioError("Editing needs an existing Browser Studio project.", false, "missing_project");
+      if (!projectId)
+        throw new BrowserStudioError(
+          "Editing needs an existing Browser Studio project.",
+          false,
+          "missing_project",
+        );
       const bundle = await getStudioProject(db, options.workspaceId, projectId);
-      if (!bundle) throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
+      if (!bundle)
+        throw new BrowserStudioError(
+          "Browser Studio project not found.",
+          false,
+          "project_not_found",
+        );
       const base =
-        (options.baseVersionId ? bundle.versions.find((v) => v.id === options.baseVersionId) : bundle.currentVersion) ?? null;
-      if (!base) throw new BrowserStudioError("The project has no version to edit.", false, "no_version");
+        (options.baseVersionId
+          ? bundle.versions.find((v) => v.id === options.baseVersionId)
+          : bundle.currentVersion) ?? null;
+      if (!base)
+        throw new BrowserStudioError("The project has no version to edit.", false, "no_version");
       agentRunId = await insertAgentRun(db, {
         workspaceId: options.workspaceId,
         userId: options.userId,
@@ -577,8 +675,12 @@ export async function runBrowserStudioAgent(
           files: { html: filesValue.html, css: filesValue.css, js: filesValue.js },
           packages: requestedPackages,
           notes: Array.isArray(value.notes) ? (value.notes as string[]) : [],
-          title: typeof value.title === "string" && value.title.trim() ? value.title.trim().slice(0, 120) : candidate.title,
-          subtitle: typeof value.subtitle === "string" ? value.subtitle.slice(0, 200) : candidate.subtitle,
+          title:
+            typeof value.title === "string" && value.title.trim()
+              ? value.title.trim().slice(0, 120)
+              : candidate.title,
+          subtitle:
+            typeof value.subtitle === "string" ? value.subtitle.slice(0, 200) : candidate.subtitle,
         };
         validationError = null;
         try {
@@ -598,7 +700,9 @@ export async function runBrowserStudioAgent(
           });
         } catch (error) {
           validationError = error instanceof Error ? error.message : String(error);
-          lastReasons = [`The project files were rejected by the Studio builder: ${validationError}`];
+          lastReasons = [
+            `The project files were rejected by the Studio builder: ${validationError}`,
+          ];
           lastDiagnostics = null;
           if (attempt === maxRepairs) break;
           repairs += 1;
@@ -644,20 +748,31 @@ export async function runBrowserStudioAgent(
               status: "ready",
               current_version_id: version.id,
               name: sanitizeStudioText(candidate.title || bundle.project.name).slice(0, 120),
-              description: sanitizeStudioText(candidate.summary || bundle.project.description || "").slice(0, 1000),
+              description: sanitizeStudioText(
+                candidate.summary || bundle.project.description || "",
+              ).slice(0, 1000),
             })
             .eq("id", projectId)
             .eq("workspace_id", options.workspaceId);
-          let rendered: { jobId: string; storagePath: string; mediaProbe: Record<string, unknown> } | null = null;
+          let rendered: {
+            jobId: string;
+            storagePath: string;
+            mediaProbe: Record<string, unknown>;
+          } | null = null;
           if (options.renderFinal) {
             const clip = await renderStudioVersionClip(db, {
               workspaceId: options.workspaceId,
               versionId: version.id,
               force: true,
             });
-            rendered = { jobId: clip.jobId, storagePath: clip.storagePath, mediaProbe: clip.mediaProbe };
+            rendered = {
+              jobId: clip.jobId,
+              storagePath: clip.storagePath,
+              mediaProbe: clip.mediaProbe,
+            };
           }
-          const finalVersion = (await getStudioProject(db, options.workspaceId, projectId))?.currentVersion ?? version;
+          const finalVersion =
+            (await getStudioProject(db, options.workspaceId, projectId))?.currentVersion ?? version;
           const report = reportText({
             action: "Edited the Browser Studio scene",
             title: candidate.title || bundle.project.name,
@@ -711,11 +826,19 @@ export async function runBrowserStudioAgent(
 
     // ── Generate a new project from a brief ───────────────────────────────
     const template = options.kind ? getBrowserStudioTemplate(options.kind) : undefined;
-    const durationSeconds = Math.max(1, Math.min(60, options.durationSeconds ?? template?.defaultDurationSeconds ?? 6));
+    const durationSeconds = Math.max(
+      1,
+      Math.min(60, options.durationSeconds ?? template?.defaultDurationSeconds ?? 6),
+    );
     const width = (template as unknown as { width?: number } | undefined)?.width ?? 1920;
     const height = (template as unknown as { height?: number } | undefined)?.height ?? 1080;
     const fps = (template as unknown as { fps?: number } | undefined)?.fps ?? 30;
-    const projectName = sanitizeStudioText(options.titleHint?.trim() || options.prompt.trim().split(/[.!?\n]/)[0] || template?.defaultTitle || "AI Browser Studio scene").slice(0, 120);
+    const projectName = sanitizeStudioText(
+      options.titleHint?.trim() ||
+        options.prompt.trim().split(/[.!?\n]/)[0] ||
+        template?.defaultTitle ||
+        "AI Browser Studio scene",
+    ).slice(0, 120);
     const { data: projectRow, error: projectError } = await db
       .from("browser_studio_projects")
       .insert({
@@ -727,13 +850,18 @@ export async function runBrowserStudioAgent(
         template_id: template?.id ?? null,
         control_mode: "ai",
         status: "draft",
-        metadata: { createdFrom: "ai-autopilot", requestedKind: options.kind ?? null } as unknown as import("@/lib/supabase/database.types").Json,
+        metadata: {
+          createdFrom: "ai-autopilot",
+          requestedKind: options.kind ?? null,
+        } as unknown as import("@/lib/supabase/database.types").Json,
         created_by: options.userId,
       })
       .select("id")
       .single();
     if (projectError || !projectRow) {
-      throw new BrowserStudioError(`Could not create the Browser Studio project: ${projectError?.message ?? "unknown error"}`);
+      throw new BrowserStudioError(
+        `Could not create the Browser Studio project: ${projectError?.message ?? "unknown error"}`,
+      );
     }
     projectId = String(projectRow.id);
     agentRunId = await insertAgentRun(db, {
@@ -801,9 +929,14 @@ export async function runBrowserStudioAgent(
       }
       const filesValue = value.files as { html: string; css: string; js: string };
       candidate = {
-        title: typeof value.title === "string" && value.title.trim() ? value.title.trim().slice(0, 120) : candidate.title,
-        subtitle: typeof value.subtitle === "string" ? value.subtitle.slice(0, 200) : candidate.subtitle,
-        summary: typeof value.summary === "string" ? value.summary.slice(0, 1200) : candidate.summary,
+        title:
+          typeof value.title === "string" && value.title.trim()
+            ? value.title.trim().slice(0, 120)
+            : candidate.title,
+        subtitle:
+          typeof value.subtitle === "string" ? value.subtitle.slice(0, 200) : candidate.subtitle,
+        summary:
+          typeof value.summary === "string" ? value.summary.slice(0, 1200) : candidate.summary,
         files: { html: filesValue.html, css: filesValue.css, js: filesValue.js },
         packages: candidatePackages(
           Array.isArray(value.packages) ? (value.packages as StudioPackage[]) : [],
@@ -877,20 +1010,32 @@ export async function runBrowserStudioAgent(
             brief: sanitizeStudioText(options.prompt).slice(0, 2000),
             kind: template?.category ?? options.kind ?? "custom",
             template_id: template?.id ?? null,
-            metadata: { createdFrom: "ai-autopilot", requestedKind: options.kind ?? null } as unknown as import("@/lib/supabase/database.types").Json,
+            metadata: {
+              createdFrom: "ai-autopilot",
+              requestedKind: options.kind ?? null,
+            } as unknown as import("@/lib/supabase/database.types").Json,
           })
           .eq("id", projectId)
           .eq("workspace_id", options.workspaceId);
-        let rendered: { jobId: string; storagePath: string; mediaProbe: Record<string, unknown> } | null = null;
+        let rendered: {
+          jobId: string;
+          storagePath: string;
+          mediaProbe: Record<string, unknown>;
+        } | null = null;
         if (options.renderFinal) {
           const clip = await renderStudioVersionClip(db, {
             workspaceId: options.workspaceId,
             versionId: version.id,
             force: true,
           });
-          rendered = { jobId: clip.jobId, storagePath: clip.storagePath, mediaProbe: clip.mediaProbe };
+          rendered = {
+            jobId: clip.jobId,
+            storagePath: clip.storagePath,
+            mediaProbe: clip.mediaProbe,
+          };
         }
-        const finalVersion = (await getStudioProject(db, options.workspaceId, projectId))?.currentVersion ?? version;
+        const finalVersion =
+          (await getStudioProject(db, options.workspaceId, projectId))?.currentVersion ?? version;
         const report = reportText({
           action: "Generated a Browser Studio project",
           title: candidate.title,
@@ -969,7 +1114,12 @@ async function failAgent(
     diagnostics: StudioDiagnostics | null;
     reasons: string[];
     notes: string[];
-    usage: { usage: unknown[]; costUsd: number | null; provider: string | null; model: string | null };
+    usage: {
+      usage: unknown[];
+      costUsd: number | null;
+      provider: string | null;
+      model: string | null;
+    };
     inspections: number;
     repairs: number;
     action: string;
@@ -978,16 +1128,26 @@ async function failAgent(
 ): Promise<StudioAgentFailedResult> {
   const report = [
     `${input.action} after ${input.inspections} inspection(s) and ${input.repairs} repair(s).`,
-    input.reasons.length ? `Remaining defects: ${input.reasons.join(" | ")}` : "No diagnostics were returned.",
+    input.reasons.length
+      ? `Remaining defects: ${input.reasons.join(" | ")}`
+      : "No diagnostics were returned.",
     input.diagnostics
-      ? `Last inspection: ok=${String(input.diagnostics.ok)}; frames=${Array.isArray(input.diagnostics.frames) ? input.diagnostics.frames.length : "single"}; motion=${String(input.diagnostics.motion?.progressed ?? "n/a")}; defects=${JSON.stringify((input.diagnostics.defects ?? []).filter((d) => d.severity === "error").map((d) => d.code).slice(0, 8))}; non-blank=${String(input.diagnostics.nonBlank)}; errors=${JSON.stringify(input.diagnostics.pageErrors ?? [])}; runtime=${String(input.diagnostics.runtimeError ?? "none")}.`
+      ? `Last inspection: ok=${String(input.diagnostics.ok)}; frames=${Array.isArray(input.diagnostics.frames) ? input.diagnostics.frames.length : "single"}; motion=${String(input.diagnostics.motion?.progressed ?? "n/a")}; defects=${JSON.stringify(
+          (input.diagnostics.defects ?? [])
+            .filter((d) => d.severity === "error")
+            .map((d) => d.code)
+            .slice(0, 8),
+        )}; non-blank=${String(input.diagnostics.nonBlank)}; errors=${JSON.stringify(input.diagnostics.pageErrors ?? [])}; runtime=${String(input.diagnostics.runtimeError ?? "none")}.`
       : "",
     input.notes.length ? `Agent notes: ${input.notes.join("; ")}` : "",
     "The latest version is retained in the project (marked draft) so the scene can be repaired manually or with another AI request.",
   ]
     .filter(Boolean)
     .join("\n");
-  const error = input.extraError || input.reasons[0] || "The Browser Studio agent could not produce a valid animation.";
+  const error =
+    input.extraError ||
+    input.reasons[0] ||
+    "The Browser Studio agent could not produce a valid animation.";
   await finishAgentRun(db, {
     workspaceId: input.workspaceId,
     agentRunId: input.agentRunId,

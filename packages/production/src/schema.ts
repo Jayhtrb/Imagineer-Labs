@@ -57,6 +57,8 @@ export const CAPABILITY_KINDS = [
   "model",
   "integration",
   "workflow",
+  "agent",
+  "automation",
 ] as const;
 export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];
 

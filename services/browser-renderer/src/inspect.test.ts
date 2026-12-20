@@ -206,7 +206,6 @@ document.addEventListener("imagineer:frame", function (event) {
 window.__IMAGINEER_READY__ = true;
 </script></body></html>`;
 
-
 /** Two text elements outside the viewport (left and right edges). */
 const OFFSCREEN_SCENE = `<!doctype html>
 <html><body style="margin:0;background:#0b1020;color:#fff;font-family:Helvetica">
@@ -301,7 +300,9 @@ describe("inspection frame plan", () => {
       0, 29, 15,
     ]);
     // Non-finite ratios are ignored; an empty list falls back to the defaults.
-    expect(inspectionFramePlan(40, 30, [Number.NaN, 0.5]).map((entry) => entry.frame)).toEqual([20]);
+    expect(inspectionFramePlan(40, 30, [Number.NaN, 0.5]).map((entry) => entry.frame)).toEqual([
+      20,
+    ]);
     expect(inspectionFramePlan(40, 30, []).map((entry) => entry.frame)).toEqual([2, 7, 14, 25, 36]);
   });
 
@@ -315,19 +316,14 @@ describe("inspection frame plan", () => {
 describe("frame-difference analysis", () => {
   it("returns the mean absolute RGB channel difference on the 0–255 scale", () => {
     expect(meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0]), new Uint8Array([0, 0, 0]))).toBe(0);
-    expect(
-      meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0]), new Uint8Array([255, 255, 255])),
-    ).toBe(255);
+    expect(meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0]), new Uint8Array([255, 255, 255]))).toBe(
+      255,
+    );
     // (10 + 20 + 30) / 3 = 20.
-    expect(
-      meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0]), new Uint8Array([10, 20, 30])),
-    ).toBe(20);
+    expect(meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0]), new Uint8Array([10, 20, 30]))).toBe(20);
     // Half the channels change by 10: (10 + 0 + 0 ... ) averaged over 6 channels.
     expect(
-      meanAbsoluteRgbDiff(
-        new Uint8Array([0, 0, 0, 0, 0, 0]),
-        new Uint8Array([10, 0, 0, 10, 0, 0]),
-      ),
+      meanAbsoluteRgbDiff(new Uint8Array([0, 0, 0, 0, 0, 0]), new Uint8Array([10, 0, 0, 10, 0, 0])),
     ).toBe(3.333);
     expect(MOTION_DIFF_THRESHOLD).toBe(0.8);
   });
@@ -637,10 +633,7 @@ describeIntegration("captureStudioInspection (Chromium + ffmpeg integration)", (
     });
     expect(diagnostics.text.overflowCount).toBeGreaterThanOrEqual(5);
     expect(diagnostics.text.overflowCount).toBe(
-      diagnostics.frames.reduce(
-        (total, frame) => total + frame.textMetrics.overflowCount,
-        0,
-      ),
+      diagnostics.frames.reduce((total, frame) => total + frame.textMetrics.overflowCount, 0),
     );
     expect(diagnostics.text.issues.length).toBeGreaterThan(0);
     expect(diagnostics.text.issues[0]).toMatch(/overflow/i);
@@ -1186,7 +1179,9 @@ window.__IMAGINEER_READY__=true;
     });
     const diagnostics = result.diagnostics;
     expect(diagnostics.ok).toBe(true);
-    const offscreenDefects = diagnostics.defects.filter((defect) => defect.code === "text_offscreen");
+    const offscreenDefects = diagnostics.defects.filter(
+      (defect) => defect.code === "text_offscreen",
+    );
     expect(offscreenDefects.length).toBeGreaterThan(0);
     expect(offscreenDefects.every((defect) => defect.severity === "warning")).toBe(true);
     expect(diagnostics.text.offscreenCount).toBe(0);

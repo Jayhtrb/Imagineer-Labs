@@ -73,9 +73,7 @@ export function previewFrameFor(
       `previewFrameFor requires a positive integer durationInFrames, got ${String(durationInFrames)}.`,
     );
   }
-  const safeRatio = Number.isFinite(ratio)
-    ? Math.min(1, Math.max(0, ratio))
-    : PREVIEW_FRAME_RATIO;
+  const safeRatio = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : PREVIEW_FRAME_RATIO;
   return Math.min(durationInFrames - 1, Math.round(durationInFrames * safeRatio));
 }
 
@@ -131,8 +129,7 @@ export function analyzePngWithFfmpeg(
   ffmpegPath: string = process.env.FFMPEG_PATH ?? "ffmpeg",
   signal?: AbortSignal,
 ): Promise<LumaAnalysis> {
-  const expectedBytes =
-    PREVIEW_ANALYSIS_SIZE.width * PREVIEW_ANALYSIS_SIZE.height * 3;
+  const expectedBytes = PREVIEW_ANALYSIS_SIZE.width * PREVIEW_ANALYSIS_SIZE.height * 3;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new BrowserRenderError(CANCELED_MESSAGE));
@@ -190,9 +187,7 @@ export function analyzePngWithFfmpeg(
       stderr = (stderr + chunk.toString()).slice(-2000);
     });
     child.on("error", (error) =>
-      fail(
-        new Error(`Could not start ffmpeg (${ffmpegPath}): ${error.message}`),
-      ),
+      fail(new Error(`Could not start ffmpeg (${ffmpegPath}): ${error.message}`)),
     );
     child.on("close", (code) => {
       if (settled) return;
@@ -435,8 +430,7 @@ export async function captureStudioPreview(
 
     const launchPromise = launchIsolatedBrowser({
       chromiumPath,
-      singleProcess:
-        options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
+      singleProcess: options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
     });
     // If the job is canceled while Chromium is still starting, close the
     // browser as soon as it arrives instead of leaking it.

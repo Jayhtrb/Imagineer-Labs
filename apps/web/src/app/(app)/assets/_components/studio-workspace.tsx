@@ -604,7 +604,7 @@ function BatchView({
       ? models.find((m) => m.value.startsWith(`${first.provider}|${first.model}|`))?.value
       : undefined;
   return (
-    <div className="rounded-lg border border-border neo-field/40 p-3">
+    <div className="neo-field/40 rounded-lg border border-border p-3">
       <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 text-sm">
           <p className="line-clamp-2 text-foreground" title={first.prompt}>

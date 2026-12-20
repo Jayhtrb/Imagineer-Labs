@@ -186,6 +186,10 @@ The inner quotes matter: `NODE_OPTIONS` splits on whitespace and this repo path 
 
 **In-app:** a built-in Skill Library technique **"Cinetic Studio Direction"** is seeded (migration `20261229000000_cinetic_studio_skill.sql`, applied live) so the AI Director can select Cinetic's pacing/motion direction as creative guidance for future productions. The web app does not execute the Cinetic Python scripts; automatic in-app Cinetic rendering would be a separate renderer job. The Remotion v2 kit is not installed (Remotion remains unwired).
 
+## Batch 1 — Hermes Agent, CLI-Anything, Baku
+
+**Installed / integrated** (worker-hosted, optional): Hermes Agent (MIT autonomous agent), the CLI-Anything Blender harness (Apache-2.0 repo / MIT harness metadata — review), and the Baku headless-Blender adapter (GPL-3.0-or-later external process; unavailable on this macOS Intel host, supported on Linux x86_64 / macOS Apple Silicon / Windows x64). They are registered in the Capability Catalogue/Blueprints and exposed through the `services/batch1-bridge` MCP bridge and Connectors presets. Setup: `bash scripts/setup-batch1.sh`; full details, env vars, verification and limits: [`docs/BATCH1_INTEGRATION.md`](./BATCH1_INTEGRATION.md). Existing Blender MCP usage below remains unchanged.
+
 ## Blender via the existing Connectors path
 
 Blender 4.5.17 is installed at `/Applications/Blender.app` (Homebrew cask; `/usr/local/bin/blender` wrapper). It is **not started or driven by the web app**, and the normal Blender MCP path needs Blender running with its add-on server on the same machine as the worker that executes connectors:
@@ -251,3 +255,7 @@ Changed:
 - **GSAP licence:** 3.15.0 remains under GreenSock's standard licence, not MIT; existing repository notes call for legal review for competing visual builders.
 - **No direct upload of arbitrary video files** into the timeline (so Remotion/Blender-muxed MP4s cannot simply be dropped into a composition); this is a pre-existing platform gap, not introduced here.
 - The in-app page is a guide and live status, not an installer. Missing tools (Remotion/Motion Canvas, Blender addon/MCP, worker env/Chromium) require the documented external setup.
+
+## Batch 2 — Rigby2D, Explainer Video
+
+**Integrated** (Batch 2): **Rigby2D** (MIT OR Apache-2.0) as a worker-hosted 2D skeletal character-animation engine (`rigby2d.animate` — rig/edit/validate via its CLI/MCP tools, export sprite sheets/skeleton/Defold, optional video render) and **Explainer Video** (MIT) as an editorial scene engine (`explainer.video` — 132 deterministic Three.js/Canvas/WebGL styles through the existing browser-renderer worker, with a style gallery/preview in `/explainer`). Both are registered in the Capability Registry/Catalogue/Blueprints, surfaced in Connectors, and coordinated by the AI Director; no new queue, worker, storage bucket or DB migration was added. Setup/verification: `bash scripts/setup-batch2.sh`; full details, env vars, verification and limits: [`docs/BATCH2_INTEGRATION.md`](./BATCH2_INTEGRATION.md).

@@ -53,7 +53,9 @@ export function SceneCard({
       aria-label={`Scene ${index + 1}: ${scene.title}`}
     >
       <div className="grid gap-0 sm:grid-cols-[minmax(0,220px)_1fr]">
-        <div className="border-b border-border bg-[#0e1022] sm:border-r sm:border-b-0">{thumbnail}</div>
+        <div className="border-b border-border bg-[#0e1022] sm:border-r sm:border-b-0">
+          {thumbnail}
+        </div>
         <div className="flex min-w-0 flex-col gap-2 p-4">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-semibold text-foreground">
@@ -225,7 +227,7 @@ function SceneEditor({
           name="items"
           rows={3}
           defaultValue={v.items?.join("\n")}
-          className="neo-field rounded-[14px] px-3 py-2 text-sm"
+          className="rounded-[14px] px-3 py-2 text-sm neo-field"
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -295,7 +297,7 @@ function SceneEditor({
           rows={3}
           maxLength={800}
           defaultValue={n?.text}
-          className="neo-field rounded-[14px] px-3 py-2 text-sm"
+          className="rounded-[14px] px-3 py-2 text-sm neo-field"
         />
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Speaker" htmlFor="sc-speaker">

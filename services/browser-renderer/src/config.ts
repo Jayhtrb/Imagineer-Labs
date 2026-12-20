@@ -8,9 +8,7 @@ const configSchema = z.object({
    * Full path to the Chromium executable.
    * Defaults to the pre-installed Playwright Chromium in this container.
    */
-  CHROMIUM_PATH: z
-    .string()
-    .default("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"),
+  CHROMIUM_PATH: z.string().default("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"),
   /** How many render jobs to process in parallel. */
   CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   /** Polling interval in milliseconds when no jobs are queued. */
@@ -23,6 +21,8 @@ const configSchema = z.object({
   HYPERFRAMES_BROWSER_PATH: z.string().optional(),
   /** Optional ffprobe path; defaults to FFPROBE_PATH / ffprobe. */
   FFPROBE_PATH: z.string().optional(),
+  /** Vendored Explainer Video root (styles + core/runtime + minimal three). */
+  EXPLAINER_VIDEO_ROOT: z.string().optional(),
   /** Force single-process Chromium (macOS agent sandbox fallback is automatic). */
   BROWSER_RENDER_SINGLE_PROCESS: z
     .enum(["true", "false", "1", "0"])

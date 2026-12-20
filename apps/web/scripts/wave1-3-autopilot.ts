@@ -49,7 +49,14 @@ function readLogin(file: string): { email: string; password: string } | null {
 
 const FORMATS: Record<
   string,
-  { topic: string; creativeBrief: string; includeImages: boolean; includeMusic?: boolean; durationSeconds?: number; toleranceSeconds?: number }
+  {
+    topic: string;
+    creativeBrief: string;
+    includeImages: boolean;
+    includeMusic?: boolean;
+    durationSeconds?: number;
+    toleranceSeconds?: number;
+  }
 > = {
   explainer: {
     topic: "How tiny daily habits compound into remarkable change",
@@ -70,7 +77,7 @@ const FORMATS: Record<
     durationSeconds: 180,
     toleranceSeconds: 6,
     creativeBrief:
-      "Create a premium documentary-style explainer titled \"The Hidden Technology Behind Your Everyday Life\" for a general audience, approximately 3 minutes long. " +
+      'Create a premium documentary-style explainer titled "The Hidden Technology Behind Your Everyday Life" for a general audience, approximately 3 minutes long. ' +
       "Narrative: explore how invisible technologies — GPS, internet infrastructure, cloud computing, artificial intelligence and digital payments — quietly power everyday life. " +
       "Plan EXACTLY 10 scenes for the 180-second film. Required story arc and chapter coverage: (1) cinematic documentary opening hook (10–12 seconds, one strong hook idea); (2) GPS — satellite positioning as a digital compass; (3) internet infrastructure — how a message travels through fiber-optic cables and data centers (animated numbered-step diagram); (4) cloud computing — distant servers running everyday apps; (5) artificial intelligence — inside an AI answer: data, models and inference (animated numbered-step diagram); (6) digital payments — what happens in the instant after a tap; (7) 'A Day in Your Life' — five systems, one morning: an animated flow diagram showing how GPS, internet, cloud, AI and payments interlock from waking to sleeping; (8) 'The Invisible Thread' — a kinetic-typography statement scene tying the five systems together; (9) a human, reflective chapter about people, access, trust, or the hidden footprint of these systems; (10) a satisfying conclusion and takeaway. EVERY named technology (GPS, internet infrastructure, cloud computing, artificial intelligence, digital payments) MUST have its own dedicated chapter with substantive narration. " +
       "Narration: write 370–400 spoken words total (minimum 360; roughly 34–42 words per scene; the short opening and kinetic-typography scene may be shorter), filling about 85–90% of the 180 seconds at ~2.5 words/second. Do NOT under-write: a nearly silent 3-minute video is not acceptable. Every scene must have a concrete, vivid opening line; keep narration accurate, engaging and accessible. " +
@@ -119,7 +126,8 @@ async function main(): Promise<void> {
   if (command === "start") {
     const format = args[0] ?? "explainer";
     const preset = FORMATS[format];
-    if (!preset) throw new Error(`Unknown format: ${format}. Use explainer|documentary|educational.`);
+    if (!preset)
+      throw new Error(`Unknown format: ${format}. Use explainer|documentary|educational.`);
     const durationSeconds = args[1] ? Number(args[1]) : (preset.durationSeconds ?? 12);
     const tolerance = args[2] ? Number(args[2]) : (preset.toleranceSeconds ?? 4);
     const brief = {
@@ -142,7 +150,13 @@ async function main(): Promise<void> {
       brief,
       budget: { maxCostUsd: 50, allowUnknownCosts: true },
     });
-    console.log(JSON.stringify({ format, runId: started.runId, productionProjectId: started.projectId, brief }, null, 2));
+    console.log(
+      JSON.stringify(
+        { format, runId: started.runId, productionProjectId: started.projectId, brief },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -288,7 +302,8 @@ async function main(): Promise<void> {
     const detail = await prod.getProductionRunDetail(db, runId);
     if (!detail) throw new Error("Run not found.");
     const run = detail.run;
-    const stageOutput = (key: string) => detail.stages.find((stage) => stage.key === key)?.output ?? null;
+    const stageOutput = (key: string) =>
+      detail.stages.find((stage) => stage.key === key)?.output ?? null;
     const renderJobId = detail.stages.find((stage) => stage.type === "render")?.output?.jobId;
     let renderJob: Record<string, unknown> | null = null;
     if (typeof renderJobId === "string") {
@@ -302,7 +317,9 @@ async function main(): Promise<void> {
     const clips = detail.stages
       .filter((stage) => stage.type === "scene_production")
       .flatMap((stage) => {
-        const clipsRaw = Array.isArray(stage.output?.clips) ? (stage.output.clips as Array<Record<string, unknown>>) : [];
+        const clipsRaw = Array.isArray(stage.output?.clips)
+          ? (stage.output.clips as Array<Record<string, unknown>>)
+          : [];
         return clipsRaw.map((clip) => ({
           stageKey: stage.key,
           capability: stage.capability,
@@ -315,16 +332,22 @@ async function main(): Promise<void> {
           studioVersionId: clip.studioVersionId ?? null,
         }));
       });
-    const studioVersionIds = clips.map((clip) => clip.studioVersionId).filter((id): id is string => Boolean(id));
+    const studioVersionIds = clips
+      .map((clip) => clip.studioVersionId)
+      .filter((id): id is string => Boolean(id));
     let studioVersions: Array<Record<string, unknown>> = [];
     if (studioVersionIds.length > 0) {
       const { data } = await db
         .from("browser_studio_versions")
-        .select("id, project_id, version_number, source, label, diagnostics, preview_storage_path, clip_storage_path, clip_status")
+        .select(
+          "id, project_id, version_number, source, label, diagnostics, preview_storage_path, clip_storage_path, clip_status",
+        )
         .in("id", studioVersionIds);
       studioVersions = (data ?? []).map((row) => {
         const diag = (row.diagnostics ?? {}) as Record<string, unknown>;
-        const frames = Array.isArray(diag.frames) ? (diag.frames as Array<Record<string, unknown>>) : [];
+        const frames = Array.isArray(diag.frames)
+          ? (diag.frames as Array<Record<string, unknown>>)
+          : [];
         return {
           id: row.id,
           projectId: row.project_id,
@@ -398,9 +421,7 @@ async function main(): Promise<void> {
           })),
           clips,
           studioVersions,
-          images: Array.isArray(stageOutput("assets")?.images)
-            ? stageOutput("assets")?.images
-            : [],
+          images: Array.isArray(stageOutput("assets")?.images) ? stageOutput("assets")?.images : [],
           narration: {
             segments: stageOutput("narration")?.segments ?? [],
             timing: stageOutput("narration")?.timing ?? null,
@@ -509,7 +530,11 @@ async function main(): Promise<void> {
       force: true,
       timeoutMs: 180000,
     });
-    await service.setStudioControlMode(db, { workspaceId, projectId: created.projectId, mode: "ai" });
+    await service.setStudioControlMode(db, {
+      workspaceId,
+      projectId: created.projectId,
+      mode: "ai",
+    });
     const repaired = await agent.runBrowserStudioAgent(db, {
       workspaceId,
       userId,

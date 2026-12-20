@@ -62,6 +62,28 @@ describe("Wave 1 scene HTML builders", () => {
     expect(hyperframes.html).not.toMatch(/<script[^>]+src="https?:/);
   });
 
+  it("builds an Explainer Video marker document with a vendored style", () => {
+    const built = buildSceneHtml("explainer.video", base);
+    expect(built.engine).toBe("explainer.video");
+    expect(built.html).toContain('"styleId"');
+    expect(built.html).toContain('name="imagineer-engine" content="explainer-video"');
+    expect(built.details).toMatchObject({ engine: "explainer.video", aspect: "16:9" });
+
+    const portrait = buildSceneHtml(
+      "explainer.video",
+      { ...base, width: 1080, height: 1920 },
+      { styleId: "kurzgesagt-cosmos" },
+    );
+    expect(portrait.details).toMatchObject({
+      styleId: "kurzgesagt-cosmos",
+      aspect: "9:16",
+      styleTitle: expect.any(String),
+    });
+    expect(() => buildSceneHtml("explainer.video", base, { styleId: "not-a-real-style" })).toThrow(
+      /Unknown Explainer Video style/,
+    );
+  });
+
   it("rejects an unknown engine", () => {
     // @ts-expect-error deliberate invalid input
     expect(() => buildSceneHtml("not-an-engine", base)).toThrow(/Unknown Wave 1 scene engine/);

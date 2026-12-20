@@ -78,12 +78,34 @@ function composition() {
       { id: "b", durationInFrames: 90, layers: [] },
     ],
     assets: {
-      vo1: { kind: "voice", generationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", durationMs: 1900 },
-      vo2: { kind: "voice", generationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", durationMs: 2000 },
+      vo1: {
+        kind: "voice",
+        generationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        durationMs: 1900,
+      },
+      vo2: {
+        kind: "voice",
+        generationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        durationMs: 2000,
+      },
     },
     audio: [
-      { id: "vo1", assetId: "vo1", role: "voiceover", sceneId: "a", startFrame: 9, trimStartSeconds: 0 },
-      { id: "vo2", assetId: "vo2", role: "voiceover", sceneId: "b", startFrame: 6, trimStartSeconds: 0 },
+      {
+        id: "vo1",
+        assetId: "vo1",
+        role: "voiceover",
+        sceneId: "a",
+        startFrame: 9,
+        trimStartSeconds: 0,
+      },
+      {
+        id: "vo2",
+        assetId: "vo2",
+        role: "voiceover",
+        sceneId: "b",
+        startFrame: 6,
+        trimStartSeconds: 0,
+      },
     ],
   });
 }
@@ -92,19 +114,81 @@ async function main(): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), "wave13-audio-failure-"));
   try {
     const videoOnly = join(dir, "video.mp4");
-    ffmpeg(["-f", "lavfi", "-i", "color=c=0x102030:s=160x90:r=30:d=6", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-t", "6", videoOnly]);
+    ffmpeg([
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=0x102030:s=160x90:r=30:d=6",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-pix_fmt",
+      "yuv420p",
+      "-t",
+      "6",
+      videoOnly,
+    ]);
 
     const fullWav = join(dir, "full.wav");
     await writeFile(fullWav, wav(6, WINDOWS));
     const healthy = join(dir, "healthy.mp4");
-    ffmpeg(["-i", videoOnly, "-i", fullWav, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", "6", "-movflags", "+faststart", healthy]);
+    ffmpeg([
+      "-i",
+      videoOnly,
+      "-i",
+      fullWav,
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-t",
+      "6",
+      "-movflags",
+      "+faststart",
+      healthy,
+    ]);
 
     // Deliberate failure: audio only carries the first 2.5 seconds; the second
     // narration window (3.2–5.2s) is missing while the video continues to 6s.
     const cutWav = join(dir, "cut.wav");
     await writeFile(cutWav, wav(2.5, [{ startSeconds: 0.3, endSeconds: 2.2 }]));
     const corrupted = join(dir, "audio-cut-at-2.5s.mp4");
-    ffmpeg(["-i", videoOnly, "-i", cutWav, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", "6", "-movflags", "+faststart", corrupted]);
+    ffmpeg([
+      "-i",
+      videoOnly,
+      "-i",
+      cutWav,
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-t",
+      "6",
+      "-movflags",
+      "+faststart",
+      corrupted,
+    ]);
 
     const compositionFixture = composition();
     const before = await validateAudioIntegrity(corrupted, {
@@ -114,7 +198,31 @@ async function main(): Promise<void> {
     });
     // Recovery: re-mux the same video with the complete narration track.
     const repaired = join(dir, "repaired.mp4");
-    ffmpeg(["-i", videoOnly, "-i", fullWav, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-t", "6", "-movflags", "+faststart", repaired]);
+    ffmpeg([
+      "-i",
+      videoOnly,
+      "-i",
+      fullWav,
+      "-map",
+      "0:v:0",
+      "-map",
+      "1:a:0",
+      "-c:v",
+      "copy",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-t",
+      "6",
+      "-movflags",
+      "+faststart",
+      repaired,
+    ]);
     const after = await validateAudioIntegrity(repaired, {
       composition: compositionFixture,
       ffmpegPath: FFMPEG,
@@ -132,11 +240,17 @@ async function main(): Promise<void> {
       intentionalSilences: result.intentionalSilences,
       unexpectedSilentWindows: result.unexpectedSilentWindows,
     });
-    console.log(JSON.stringify({
-      demo: "deliberate audio-assembly failure (audio stream cut at 2.5s; second narration window 3.2–5.2s missing) followed by a repaired full-audio re-mux",
-      corrupted: summarize(before),
-      repaired: summarize(after),
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          demo: "deliberate audio-assembly failure (audio stream cut at 2.5s; second narration window 3.2–5.2s missing) followed by a repaired full-audio re-mux",
+          corrupted: summarize(before),
+          repaired: summarize(after),
+        },
+        null,
+        2,
+      ),
+    );
     if (before.ok || !after.ok) process.exitCode = 1;
   } finally {
     await rm(dir, { recursive: true, force: true });

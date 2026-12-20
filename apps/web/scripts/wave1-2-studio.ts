@@ -85,7 +85,8 @@ async function main(): Promise<void> {
 
   if (command === "create-template") {
     const [templateId, name, duration, inspect = "1"] = args;
-    if (!templateId || !name) throw new Error("create-template <templateId> <name> [durationSeconds] [inspect]");
+    if (!templateId || !name)
+      throw new Error("create-template <templateId> <name> [durationSeconds] [inspect]");
     const created = await service.createStudioProjectFromTemplate(db, {
       workspaceId,
       userId,
@@ -111,23 +112,67 @@ async function main(): Promise<void> {
   if (command === "inspect") {
     const versionId = args[0];
     if (!versionId) throw new Error("inspect <versionId>");
-    const result = await service.inspectStudioVersion(db, { workspaceId, versionId, force: true, timeoutMs: 120000 });
-    console.log(JSON.stringify({ action: "inspect", versionId, diagnostics: result.diagnostics, storagePath: result.storagePath, version: { previewStatus: result.version.preview_status, previewStoragePath: result.version.preview_storage_path } }, null, 2));
+    const result = await service.inspectStudioVersion(db, {
+      workspaceId,
+      versionId,
+      force: true,
+      timeoutMs: 120000,
+    });
+    console.log(
+      JSON.stringify(
+        {
+          action: "inspect",
+          versionId,
+          diagnostics: result.diagnostics,
+          storagePath: result.storagePath,
+          version: {
+            previewStatus: result.version.preview_status,
+            previewStoragePath: result.version.preview_storage_path,
+          },
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (command === "render") {
     const [projectId, versionId] = args;
     if (!projectId || !versionId) throw new Error("render <projectId> <versionId>");
-    const result = await service.renderStudioVersionClip(db, { workspaceId, versionId, force: true, timeoutMs: 600000 });
-    await db.from("browser_studio_projects").update({ status: "ready" }).eq("id", projectId).eq("workspace_id", workspaceId);
-    console.log(JSON.stringify({ action: "render", projectId, versionId, jobId: result.jobId, storagePath: result.storagePath, mediaProbe: result.mediaProbe, clipStatus: result.version.clip_status }, null, 2));
+    const result = await service.renderStudioVersionClip(db, {
+      workspaceId,
+      versionId,
+      force: true,
+      timeoutMs: 600000,
+    });
+    await db
+      .from("browser_studio_projects")
+      .update({ status: "ready" })
+      .eq("id", projectId)
+      .eq("workspace_id", workspaceId);
+    console.log(
+      JSON.stringify(
+        {
+          action: "render",
+          projectId,
+          versionId,
+          jobId: result.jobId,
+          storagePath: result.storagePath,
+          mediaProbe: result.mediaProbe,
+          clipStatus: result.version.clip_status,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (command === "ai-create") {
     const [kind, prompt, name, duration, renderFinal = "1"] = args;
-    if (!kind || !prompt) throw new Error("ai-create <kind> <prompt> [name] [durationSeconds] [renderFinal]");
+    if (!kind || !prompt)
+      throw new Error("ai-create <kind> <prompt> [name] [durationSeconds] [renderFinal]");
     const result = await agent.runBrowserStudioAgent(db, {
       workspaceId,
       userId,
@@ -139,13 +184,31 @@ async function main(): Promise<void> {
       maxRepairs: 2,
       renderFinal: renderFinal === "1",
     });
-    console.log(JSON.stringify({ action: "ai-create", projectId: result.projectId, versionId: result.versionId, agentRunId: result.agentRunId, inspections: result.inspections, repairs: result.repairs, diagnostics: result.diagnostics, renderedClip: result.renderedClip, report: result.report, notes: result.notes }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "ai-create",
+          projectId: result.projectId,
+          versionId: result.versionId,
+          agentRunId: result.agentRunId,
+          inspections: result.inspections,
+          repairs: result.repairs,
+          diagnostics: result.diagnostics,
+          renderedClip: result.renderedClip,
+          report: result.report,
+          notes: result.notes,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (command === "ai-edit") {
     const [projectId, baseVersionId, prompt] = args;
-    if (!projectId || !baseVersionId || !prompt) throw new Error("ai-edit <projectId> <baseVersionId|-> <prompt>");
+    if (!projectId || !baseVersionId || !prompt)
+      throw new Error("ai-edit <projectId> <baseVersionId|-> <prompt>");
     const bundle = await service.getStudioProject(db, workspaceId, projectId);
     if (!bundle) throw new Error("Project not found.");
     if (bundle.project.control_mode !== "ai") {
@@ -161,13 +224,30 @@ async function main(): Promise<void> {
       maxRepairs: 2,
       renderFinal: false,
     });
-    console.log(JSON.stringify({ action: "ai-edit", projectId: result.projectId, versionId: result.versionId, agentRunId: result.agentRunId, inspections: result.inspections, repairs: result.repairs, diagnostics: result.diagnostics, report: result.report, notes: result.notes }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "ai-edit",
+          projectId: result.projectId,
+          versionId: result.versionId,
+          agentRunId: result.agentRunId,
+          inspections: result.inspections,
+          repairs: result.repairs,
+          diagnostics: result.diagnostics,
+          report: result.report,
+          notes: result.notes,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (command === "manual-edit") {
     const [projectId, versionId, find, replace, label = "Manual edit"] = args;
-    if (!projectId || !versionId || !find || replace === undefined) throw new Error("manual-edit <projectId> <versionId> <find> <replace> [label]");
+    if (!projectId || !versionId || !find || replace === undefined)
+      throw new Error("manual-edit <projectId> <versionId> <find> <replace> [label]");
     const found = await service.getStudioVersion(db, workspaceId, versionId);
     if (!found) throw new Error("Version not found.");
     const files = { ...found.version.files };
@@ -197,15 +277,39 @@ async function main(): Promise<void> {
       fps: found.version.fps,
       queuePreview: false,
     });
-    const inspected = await service.inspectStudioVersion(db, { workspaceId, versionId: version.id, force: true, timeoutMs: 120000 });
-    await db.from("browser_studio_projects").update({ status: inspected.diagnostics.ok === true ? "ready" : "draft" }).eq("id", projectId).eq("workspace_id", workspaceId);
-    console.log(JSON.stringify({ action: "manual-edit", projectId, versionId: version.id, versionNumber: version.version_number, replaced, diagnostics: inspected.diagnostics, storagePath: inspected.storagePath }, null, 2));
+    const inspected = await service.inspectStudioVersion(db, {
+      workspaceId,
+      versionId: version.id,
+      force: true,
+      timeoutMs: 120000,
+    });
+    await db
+      .from("browser_studio_projects")
+      .update({ status: inspected.diagnostics.ok === true ? "ready" : "draft" })
+      .eq("id", projectId)
+      .eq("workspace_id", workspaceId);
+    console.log(
+      JSON.stringify(
+        {
+          action: "manual-edit",
+          projectId,
+          versionId: version.id,
+          versionNumber: version.version_number,
+          replaced,
+          diagnostics: inspected.diagnostics,
+          storagePath: inspected.storagePath,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   if (command === "set-mode") {
     const [projectId, mode] = args;
-    if (!projectId || (mode !== "ai" && mode !== "manual")) throw new Error("set-mode <projectId> <ai|manual>");
+    if (!projectId || (mode !== "ai" && mode !== "manual"))
+      throw new Error("set-mode <projectId> <ai|manual>");
     await service.setStudioControlMode(db, { workspaceId, projectId, mode });
     console.log(JSON.stringify({ action: "set-mode", projectId, mode }));
     return;
@@ -231,17 +335,29 @@ async function main(): Promise<void> {
     if (!runId) throw new Error("status <runId>");
     const detail = await prod.getProductionRunDetail(db, runId);
     if (!detail) throw new Error("Run not found.");
-    console.log(JSON.stringify({
-      action: "status",
-      runId,
-      status: detail.run.status,
-      currentStage: detail.run.currentStage,
-      progress: detail.run.progress,
-      error: detail.run.error,
-      deliverables: detail.run.deliverables,
-      budget: detail.run.budget,
-      stages: detail.stages.map((stage) => ({ key: stage.key, capability: stage.capability, status: stage.status, attempt: stage.attempt, error: stage.error })),
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          action: "status",
+          runId,
+          status: detail.run.status,
+          currentStage: detail.run.currentStage,
+          progress: detail.run.progress,
+          error: detail.run.error,
+          deliverables: detail.run.deliverables,
+          budget: detail.run.budget,
+          stages: detail.stages.map((stage) => ({
+            key: stage.key,
+            capability: stage.capability,
+            status: stage.status,
+            attempt: stage.attempt,
+            error: stage.error,
+          })),
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
@@ -255,6 +371,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.stack ?? error.message : error);
+  console.error(error instanceof Error ? (error.stack ?? error.message) : error);
   process.exit(1);
 });

@@ -4,8 +4,12 @@
   if (!S) return;
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DATA = Object.assign({}, DEFAULTS.data || {}, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "Big ideas, drawn simply";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "Big ideas, drawn simply";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
 
   function str(value, fallback) {
     return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -17,7 +21,8 @@
   var steps = [];
   if (Array.isArray(DATA.steps)) {
     for (var si = 0; si < DATA.steps.length && steps.length < 3; si++) {
-      if (typeof DATA.steps[si] === "string" && DATA.steps[si].trim()) steps.push(DATA.steps[si].trim());
+      if (typeof DATA.steps[si] === "string" && DATA.steps[si].trim())
+        steps.push(DATA.steps[si].trim());
     }
   }
   if (!steps.length) steps = ["Ask", "Sketch", "Share"];
@@ -130,12 +135,17 @@
       }
     }
     if (line2 && trimmed.length < maxLines) trimmed.push(line2);
-    return { size: minSize, lines: trimmed, lineHeight: Math.round(minSize * (lineHeightRatio || 1.12)) };
+    return {
+      size: minSize,
+      lines: trimmed,
+      lineHeight: Math.round(minSize * (lineHeightRatio || 1.12)),
+    };
   }
 
   function spacedWidth(text, spacing) {
     var width = 0;
-    for (var i = 0; i < text.length; i++) width += ctx.measureText(text.charAt(i)).width + (i < text.length - 1 ? spacing : 0);
+    for (var i = 0; i < text.length; i++)
+      width += ctx.measureText(text.charAt(i)).width + (i < text.length - 1 ? spacing : 0);
     return width;
   }
   function spacedText(text, x, y, spacing) {
@@ -186,7 +196,11 @@
     }
     var x = stepX + Math.max(0, (664 - total) / 2);
     for (var j = 0; j < steps.length; j++) {
-      stepPills.push({ x: x, width: widths[j], text: j + 1 + "  " + steps[j].toUpperCase().slice(0, 14) });
+      stepPills.push({
+        x: x,
+        width: widths[j],
+        text: j + 1 + "  " + steps[j].toUpperCase().slice(0, 14),
+      });
       x += widths[j] + gap;
     }
   })();
@@ -210,7 +224,7 @@
   var sparkles = [
     { x: 986, y: 150, r: 20, c: CORAL, at: 0.32, seed: 1.3 },
     { x: 1806, y: 112, r: 14, c: YELLOW, at: 0.36, seed: 2.1 },
-    { x: 1852, y: 420, r: 18, c: TEAL, at: 0.40, seed: 3.4 },
+    { x: 1852, y: 420, r: 18, c: TEAL, at: 0.4, seed: 3.4 },
     { x: 982, y: 694, r: 16, c: YELLOW, at: 0.34, seed: 4.2 },
     { x: 1330, y: 122, r: 12, c: BLUE, at: 0.44, seed: 5.8 },
     { x: 1624, y: 712, r: 14, c: CORAL, at: 0.38, seed: 6.6 },
@@ -411,7 +425,10 @@
       var legDist = Math.sqrt(legDx * legDx + legDy * legDy) || 1;
       var legLen = 150;
       var half = legLen / 2;
-      var bend = legDist < legLen * 0.995 ? Math.sqrt(Math.max(0, half * half - (legDist / 2) * (legDist / 2))) : 0;
+      var bend =
+        legDist < legLen * 0.995
+          ? Math.sqrt(Math.max(0, half * half - (legDist / 2) * (legDist / 2)))
+          : 0;
       var kneeX = (hipX + footX) / 2 + bend * 0.86 + 6;
       var kneeY = (hipY + footY) / 2 + bend * 0.16;
       ctx.strokeStyle = INK;
@@ -515,7 +532,12 @@
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(x + 26 + look * 8, shoulderY + 8);
-    ctx.quadraticCurveTo(x + 44, shoulderY + 30 + Math.sin(t * 3.2) * 8 * settle, x + 34 + Math.sin(t * 2.6) * 6 * settle, shoulderY + 58);
+    ctx.quadraticCurveTo(
+      x + 44,
+      shoulderY + 30 + Math.sin(t * 3.2) * 8 * settle,
+      x + 34 + Math.sin(t * 2.6) * 6 * settle,
+      shoulderY + 58,
+    );
     ctx.stroke();
     ctx.restore();
 
@@ -541,7 +563,10 @@
       ctx.globalAlpha = 0.35 + glow * 0.55;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * (r + 11), cy + Math.sin(a) * (r + 11));
-      ctx.lineTo(cx + Math.cos(a) * (r + 11 + 9 + glow * 5), cy + Math.sin(a) * (r + 11 + 9 + glow * 5));
+      ctx.lineTo(
+        cx + Math.cos(a) * (r + 11 + 9 + glow * 5),
+        cy + Math.sin(a) * (r + 11 + 9 + glow * 5),
+      );
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -613,7 +638,11 @@
     ctx.fillStyle = INK;
     ctx.font = "800 " + cardTitleLayout.size + "px " + FONT;
     for (var i = 0; i < cardTitleLayout.lines.length; i++) {
-      ctx.fillText(cardTitleLayout.lines[i], 1068, 286 + i * cardTitleLayout.lineHeight + (1 - cIn) * 18);
+      ctx.fillText(
+        cardTitleLayout.lines[i],
+        1068,
+        286 + i * cardTitleLayout.lineHeight + (1 - cIn) * 18,
+      );
     }
     ctx.restore();
 
@@ -626,7 +655,11 @@
     var bodyTop = 286 + cardTitleLayout.lines.length * cardTitleLayout.lineHeight + 14;
     if (bodyTop > 528) bodyTop = 528;
     for (var j = 0; j < cardBodyLayout.lines.length; j++) {
-      ctx.fillText(cardBodyLayout.lines[j], 1068, bodyTop + j * cardBodyLayout.lineHeight + (1 - bIn) * 14);
+      ctx.fillText(
+        cardBodyLayout.lines[j],
+        1068,
+        bodyTop + j * cardBodyLayout.lineHeight + (1 - bIn) * 14,
+      );
     }
     ctx.restore();
 

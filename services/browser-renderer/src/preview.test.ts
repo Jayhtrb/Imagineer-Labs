@@ -102,10 +102,14 @@ describe("luminance blank-frame analysis", () => {
   });
 
   it("treats flat black and flat white frames as blank", () => {
-    const black = analyzeRgbFrame(rgb(Array.from({ length: 64 }, (): [number, number, number] => [0, 0, 0])));
+    const black = analyzeRgbFrame(
+      rgb(Array.from({ length: 64 }, (): [number, number, number] => [0, 0, 0])),
+    );
     expect(black).toEqual({ meanLuma: 0, lumaStdDev: 0, nonBlank: false, pixelCount: 64 });
 
-    const white = analyzeRgbFrame(rgb(Array.from({ length: 36 }, (): [number, number, number] => [255, 255, 255])));
+    const white = analyzeRgbFrame(
+      rgb(Array.from({ length: 36 }, (): [number, number, number] => [255, 255, 255])),
+    );
     expect(white.meanLuma).toBe(255);
     expect(white.lumaStdDev).toBe(0);
     expect(white.nonBlank).toBe(false);
@@ -139,7 +143,9 @@ describe("luminance blank-frame analysis", () => {
 
   it("weights channels with Rec. 709 coefficients", () => {
     // Pure red: 0.2126 * 255 = 54.213 → 54.21. Pure blue is not equal to red.
-    const red = analyzeRgbFrame(rgb(Array.from({ length: 10 }, (): [number, number, number] => [255, 0, 0])));
+    const red = analyzeRgbFrame(
+      rgb(Array.from({ length: 10 }, (): [number, number, number] => [255, 0, 0])),
+    );
     expect(red.meanLuma).toBe(54.21);
     expect(red.nonBlank).toBe(false);
 
@@ -157,7 +163,9 @@ describe("luminance blank-frame analysis", () => {
   });
 
   it("exposes the documented limitation: a solid colour has zero luma variation", () => {
-    const solidGreen = analyzeRgbFrame(rgb(Array.from({ length: 12 }, (): [number, number, number] => [0, 200, 0])));
+    const solidGreen = analyzeRgbFrame(
+      rgb(Array.from({ length: 12 }, (): [number, number, number] => [0, 200, 0])),
+    );
     expect(solidGreen.lumaStdDev).toBe(0);
     expect(solidGreen.nonBlank).toBe(false);
   });
@@ -180,7 +188,11 @@ describe("ffmpeg PNG analysis failure handling", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      analyzePngWithFfmpeg(Buffer.from("not-a-png"), "/nonexistent/ffmpeg-wave12-preview", controller.signal),
+      analyzePngWithFfmpeg(
+        Buffer.from("not-a-png"),
+        "/nonexistent/ffmpeg-wave12-preview",
+        controller.signal,
+      ),
     ).rejects.toThrow(/Preview canceled/);
   });
 });
@@ -202,9 +214,9 @@ describe.skipIf(!ffmpegAvailable)("ffmpeg PNG analysis (integration)", () => {
   });
 
   it("rejects bytes that are not a decodable image", async () => {
-    await expect(
-      analyzePngWithFfmpeg(Buffer.from("definitely not a png"), FFMPEG),
-    ).rejects.toThrow(/ffmpeg frame analysis/);
+    await expect(analyzePngWithFfmpeg(Buffer.from("definitely not a png"), FFMPEG)).rejects.toThrow(
+      /ffmpeg frame analysis/,
+    );
   });
 });
 

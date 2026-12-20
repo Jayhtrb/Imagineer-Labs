@@ -45,3 +45,8 @@ apps/web/public/monaco/
 
 # Cinetic Studio Python environment (created by scripts/setup-cinetic-studio.sh)
 .venv-cinetic/
+
+# Batch 1 integration: local agent tool installs, isolated Python envs and workspaces
+.tools/
+.venv-agent/
+.venv-batch1/

@@ -15,6 +15,6 @@ describe("Browser Studio DB text sanitization", () => {
     const clean = sanitizeJsonValue(input) as { files: { html: string }; list: string[] };
     expect(clean.files.html).toBe("<p>a</p>");
     expect(clean.list[0]).toBe("\uFFFD");
-    expect((input.files.html as string)).toContain("\u0000");
+    expect(input.files.html as string).toContain("\u0000");
   });
 });

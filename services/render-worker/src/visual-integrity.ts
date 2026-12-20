@@ -162,9 +162,7 @@ function runCapture(
     child.stderr.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-4000);
     });
-    child.on("error", (error) =>
-      fail(new Error(`Could not start ${binary}: ${error.message}`)),
-    );
+    child.on("error", (error) => fail(new Error(`Could not start ${binary}: ${error.message}`)));
     child.on("close", (code) => {
       if (settled) return;
       settled = true;
@@ -204,8 +202,7 @@ function parseRate(rate: string | undefined): number {
 
 /** Normalises and sorts sampling ratios into (0–1); invalid input → defaults. */
 export function normalizeRatios(ratios: number[] | undefined): number[] {
-  const source =
-    ratios && ratios.length > 0 ? ratios : [...VISUAL_DEFAULT_RATIOS];
+  const source = ratios && ratios.length > 0 ? ratios : [...VISUAL_DEFAULT_RATIOS];
   const cleaned = source
     .filter((ratio) => Number.isFinite(ratio))
     .map((ratio) => Math.min(1, Math.max(0, ratio)))
@@ -226,9 +223,7 @@ export function analyzeVisualFrame(rgb: Uint8Array): {
   nonBlank: boolean;
 } {
   if (!(rgb instanceof Uint8Array) || rgb.length === 0 || rgb.length % 3 !== 0) {
-    throw new Error(
-      `analyzeVisualFrame requires non-empty RGB24 bytes, got ${rgb.length} bytes.`,
-    );
+    throw new Error(`analyzeVisualFrame requires non-empty RGB24 bytes, got ${rgb.length} bytes.`);
   }
   const pixelCount = rgb.length / 3;
   let sum = 0;
@@ -241,8 +236,7 @@ export function analyzeVisualFrame(rgb: Uint8Array): {
   const mean = sum / pixelCount;
   const variance = Math.max(0, sumSquares / pixelCount - mean * mean);
   const stdDev = Math.sqrt(variance);
-  const nonBlank =
-    stdDev >= VISUAL_BLANK_STDDEV_THRESHOLD && mean >= VISUAL_BLACK_MEAN_THRESHOLD;
+  const nonBlank = stdDev >= VISUAL_BLANK_STDDEV_THRESHOLD && mean >= VISUAL_BLACK_MEAN_THRESHOLD;
   return {
     meanLuma: round2(mean),
     lumaStdDev: round2(stdDev),
@@ -372,10 +366,7 @@ export async function extractQaFramePng(
   options: QaFrameOptions = {},
 ): Promise<Buffer> {
   const ffmpegPath = resolveFfmpegPath(options.ffmpegPath);
-  const maxEdge = Math.max(
-    64,
-    Math.min(2048, Math.round(options.maxEdge ?? QA_FRAME_MAX_EDGE)),
-  );
+  const maxEdge = Math.max(64, Math.min(2048, Math.round(options.maxEdge ?? QA_FRAME_MAX_EDGE)));
   const targetSeconds = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
   const png = await runCapture(
     ffmpegPath,
@@ -404,10 +395,7 @@ export async function extractQaFramePng(
     ],
     { signal: options.signal, maxBytes: QA_PNG_BUFFER_LIMIT_BYTES },
   );
-  if (
-    png.length < 8 ||
-    png.subarray(0, 8).toString("hex") !== PNG_SIGNATURE_HEX
-  ) {
+  if (png.length < 8 || png.subarray(0, 8).toString("hex") !== PNG_SIGNATURE_HEX) {
     throw new Error(
       `ffmpeg did not return a valid PNG frame at ${targetSeconds.toFixed(3)}s (${png.length} bytes).`,
     );
@@ -458,8 +446,7 @@ export async function validateVisualIntegrity(
                 Math.max(0, totalFrames - 1),
               )
             : 0;
-        const targetSeconds =
-          video.fps > 0 ? frame / video.fps : ratio * video.durationSeconds;
+        const targetSeconds = video.fps > 0 ? frame / video.fps : ratio * video.durationSeconds;
         try {
           const rgb = await extractSampleFrame(file, targetSeconds, ffmpegPath, signal);
           const stats = analyzeVisualFrame(rgb);
@@ -561,9 +548,7 @@ export async function validateVisualIntegrity(
       .filter((diff): diff is number => diff !== null);
     const maxDiff = diffs.length > 0 ? round3(Math.max(...diffs)) : 0;
     const minDiff = diffs.length > 0 ? round3(Math.min(...diffs)) : 0;
-    const identicalPairs = diffs.filter(
-      (diff) => diff < VISUAL_FROZEN_DIFF_THRESHOLD,
-    ).length;
+    const identicalPairs = diffs.filter((diff) => diff < VISUAL_FROZEN_DIFF_THRESHOLD).length;
     const progressed = diffs.length > 0 && maxDiff >= VISUAL_FROZEN_DIFF_THRESHOLD;
     const motion: VisualMotionSummary = {
       progressed,

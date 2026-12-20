@@ -62,7 +62,8 @@ export const CINEMATIC_TEMPLATES: readonly CinematicTemplateInfo[] = [
     mood: "golden",
     accentColor: "#ffb257",
     swatch: ["#2b2f5c", "#f39a55", "#ffe1a6"],
-    bestFor: "golden hour, landscape, towers, temples, monuments, desert, adventure, sunrise, open world",
+    bestFor:
+      "golden hour, landscape, towers, temples, monuments, desert, adventure, sunrise, open world",
     defaultTitle: "The Long Way Home",
     defaultSubtitle: "Every horizon keeps a promise.",
   },
@@ -75,7 +76,8 @@ export const CINEMATIC_TEMPLATES: readonly CinematicTemplateInfo[] = [
     mood: "dusk",
     accentColor: "#5ee7ff",
     swatch: ["#0a0b24", "#7b3ff2", "#5ee7ff"],
-    bestFor: "cyberpunk, city, night, neon, future, portal, tech, product reveal, synthwave, architecture",
+    bestFor:
+      "cyberpunk, city, night, neon, future, portal, tech, product reveal, synthwave, architecture",
     defaultTitle: "After the Last Signal",
     defaultSubtitle: "The city never really sleeps.",
   },
@@ -96,7 +98,9 @@ export const CINEMATIC_TEMPLATES: readonly CinematicTemplateInfo[] = [
 
 const TEMPLATE_BY_ID = new Map(CINEMATIC_TEMPLATES.map((template) => [template.id, template]));
 
-export function getCinematicTemplate(id: string | null | undefined): CinematicTemplateInfo | undefined {
+export function getCinematicTemplate(
+  id: string | null | undefined,
+): CinematicTemplateInfo | undefined {
   return id ? TEMPLATE_BY_ID.get(id as CinematicTemplateId) : undefined;
 }
 
@@ -113,9 +117,10 @@ export const CINEMATIC_CAMERA_PRESETS = [
   { id: "static", label: "Locked off", description: "Near-still frame with a faint breath." },
 ] as const;
 export type CinematicCameraPresetId = (typeof CINEMATIC_CAMERA_PRESETS)[number]["id"];
-export const CINEMATIC_CAMERA_PRESET_IDS = CINEMATIC_CAMERA_PRESETS.map(
-  (preset) => preset.id,
-) as [CinematicCameraPresetId, ...CinematicCameraPresetId[]];
+export const CINEMATIC_CAMERA_PRESET_IDS = CINEMATIC_CAMERA_PRESETS.map((preset) => preset.id) as [
+  CinematicCameraPresetId,
+  ...CinematicCameraPresetId[],
+];
 
 export const CINEMATIC_MOODS = ["signature", "dawn", "golden", "dusk", "night", "storm"] as const;
 export type CinematicMood = (typeof CINEMATIC_MOODS)[number];
@@ -236,7 +241,11 @@ const hexColor = z
   .regex(/^#[0-9a-fA-F]{6}$/, "Use a 6-digit hex colour like #ffb27a.");
 
 const bounded = (min: number, max: number, label: string) =>
-  z.number().finite().min(min, `${label} must be at least ${min}.`).max(max, `${label} must be at most ${max}.`);
+  z
+    .number()
+    .finite()
+    .min(min, `${label} must be at least ${min}.`)
+    .max(max, `${label} must be at most ${max}.`);
 
 export const cinematicKeyframeSchema = z.object({
   at: bounded(0, 1, "Keyframe position"),
@@ -246,7 +255,11 @@ export const cinematicKeyframeSchema = z.object({
 });
 
 export const cinematicShotSchema = z.object({
-  durationSeconds: z.number().int("Shot duration must be whole seconds.").min(CINEMATIC_LIMITS.minShotSeconds).max(CINEMATIC_LIMITS.maxShotSeconds),
+  durationSeconds: z
+    .number()
+    .int("Shot duration must be whole seconds.")
+    .min(CINEMATIC_LIMITS.minShotSeconds)
+    .max(CINEMATIC_LIMITS.maxShotSeconds),
   cameraPreset: z.enum(CINEMATIC_CAMERA_PRESET_IDS),
   cameraIntensity: z.number().min(0.4, "Camera intensity must be 0.4–1.6.").max(1.6).default(1),
   fov: z.number().min(24).max(65).optional(),
@@ -300,7 +313,10 @@ export const cinematicSceneSpecSchema = z
   })
   .superRefine((spec, ctx) => {
     const total = spec.shots.reduce((sum, shot) => sum + shot.durationSeconds, 0);
-    if (total < CINEMATIC_LIMITS.minDurationSeconds || total > CINEMATIC_LIMITS.maxDurationSeconds) {
+    if (
+      total < CINEMATIC_LIMITS.minDurationSeconds ||
+      total > CINEMATIC_LIMITS.maxDurationSeconds
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["shots"],
@@ -319,7 +335,10 @@ export const cinematicSceneSpecSchema = z
           }
         });
       }
-      if (shot.keyframes && (shot.keyframes[0]!.at > 0.001 || shot.keyframes[shot.keyframes.length - 1]!.at < 0.999)) {
+      if (
+        shot.keyframes &&
+        (shot.keyframes[0]!.at > 0.001 || shot.keyframes[shot.keyframes.length - 1]!.at < 0.999)
+      ) {
         ctx.addIssue({
           code: "custom",
           path: ["shots", index, "keyframes"],
@@ -339,14 +358,17 @@ export function parseCinematicSceneSpec(input: unknown): CinematicSceneSpec {
 }
 
 /** Validates an untrusted value and returns a concise first error message. */
-export function safeParseCinematicSceneSpec(input: unknown):
-  | { ok: true; spec: CinematicSceneSpec }
-  | { ok: false; error: string } {
+export function safeParseCinematicSceneSpec(
+  input: unknown,
+): { ok: true; spec: CinematicSceneSpec } | { ok: false; error: string } {
   const parsed = cinematicSceneSpecSchema.safeParse(input);
   if (parsed.success) return { ok: true, spec: parsed.data };
   const issue = parsed.error.issues[0];
   const path = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
-  return { ok: false, error: `${path}${issue?.message ?? "Invalid cinematic scene configuration."}` };
+  return {
+    ok: false,
+    error: `${path}${issue?.message ?? "Invalid cinematic scene configuration."}`,
+  };
 }
 
 export function cinematicSceneDurationSeconds(spec: Pick<CinematicSceneSpec, "shots">): number {
@@ -354,13 +376,16 @@ export function cinematicSceneDurationSeconds(spec: Pick<CinematicSceneSpec, "sh
 }
 
 /** Allowed quality options for a scene whose total duration is known. */
-export function cinematicQualityWarnings(spec: Pick<CinematicSceneSpec, "shots">): Partial<Record<CinematicQuality, string>> {
+export function cinematicQualityWarnings(
+  spec: Pick<CinematicSceneSpec, "shots">,
+): Partial<Record<CinematicQuality, string>> {
   const seconds = cinematicSceneDurationSeconds(spec);
   const warnings: Partial<Record<CinematicQuality, string>> = {};
   for (const quality of CINEMATIC_QUALITIES) {
     const max = CINEMATIC_QUALITY_PRESETS[quality].maxDurationSeconds;
     if (seconds > max) {
-      warnings[quality] = `${CINEMATIC_QUALITY_PRESETS[quality].label} supports up to ${max}s per clip in this shared-CPU studio; shorten the scene or pick a faster quality.`;
+      warnings[quality] =
+        `${CINEMATIC_QUALITY_PRESETS[quality].label} supports up to ${max}s per clip in this shared-CPU studio; shorten the scene or pick a faster quality.`;
     }
   }
   return warnings;
@@ -368,21 +393,42 @@ export function cinematicQualityWarnings(spec: Pick<CinematicSceneSpec, "shots">
 
 /** Normalizes a JSON spec's shots so total duration and shot count match a request. */
 export function normalizeShotTiming(input: {
-  shots: Array<{ durationSeconds: number; cameraPreset: CinematicCameraPresetId; cameraIntensity?: number; fov?: number; transition?: "fade" | "cut"; keyframes?: CinematicKeyframe[] }>;
+  shots: Array<{
+    durationSeconds: number;
+    cameraPreset: CinematicCameraPresetId;
+    cameraIntensity?: number;
+    fov?: number;
+    transition?: "fade" | "cut";
+    keyframes?: CinematicKeyframe[];
+  }>;
   shotCount: number;
   durationSeconds: number;
 }): CinematicShot[] {
-  const targetCount = Math.max(CINEMATIC_LIMITS.minShots, Math.min(CINEMATIC_LIMITS.maxShots, input.shotCount));
+  const targetCount = Math.max(
+    CINEMATIC_LIMITS.minShots,
+    Math.min(CINEMATIC_LIMITS.maxShots, input.shotCount),
+  );
   const targetTotal = Math.max(
     CINEMATIC_LIMITS.minDurationSeconds,
     Math.min(CINEMATIC_LIMITS.maxDurationSeconds, Math.round(input.durationSeconds)),
   );
   const source = input.shots.slice(0, targetCount);
   while (source.length < targetCount) {
-    const last = source[source.length - 1] ?? { durationSeconds: 4, cameraPreset: "push-in" as const };
-    const presetCycle: CinematicCameraPresetId[] = ["push-in", "orbit", "drone-forward", "crane-up"];
+    const last = source[source.length - 1] ?? {
+      durationSeconds: 4,
+      cameraPreset: "push-in" as const,
+    };
+    const presetCycle: CinematicCameraPresetId[] = [
+      "push-in",
+      "orbit",
+      "drone-forward",
+      "crane-up",
+    ];
     source.push({
-      durationSeconds: Math.max(CINEMATIC_LIMITS.minShotSeconds, Math.min(CINEMATIC_LIMITS.maxShotSeconds, last.durationSeconds)),
+      durationSeconds: Math.max(
+        CINEMATIC_LIMITS.minShotSeconds,
+        Math.min(CINEMATIC_LIMITS.maxShotSeconds, last.durationSeconds),
+      ),
       cameraPreset: presetCycle[source.length % presetCycle.length]!,
       cameraIntensity: 1,
       transition: "fade",
@@ -391,7 +437,10 @@ export function normalizeShotTiming(input: {
   // Clamp each shot and distribute the remaining integer seconds to reach the
   // requested total while keeping every shot inside its own bounds.
   const durations = source.map((shot) =>
-    Math.max(CINEMATIC_LIMITS.minShotSeconds, Math.min(CINEMATIC_LIMITS.maxShotSeconds, Math.round(shot.durationSeconds || 4))),
+    Math.max(
+      CINEMATIC_LIMITS.minShotSeconds,
+      Math.min(CINEMATIC_LIMITS.maxShotSeconds, Math.round(shot.durationSeconds || 4)),
+    ),
   );
   let remaining = targetTotal - durations.reduce((sum, value) => sum + value, 0);
   const maxSum = targetCount * CINEMATIC_LIMITS.maxShotSeconds;
@@ -406,7 +455,8 @@ export function normalizeShotTiming(input: {
     let changed = false;
     for (let i = 0; i < durations.length && remaining !== 0; i += 1) {
       const next = durations[i]! + step;
-      if (next < CINEMATIC_LIMITS.minShotSeconds || next > CINEMATIC_LIMITS.maxShotSeconds) continue;
+      if (next < CINEMATIC_LIMITS.minShotSeconds || next > CINEMATIC_LIMITS.maxShotSeconds)
+        continue;
       durations[i] = next;
       remaining -= step;
       changed = true;
@@ -417,6 +467,6 @@ export function normalizeShotTiming(input: {
     ...shot,
     durationSeconds: durations[index]!,
     cameraIntensity: shot.cameraIntensity ?? 1,
-    transition: index === 0 ? "fade" : shot.transition ?? "fade",
+    transition: index === 0 ? "fade" : (shot.transition ?? "fade"),
   }));
 }

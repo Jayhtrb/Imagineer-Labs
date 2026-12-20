@@ -103,13 +103,22 @@ function diagnosticsSummary(d: Record<string, unknown> | null) {
         nonBlank: frame.nonBlank === true,
         meanLuma: Number(frame.meanLuma ?? 0),
         lumaStdDev: Number(frame.lumaStdDev ?? 0),
-        diff: frame.diffFromPrevious === null || frame.diffFromPrevious === undefined ? null : Number(frame.diffFromPrevious),
+        diff:
+          frame.diffFromPrevious === null || frame.diffFromPrevious === undefined
+            ? null
+            : Number(frame.diffFromPrevious),
         ok: frame.ok === true,
         pageErrors: Array.isArray(frame.pageErrors) ? frame.pageErrors.length : 0,
       }))
     : [];
-  const motion = (d.motion && typeof d.motion === "object" ? d.motion : null) as Record<string, unknown> | null;
-  const text = (d.text && typeof d.text === "object" ? d.text : null) as Record<string, unknown> | null;
+  const motion = (d.motion && typeof d.motion === "object" ? d.motion : null) as Record<
+    string,
+    unknown
+  > | null;
+  const text = (d.text && typeof d.text === "object" ? d.text : null) as Record<
+    string,
+    unknown
+  > | null;
   const defects = Array.isArray(d.defects)
     ? (d.defects as Array<Record<string, unknown>>).map((defect) => ({
         code: String(defect.code ?? ""),
@@ -141,7 +150,12 @@ function diagnosticsSummary(d: Record<string, unknown> | null) {
     defects,
     errors,
     runtimeError: d.runtimeError ? String(d.runtimeError) : null,
-    domText: typeof d.domText === "string" ? d.domText : frames.length ? String((d.frames as Array<Record<string, unknown>>)[0]?.domText ?? "") : "",
+    domText:
+      typeof d.domText === "string"
+        ? d.domText
+        : frames.length
+          ? String((d.frames as Array<Record<string, unknown>>)[0]?.domText ?? "")
+          : "",
     elementCount: Number(d.elementCount ?? 0),
     canvasCount: Number(d.canvasCount ?? 0),
     previewFrame: Number(d.previewFrame ?? 0),
@@ -244,14 +258,22 @@ export function BrowserStudioEditor({
   }, [renderState]);
 
   const sourceLabel = (source: string) =>
-    source === "ai_repair" ? "AI repair" : source === "ai" ? "AI" : source === "template" ? "Template" : "Manual";
+    source === "ai_repair"
+      ? "AI repair"
+      : source === "ai"
+        ? "AI"
+        : source === "template"
+          ? "Template"
+          : "Manual";
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 rounded-[24px] p-5 glass lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-[24px] font-extrabold tracking-[-0.03em]">{project.name}</h1>
+            <h1 className="font-display text-[24px] font-extrabold tracking-[-0.03em]">
+              {project.name}
+            </h1>
             <span className="rounded-full border border-border-strong bg-white/60 px-2.5 py-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
               {project.kind.replace(/_/g, " ")}
             </span>
@@ -269,7 +291,9 @@ export function BrowserStudioEditor({
             </span>
           </div>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
-            {project.brief || project.description || "Use the AI agent or edit the code, inspect the real browser frame, then render or hand off to Autopilot."}
+            {project.brief ||
+              project.description ||
+              "Use the AI agent or edit the code, inspect the real browser frame, then render or hand off to Autopilot."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -277,8 +301,16 @@ export function BrowserStudioEditor({
             <input type="hidden" name="projectId" value={project.id} />
             <input type="hidden" name="mode" value={mode === "ai" ? "manual" : "ai"} />
             <Button type="submit" variant="secondary" size="sm" disabled={modePending}>
-              {mode === "ai" ? <Hand className="h-4 w-4" aria-hidden="true" /> : <Bot className="h-4 w-4" aria-hidden="true" />}
-              {modePending ? "Switching…" : mode === "ai" ? "Take manual control" : "Switch to AI control"}
+              {mode === "ai" ? (
+                <Hand className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Bot className="h-4 w-4" aria-hidden="true" />
+              )}
+              {modePending
+                ? "Switching…"
+                : mode === "ai"
+                  ? "Take manual control"
+                  : "Switch to AI control"}
             </Button>
           </form>
           <form action={handoffAction}>
@@ -300,7 +332,8 @@ export function BrowserStudioEditor({
             href={`/productions/${handoffState.runId}`}
             className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-sm font-semibold text-success hover:underline"
           >
-            <Play className="h-4 w-4" aria-hidden="true" /> Open production run {handoffState.runId.slice(0, 8)} →
+            <Play className="h-4 w-4" aria-hidden="true" /> Open production run{" "}
+            {handoffState.runId.slice(0, 8)} →
           </Link>
         )}
       </div>
@@ -310,7 +343,9 @@ export function BrowserStudioEditor({
         <div className="flex flex-col gap-6">
           <section className="rounded-[24px] p-5 glass">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">Live preview (sandboxed)</h2>
+              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+                Live preview (sandboxed)
+              </h2>
               <div className="flex gap-2">
                 <form action={inspectAction}>
                   <input type="hidden" name="projectId" value={project.id} />
@@ -323,7 +358,9 @@ export function BrowserStudioEditor({
               </div>
             </div>
             {previewError ? (
-              <div className="rounded-[18px] border border-danger/30 bg-danger/10 p-4 text-sm text-danger">{previewError}</div>
+              <div className="rounded-[18px] border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
+                {previewError}
+              </div>
             ) : (
               <div
                 ref={previewWrapRef}
@@ -349,9 +386,15 @@ export function BrowserStudioEditor({
               </div>
             )}
             <p className="mt-2 text-xs text-subtle">
-              Live preview runs in a sandboxed iframe with no same-origin, network, storage or parent access. “Inspect 5 frames” runs the multi-frame studio_inspect engine in the isolated browser-renderer (opening, early, midpoint, late and closing frames + text/motion/runtime diagnostics).
+              Live preview runs in a sandboxed iframe with no same-origin, network, storage or
+              parent access. “Inspect 5 frames” runs the multi-frame studio_inspect engine in the
+              isolated browser-renderer (opening, early, midpoint, late and closing frames +
+              text/motion/runtime diagnostics).
             </p>
-            <FormFeedback className="mt-3" state={{ error: inspectState.error, message: inspectState.message }} />
+            <FormFeedback
+              className="mt-3"
+              state={{ error: inspectState.error, message: inspectState.message }}
+            />
             {diagnosis && (
               <div className="mt-3 rounded-[16px] border border-border bg-white/55 p-3 text-xs text-muted">
                 <div className="flex flex-wrap items-center gap-3 font-semibold">
@@ -371,13 +414,16 @@ export function BrowserStudioEditor({
                             : "not progressing"}
                       </span>
                       <span>
-                        text issues: overflow {diagnosis.textOverflow} · clipped {diagnosis.textOffscreen} · tiny {diagnosis.tinyText}
+                        text issues: overflow {diagnosis.textOverflow} · clipped{" "}
+                        {diagnosis.textOffscreen} · tiny {diagnosis.tinyText}
                       </span>
                     </>
                   ) : (
                     <>
                       <span>non-blank: {diagnosis.nonBlank ? "yes" : "no"}</span>
-                      <span>luma {diagnosis.meanLuma.toFixed(1)} ± {diagnosis.lumaStdDev.toFixed(1)}</span>
+                      <span>
+                        luma {diagnosis.meanLuma.toFixed(1)} ± {diagnosis.lumaStdDev.toFixed(1)}
+                      </span>
                     </>
                   )}
                   <span>{diagnosis.canvasCount} canvas</span>
@@ -394,7 +440,8 @@ export function BrowserStudioEditor({
                         className={`rounded-full border px-2 py-0.5 ${frame.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800" : "border-danger/30 bg-danger/10 text-danger"}`}
                         title={`frame ${frame.frame} (${Math.round(frame.ratio * 100)}%), luma ${frame.meanLuma.toFixed(1)} ± ${frame.lumaStdDev.toFixed(1)}${frame.diff === null ? "" : `, Δ ${frame.diff.toFixed(1)}`}`}
                       >
-                        {Math.round(frame.ratio * 100)}% · {frame.nonBlank ? "visible" : "blank"} · Δ{frame.diff === null ? "—" : frame.diff.toFixed(1)}
+                        {Math.round(frame.ratio * 100)}% · {frame.nonBlank ? "visible" : "blank"} ·
+                        Δ{frame.diff === null ? "—" : frame.diff.toFixed(1)}
                       </span>
                     ))}
                   </div>
@@ -402,21 +449,32 @@ export function BrowserStudioEditor({
                 {diagnosis.defects.length > 0 && (
                   <ul className="mt-2 space-y-1 text-[11px]">
                     {diagnosis.defects.slice(0, 6).map((defect, index) => (
-                      <li key={`${defect.code}-${index}`} className={defect.severity === "warning" ? "text-amber-700" : "text-danger"}>
-                        {defect.frame !== null ? `frame ${defect.frame}${defect.ratio !== null ? ` (${Math.round(defect.ratio * 100)}%)` : ""}: ` : ""}
+                      <li
+                        key={`${defect.code}-${index}`}
+                        className={defect.severity === "warning" ? "text-amber-700" : "text-danger"}
+                      >
+                        {defect.frame !== null
+                          ? `frame ${defect.frame}${defect.ratio !== null ? ` (${Math.round(defect.ratio * 100)}%)` : ""}: `
+                          : ""}
                         {defect.message}
                       </li>
                     ))}
                   </ul>
                 )}
                 {diagnosis.errors.length > 0 && (
-                  <p className="mt-2 font-mono text-[11px] text-danger">Errors: {diagnosis.errors.slice(0, 3).join(" | ")}</p>
+                  <p className="mt-2 font-mono text-[11px] text-danger">
+                    Errors: {diagnosis.errors.slice(0, 3).join(" | ")}
+                  </p>
                 )}
                 {diagnosis.runtimeError && (
-                  <p className="mt-2 font-mono text-[11px] text-danger">Runtime: {diagnosis.runtimeError.slice(0, 400)}</p>
+                  <p className="mt-2 font-mono text-[11px] text-danger">
+                    Runtime: {diagnosis.runtimeError.slice(0, 400)}
+                  </p>
                 )}
                 {diagnosis.domText && (
-                  <p className="mt-2 line-clamp-3 font-mono text-[11px]">DOM text: {diagnosis.domText}</p>
+                  <p className="mt-2 line-clamp-3 font-mono text-[11px]">
+                    DOM text: {diagnosis.domText}
+                  </p>
                 )}
               </div>
             )}
@@ -424,9 +482,15 @@ export function BrowserStudioEditor({
 
           <section className="rounded-[24px] p-5 glass">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">Browser-renderer screenshot</h2>
+              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+                Browser-renderer screenshot
+              </h2>
               <span className="text-xs text-subtle">
-                {selected.previewStatus === "done" ? "saved PNG in browser-renders" : selected.previewStatus === "queued" || selected.previewStatus === "rendering" ? "preview queued / rendering" : "not captured"}
+                {selected.previewStatus === "done"
+                  ? "saved PNG in browser-renders"
+                  : selected.previewStatus === "queued" || selected.previewStatus === "rendering"
+                    ? "preview queued / rendering"
+                    : "not captured"}
               </span>
             </div>
             {previewImageUrl ? (
@@ -445,7 +509,9 @@ export function BrowserStudioEditor({
 
           <section className="rounded-[24px] p-5 glass">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">Rendered clip {selected.clipStatus === "done" ? "— validated" : ""}</h2>
+              <h2 className="text-[11px] font-bold tracking-[0.16em] text-subtle uppercase">
+                Rendered clip {selected.clipStatus === "done" ? "— validated" : ""}
+              </h2>
               <form action={renderAction}>
                 <input type="hidden" name="projectId" value={project.id} />
                 <input type="hidden" name="versionId" value={selected.id} />
@@ -456,20 +522,36 @@ export function BrowserStudioEditor({
               </form>
             </div>
             {clipUrl ? (
-              <video src={clipUrl} controls className="w-full rounded-[16px] border border-white/60 bg-black" />
+              <video
+                src={clipUrl}
+                controls
+                className="w-full rounded-[16px] border border-white/60 bg-black"
+              />
             ) : (
               <div className="flex aspect-video items-center justify-center rounded-[16px] border border-dashed border-border-strong bg-white/40 text-sm text-muted">
-                Render this version with the deterministic browser frame renderer to produce an MP4 clip in browser-renders.
+                Render this version with the deterministic browser frame renderer to produce an MP4
+                clip in browser-renders.
               </div>
             )}
-            <FormFeedback className="mt-3" state={{ error: renderState.error, message: renderState.message }} />
+            <FormFeedback
+              className="mt-3"
+              state={{ error: renderState.error, message: renderState.message }}
+            />
             {selected.clipMediaProbe && (
               <p className="mt-2 text-xs text-muted">
-                Probe: {String(selected.clipMediaProbe.width ?? "?")}×{String(selected.clipMediaProbe.height ?? "?")} · {Number(selected.clipMediaProbe.fps ?? 0)}fps · {Number(selected.clipMediaProbe.durationSeconds ?? 0).toFixed(3)}s · {String(selected.clipMediaProbe.videoCodec ?? "h264")} · {String(selected.clipMediaProbe.bytes ?? 0)} bytes
+                Probe: {String(selected.clipMediaProbe.width ?? "?")}×
+                {String(selected.clipMediaProbe.height ?? "?")} ·{" "}
+                {Number(selected.clipMediaProbe.fps ?? 0)}fps ·{" "}
+                {Number(selected.clipMediaProbe.durationSeconds ?? 0).toFixed(3)}s ·{" "}
+                {String(selected.clipMediaProbe.videoCodec ?? "h264")} ·{" "}
+                {String(selected.clipMediaProbe.bytes ?? 0)} bytes
               </p>
             )}
             <p className="mt-2 text-xs text-subtle">
-              Handoff uses the selected version: it re-inspects the latest saved code, then starts a real production run where scene 1 is this clip and the rest (storyboard/narration/images/FFmpeg mix) is planned by the AI Director and executed by the orchestrator.
+              Handoff uses the selected version: it re-inspects the latest saved code, then starts a
+              real production run where scene 1 is this clip and the rest
+              (storyboard/narration/images/FFmpeg mix) is planned by the AI Director and executed by
+              the orchestrator.
             </p>
           </section>
         </div>
@@ -483,7 +565,8 @@ export function BrowserStudioEditor({
             </div>
             {mode !== "ai" ? (
               <p className="rounded-xl border border-border bg-white/50 px-3 py-2 text-sm text-muted">
-                You are in manual control. Switch to AI control above to ask the agent for changes; manual saves always create a new version.
+                You are in manual control. Switch to AI control above to ask the agent for changes;
+                manual saves always create a new version.
               </p>
             ) : (
               <form action={aiAction} className="flex flex-col gap-3">
@@ -500,11 +583,15 @@ export function BrowserStudioEditor({
                 />
                 <Button type="submit" disabled={aiPending}>
                   <Bot className="h-4 w-4" aria-hidden="true" />
-                  {aiPending ? "AI editing, inspecting & repairing…" : "Ask AI to change this scene"}
+                  {aiPending
+                    ? "AI editing, inspecting & repairing…"
+                    : "Ask AI to change this scene"}
                 </Button>
                 <FormFeedback state={{ error: aiState.error, message: aiState.message }} />
                 {aiState.report && (
-                  <pre className="max-h-40 overflow-auto rounded-xl border border-border bg-white/55 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{aiState.report}</pre>
+                  <pre className="max-h-40 overflow-auto rounded-xl border border-border bg-white/55 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+                    {aiState.report}
+                  </pre>
                 )}
               </form>
             )}
@@ -513,19 +600,37 @@ export function BrowserStudioEditor({
           <section className="rounded-[24px] p-5 glass">
             <div className="mb-3 flex items-center gap-2">
               <Code2 className="h-4 w-4 text-orange-500" aria-hidden="true" />
-              <h2 className="text-base font-bold tracking-tight">Edit project — v{selected.versionNumber} ({sourceLabel(selected.source)})</h2>
+              <h2 className="text-base font-bold tracking-tight">
+                Edit project — v{selected.versionNumber} ({sourceLabel(selected.source)})
+              </h2>
             </div>
             <form action={saveAction} className="flex flex-col gap-3">
               <input type="hidden" name="projectId" value={project.id} />
               <input type="hidden" name="parentVersionId" value={selected.id} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold tracking-wider text-subtle uppercase">Title</label>
-                  <input name="title" className={FIELD} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+                  <label className="mb-1 block text-[11px] font-semibold tracking-wider text-subtle uppercase">
+                    Title
+                  </label>
+                  <input
+                    name="title"
+                    className={FIELD}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    maxLength={200}
+                  />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold tracking-wider text-subtle uppercase">Subtitle</label>
-                  <input name="subtitle" className={FIELD} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={400} />
+                  <label className="mb-1 block text-[11px] font-semibold tracking-wider text-subtle uppercase">
+                    Subtitle
+                  </label>
+                  <input
+                    name="subtitle"
+                    className={FIELD}
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    maxLength={400}
+                  />
                 </div>
               </div>
               <div className="flex gap-1.5" role="tablist" aria-label="Project files">
@@ -541,10 +646,15 @@ export function BrowserStudioEditor({
                     {key === "html" ? "HTML snippet" : key === "css" ? "CSS" : "JavaScript"}
                   </button>
                 ))}
-                <span className="ml-auto self-center text-[11px] text-subtle">active packages: {selected.packages.length ? selected.packages.join(", ") : "none"}</span>
+                <span className="ml-auto self-center text-[11px] text-subtle">
+                  active packages:{" "}
+                  {selected.packages.length ? selected.packages.join(", ") : "none"}
+                </span>
               </div>
               <div className="relative">
-                <label htmlFor="studio-code" className="sr-only">{tab}</label>
+                <label htmlFor="studio-code" className="sr-only">
+                  {tab}
+                </label>
                 <textarea
                   id="studio-code"
                   value={tab === "html" ? html : tab === "css" ? css : js}
@@ -561,7 +671,9 @@ export function BrowserStudioEditor({
                 <input type="hidden" name="js" value={js} />
               </div>
               <div>
-                <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-subtle uppercase">In-page packages</span>
+                <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-subtle uppercase">
+                  In-page packages
+                </span>
                 <div className="flex flex-wrap gap-2">
                   {["gsap", "three", "react", "pixi", "anime"].map((pkg) => (
                     <label
@@ -579,7 +691,9 @@ export function BrowserStudioEditor({
                         checked={packages.includes(pkg)}
                         onChange={(event) =>
                           setPackages((current) =>
-                            event.target.checked ? [...current, pkg] : current.filter((item) => item !== pkg),
+                            event.target.checked
+                              ? [...current, pkg]
+                              : current.filter((item) => item !== pkg),
                           )
                         }
                         className="h-3.5 w-3.5 accent-orange-500"
@@ -589,8 +703,10 @@ export function BrowserStudioEditor({
                   ))}
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
-                  Only checked runtimes are inlined into the scene. Declare PixiJS/Anime.js/Three.js/GSAP here when your code uses window.PIXI / window.anime /
-                  window.THREE / window.gsap. React exposes window.React and window.ReactDOM. Keep the page self-contained — no import statements.
+                  Only checked runtimes are inlined into the scene. Declare
+                  PixiJS/Anime.js/Three.js/GSAP here when your code uses window.PIXI / window.anime
+                  / window.THREE / window.gsap. React exposes window.React and window.ReactDOM. Keep
+                  the page self-contained — no import statements.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -598,10 +714,15 @@ export function BrowserStudioEditor({
                   <Save className="h-4 w-4" aria-hidden="true" />
                   {savePending ? "Saving version…" : "Save as new version"}
                 </Button>
-                <span className="text-xs text-subtle">Saving switches the project to manual control; history is immutable.</span>
+                <span className="text-xs text-subtle">
+                  Saving switches the project to manual control; history is immutable.
+                </span>
               </div>
               {(packages.includes("three") || packages.includes("pixi")) && (
-                <p className="text-xs text-amber-700">WebGL scene: rendering depends on WebGL support in the isolated Chromium; capture a preview to verify the frame is not blank.</p>
+                <p className="text-xs text-amber-700">
+                  WebGL scene: rendering depends on WebGL support in the isolated Chromium; capture
+                  a preview to verify the frame is not blank.
+                </p>
               )}
               <FormFeedback state={{ error: saveState.error, message: saveState.message }} />
             </form>
@@ -620,17 +741,34 @@ export function BrowserStudioEditor({
                   className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm transition ${version.id === selected.id ? "border-orange-400/60 bg-orange-50/80 font-semibold" : "border-border bg-white/45 hover:bg-white/70"}`}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate">v{version.versionNumber} · {version.label || sourceLabel(version.source)}</span>
-                    <span className="block text-[11px] text-subtle">{new Date(version.createdAt).toLocaleString()} · {sourceLabel(version.source)}</span>
+                    <span className="block truncate">
+                      v{version.versionNumber} · {version.label || sourceLabel(version.source)}
+                    </span>
+                    <span className="block text-[11px] text-subtle">
+                      {new Date(version.createdAt).toLocaleString()} · {sourceLabel(version.source)}
+                    </span>
                   </span>
                   <span className="flex shrink-0 gap-1.5 text-[10px] font-semibold tracking-wider uppercase">
-                    <span className={version.previewStatus === "done" ? "text-emerald-700" : "text-subtle"}>preview:{version.previewStatus}</span>
-                    <span className={version.clipStatus === "done" ? "text-emerald-700" : "text-subtle"}>clip:{version.clipStatus}</span>
+                    <span
+                      className={
+                        version.previewStatus === "done" ? "text-emerald-700" : "text-subtle"
+                      }
+                    >
+                      preview:{version.previewStatus}
+                    </span>
+                    <span
+                      className={version.clipStatus === "done" ? "text-emerald-700" : "text-subtle"}
+                    >
+                      clip:{version.clipStatus}
+                    </span>
                   </span>
                 </Link>
               ))}
             </div>
-            <p className="mt-2 text-xs text-subtle">Selecting an older version opens it read-only as a base; saving or asking AI creates a new version from it.</p>
+            <p className="mt-2 text-xs text-subtle">
+              Selecting an older version opens it read-only as a base; saving or asking AI creates a
+              new version from it.
+            </p>
           </section>
 
           <section className="rounded-[24px] p-5 glass">
@@ -643,20 +781,27 @@ export function BrowserStudioEditor({
             ) : (
               <div className="flex max-h-[320px] flex-col gap-3 overflow-auto pr-1">
                 {agentRuns.map((run) => (
-                  <div key={run.id} className="rounded-xl border border-border bg-white/50 p-3 text-xs">
+                  <div
+                    key={run.id}
+                    className="rounded-xl border border-border bg-white/50 p-3 text-xs"
+                  >
                     <div className="flex flex-wrap items-center gap-2 font-semibold">
                       {run.status === "succeeded" ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                       ) : (
                         <CircleAlert className="h-3.5 w-3.5 text-danger" aria-hidden="true" />
                       )}
-                      <span className="uppercase tracking-wider">{run.mode}</span>
+                      <span className="tracking-wider uppercase">{run.mode}</span>
                       <span>{run.status}</span>
                       <span className="text-subtle">{run.attempts} attempt(s)</span>
-                      <span className="ml-auto text-subtle">{new Date(run.createdAt).toLocaleString()}</span>
+                      <span className="ml-auto text-subtle">
+                        {new Date(run.createdAt).toLocaleString()}
+                      </span>
                     </div>
                     {run.error && <p className="mt-1 text-danger">{run.error}</p>}
-                    <pre className="mt-2 max-h-32 overflow-auto font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-muted">{run.report || "(no report)"}</pre>
+                    <pre className="mt-2 max-h-32 overflow-auto font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-muted">
+                      {run.report || "(no report)"}
+                    </pre>
                   </div>
                 ))}
               </div>

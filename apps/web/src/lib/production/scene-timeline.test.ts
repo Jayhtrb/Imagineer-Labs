@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assertComposition } from "@imagineer/video-core";
-import {
-  allocateSceneIndexes,
-  buildAssemblySpec,
-  getSceneSlots,
-} from "./scene-timeline";
+import { allocateSceneIndexes, buildAssemblySpec, getSceneSlots } from "./scene-timeline";
 
 const composition = assertComposition({
   schemaVersion: 1,
@@ -86,28 +82,58 @@ describe("scene timeline slots", () => {
 describe("scene engine allocation", () => {
   it("splits scenes across engines and reserves the last scene for images", () => {
     expect(
-      allocateSceneIndexes({ sceneCount: 5, engineCount: 2, engineIndex: 0, reserveSceneForImages: true }),
+      allocateSceneIndexes({
+        sceneCount: 5,
+        engineCount: 2,
+        engineIndex: 0,
+        reserveSceneForImages: true,
+      }),
     ).toEqual([0, 1]);
     expect(
-      allocateSceneIndexes({ sceneCount: 5, engineCount: 2, engineIndex: 1, reserveSceneForImages: true }),
+      allocateSceneIndexes({
+        sceneCount: 5,
+        engineCount: 2,
+        engineIndex: 1,
+        reserveSceneForImages: true,
+      }),
     ).toEqual([2, 3]);
     expect(
-      allocateSceneIndexes({ sceneCount: 3, engineCount: 1, engineIndex: 0, reserveSceneForImages: true }),
+      allocateSceneIndexes({
+        sceneCount: 3,
+        engineCount: 1,
+        engineIndex: 0,
+        reserveSceneForImages: true,
+      }),
     ).toEqual([0, 1]);
   });
 
   it("does not reserve an image scene when there are not enough scenes", () => {
     expect(
-      allocateSceneIndexes({ sceneCount: 2, engineCount: 2, engineIndex: 0, reserveSceneForImages: true }),
+      allocateSceneIndexes({
+        sceneCount: 2,
+        engineCount: 2,
+        engineIndex: 0,
+        reserveSceneForImages: true,
+      }),
     ).toEqual([0]);
     expect(
-      allocateSceneIndexes({ sceneCount: 2, engineCount: 2, engineIndex: 1, reserveSceneForImages: true }),
+      allocateSceneIndexes({
+        sceneCount: 2,
+        engineCount: 2,
+        engineIndex: 1,
+        reserveSceneForImages: true,
+      }),
     ).toEqual([1]);
   });
 
   it("handles a single engine covering every scene", () => {
     expect(
-      allocateSceneIndexes({ sceneCount: 4, engineCount: 1, engineIndex: 0, reserveSceneForImages: false }),
+      allocateSceneIndexes({
+        sceneCount: 4,
+        engineCount: 1,
+        engineIndex: 0,
+        reserveSceneForImages: false,
+      }),
     ).toEqual([0, 1, 2, 3]);
   });
 });

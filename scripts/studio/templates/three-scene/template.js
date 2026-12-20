@@ -5,8 +5,12 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "A world in motion";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "A world in motion";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
   var W = S.width || 1920;
   var H = S.height || 1080;
 
@@ -43,10 +47,22 @@
   var frameEls = Array.prototype.slice.call(document.querySelectorAll(".th-frame"));
   var progressFill = document.getElementById("th-progress-fill");
 
-  document.getElementById("th-kicker").textContent = clean(DATA.kicker, "THREE.JS — REAL-TIME 3D").toUpperCase();
-  document.getElementById("th-badge").textContent = clean(DATA.badge, "WEBGL — LIVE SCENE").toUpperCase();
-  document.getElementById("th-caption").textContent = clean(DATA.caption, "CAMERA DOLLY / 42° LENS").toUpperCase();
-  document.getElementById("th-footnote").textContent = clean(DATA.footnote, "IMAGINEER LABS — BROWSER STUDIO").toUpperCase();
+  document.getElementById("th-kicker").textContent = clean(
+    DATA.kicker,
+    "THREE.JS — REAL-TIME 3D",
+  ).toUpperCase();
+  document.getElementById("th-badge").textContent = clean(
+    DATA.badge,
+    "WEBGL — LIVE SCENE",
+  ).toUpperCase();
+  document.getElementById("th-caption").textContent = clean(
+    DATA.caption,
+    "CAMERA DOLLY / 42° LENS",
+  ).toUpperCase();
+  document.getElementById("th-footnote").textContent = clean(
+    DATA.footnote,
+    "IMAGINEER LABS — BROWSER STUDIO",
+  ).toUpperCase();
 
   titleEl.textContent = TITLE;
   (function fitTitle() {
@@ -84,7 +100,8 @@
     badgeEl.style.opacity = String(easeOutCubic(seg(p, 0.1, 0.2)));
     badgeDot.style.opacity = String(0.55 + 0.45 * Math.sin(t * 4.2));
     footEl.style.opacity = String(easeOutCubic(seg(p, 0.46, 0.6)));
-    for (var f = 0; f < frameEls.length; f++) frameEls[f].style.opacity = String(easeOutCubic(seg(p, 0.08, 0.24)));
+    for (var f = 0; f < frameEls.length; f++)
+      frameEls[f].style.opacity = String(easeOutCubic(seg(p, 0.08, 0.24)));
     progressFill.style.width = (p * 100).toFixed(2) + "%";
   }
 
@@ -109,7 +126,12 @@
     }
     if (!gl) return null;
 
-    var renderer = new T.WebGLRenderer({ canvas: canvas, context: gl, antialias: true, alpha: false });
+    var renderer = new T.WebGLRenderer({
+      canvas: canvas,
+      context: gl,
+      antialias: true,
+      alpha: false,
+    });
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     if (T.SRGBColorSpace !== undefined) renderer.outputColorSpace = T.SRGBColorSpace;
@@ -141,11 +163,36 @@
     var world = new T.Group();
     scene.add(world);
 
-    var matCoral = new T.MeshStandardMaterial({ color: 0xff6b4a, flatShading: true, roughness: 0.38, metalness: 0.18 });
-    var matCyan = new T.MeshStandardMaterial({ color: 0x35d6e8, flatShading: true, roughness: 0.3, metalness: 0.25 });
-    var matLime = new T.MeshStandardMaterial({ color: 0xc6ff4a, flatShading: true, roughness: 0.45, metalness: 0.1 });
-    var matViolet = new T.MeshStandardMaterial({ color: 0x8b6cff, flatShading: true, roughness: 0.35, metalness: 0.2 });
-    var matCream = new T.MeshStandardMaterial({ color: 0xf6f3ec, flatShading: true, roughness: 0.6, metalness: 0.05 });
+    var matCoral = new T.MeshStandardMaterial({
+      color: 0xff6b4a,
+      flatShading: true,
+      roughness: 0.38,
+      metalness: 0.18,
+    });
+    var matCyan = new T.MeshStandardMaterial({
+      color: 0x35d6e8,
+      flatShading: true,
+      roughness: 0.3,
+      metalness: 0.25,
+    });
+    var matLime = new T.MeshStandardMaterial({
+      color: 0xc6ff4a,
+      flatShading: true,
+      roughness: 0.45,
+      metalness: 0.1,
+    });
+    var matViolet = new T.MeshStandardMaterial({
+      color: 0x8b6cff,
+      flatShading: true,
+      roughness: 0.35,
+      metalness: 0.2,
+    });
+    var matCream = new T.MeshStandardMaterial({
+      color: 0xf6f3ec,
+      flatShading: true,
+      roughness: 0.6,
+      metalness: 0.05,
+    });
 
     // Hero icosahedron + wireframe shell.
     var core = new T.Mesh(new T.IcosahedronGeometry(1.55, 0), matCoral);
@@ -190,7 +237,12 @@
     var satellites = [];
     var satelliteMats = [matCoral, matCyan, matLime, matViolet];
     for (var i = 0; i < 9; i++) {
-      var sGeo = i % 3 === 0 ? new T.OctahedronGeometry(0.17, 0) : i % 3 === 1 ? new T.TetrahedronGeometry(0.2, 0) : new T.IcosahedronGeometry(0.15, 0);
+      var sGeo =
+        i % 3 === 0
+          ? new T.OctahedronGeometry(0.17, 0)
+          : i % 3 === 1
+            ? new T.TetrahedronGeometry(0.2, 0)
+            : new T.IcosahedronGeometry(0.15, 0);
       var sm = new T.Mesh(sGeo, satelliteMats[i % satelliteMats.length]);
       sm.userData = {
         angle: (i / 9) * Math.PI * 2,
@@ -226,7 +278,14 @@
     starGeo.setAttribute("position", new T.BufferAttribute(starPositions, 3));
     var stars = new T.Points(
       starGeo,
-      new T.PointsMaterial({ color: 0xbcd0ff, size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }),
+      new T.PointsMaterial({
+        color: 0xbcd0ff,
+        size: 0.06,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
     );
     scene.add(stars);
 
@@ -269,7 +328,11 @@
         var sat = satellites[j];
         var ud = sat.userData;
         var a = ud.angle + t * ud.speed;
-        sat.position.set(Math.cos(a) * ud.radius, ud.height + Math.sin(t * 0.9 + ud.phase) * 0.28, Math.sin(a) * ud.radius);
+        sat.position.set(
+          Math.cos(a) * ud.radius,
+          ud.height + Math.sin(t * 0.9 + ud.phase) * 0.28,
+          Math.sin(a) * ud.radius,
+        );
         sat.rotation.x = t * 0.8 + ud.phase;
         sat.rotation.y = t * 0.6 + ud.phase;
       }
@@ -383,7 +446,15 @@
       for (var o = 0; o < orbitParams.length; o++) {
         fctx.strokeStyle = lineColors[o];
         fctx.beginPath();
-        fctx.ellipse(960, 500, orbitParams[o].rx, orbitParams[o].ry, orbitParams[o].tilt, 0, Math.PI * 2);
+        fctx.ellipse(
+          960,
+          500,
+          orbitParams[o].rx,
+          orbitParams[o].ry,
+          orbitParams[o].tilt,
+          0,
+          Math.PI * 2,
+        );
         fctx.stroke();
       }
       fctx.restore();

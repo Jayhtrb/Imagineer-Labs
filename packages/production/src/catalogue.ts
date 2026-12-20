@@ -332,9 +332,7 @@ export function validateBlueprint(blueprint: ProductionBlueprint): string[] {
   for (const engineId of SCENE_ENGINE_IDS) {
     if (!selected.has(engineId)) continue;
     if (!sceneStageCapabilities.includes(engineId)) {
-      errors.push(
-        `Scene engine "${engineId}" is selected but no scene_production stage uses it.`,
-      );
+      errors.push(`Scene engine "${engineId}" is selected but no scene_production stage uses it.`);
     }
   }
   for (const capabilityId of sceneStageCapabilities) {

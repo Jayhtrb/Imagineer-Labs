@@ -138,8 +138,16 @@ function DeleteRenderButton({ jobId }: { jobId: string }) {
       >
         Cancel
       </Button>
-      <Button type="button" variant="danger" size="sm" disabled={stage === "deleting"} onClick={runDelete}>
-        {stage === "deleting" && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+      <Button
+        type="button"
+        variant="danger"
+        size="sm"
+        disabled={stage === "deleting"}
+        onClick={runDelete}
+      >
+        {stage === "deleting" && (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        )}
         {stage === "deleting" ? "Deleting…" : "Confirm delete"}
       </Button>
     </div>

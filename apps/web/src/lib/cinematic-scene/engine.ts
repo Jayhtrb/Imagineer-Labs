@@ -56,7 +56,10 @@ export interface CinematicSceneEngine {
   compile(spec: CinematicSceneSpec, options?: CinematicBuildOptions): CinematicSceneBuildResult;
 }
 
-function compileThreeCinematic(spec: CinematicSceneSpec, options: CinematicBuildOptions = {}): CinematicSceneBuildResult {
+function compileThreeCinematic(
+  spec: CinematicSceneSpec,
+  options: CinematicBuildOptions = {},
+): CinematicSceneBuildResult {
   const quality = options.quality ?? spec.quality;
   const effective: CinematicSceneSpec = { ...spec, quality };
   const size = cinematicRenderSize(quality, spec.orientation);
@@ -103,7 +106,9 @@ const THREE_CINEMATIC_ENGINE: CinematicSceneEngine = {
   compile: compileThreeCinematic,
 };
 
-const ENGINES = new Map<string, CinematicSceneEngine>([[THREE_CINEMATIC_ENGINE.id, THREE_CINEMATIC_ENGINE]]);
+const ENGINES = new Map<string, CinematicSceneEngine>([
+  [THREE_CINEMATIC_ENGINE.id, THREE_CINEMATIC_ENGINE],
+]);
 
 export function registerCinematicSceneEngine(engine: CinematicSceneEngine): void {
   if (!engine || typeof engine.id !== "string" || typeof engine.compile !== "function") {
@@ -112,7 +117,9 @@ export function registerCinematicSceneEngine(engine: CinematicSceneEngine): void
   ENGINES.set(engine.id, engine);
 }
 
-export function getCinematicSceneEngine(id: string = CINEMATIC_ENGINE_ID): CinematicSceneEngine | undefined {
+export function getCinematicSceneEngine(
+  id: string = CINEMATIC_ENGINE_ID,
+): CinematicSceneEngine | undefined {
   return ENGINES.get(id);
 }
 

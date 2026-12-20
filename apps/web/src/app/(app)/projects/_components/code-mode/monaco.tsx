@@ -237,7 +237,7 @@ export function CodeEditor({
               saveRef.current?.();
             }
           }}
-          className="min-h-0 flex-1 resize-none neo-field p-3 font-mono text-xs leading-5 text-foreground/80 focus:outline-none"
+          className="min-h-0 flex-1 resize-none p-3 font-mono text-xs leading-5 text-foreground/80 neo-field focus:outline-none"
         />
       </div>
     );
@@ -339,10 +339,8 @@ export function CodeDiff({
   if (status === "failed") {
     return (
       <div className="grid h-full grid-cols-2 gap-px bg-border text-xs" aria-label={ariaLabel}>
-        <pre className="overflow-auto neo-field p-3 font-mono text-danger/80">{original}</pre>
-        <pre className="overflow-auto neo-field p-3 font-mono text-success/90">
-          {modified}
-        </pre>
+        <pre className="overflow-auto p-3 font-mono text-danger/80 neo-field">{original}</pre>
+        <pre className="overflow-auto p-3 font-mono text-success/90 neo-field">{modified}</pre>
       </div>
     );
   }

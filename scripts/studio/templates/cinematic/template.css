@@ -4,7 +4,8 @@ body {
 }
 
 .cn-stage {
-  --serif: "Didot", "Bodoni 72", "Playfair Display", "Hoefler Text", Georgia, "Times New Roman", serif;
+  --serif:
+    "Didot", "Bodoni 72", "Playfair Display", "Hoefler Text", Georgia, "Times New Roman", serif;
   --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --sky-1: #070720;
   --sky-2: #171044;
@@ -80,8 +81,18 @@ body {
     rgba(255, 224, 170, 0.17) 0deg 3deg,
     rgba(255, 224, 170, 0) 3deg 14deg
   );
-  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0) 66%);
-  mask-image: radial-gradient(circle, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0) 66%);
+  -webkit-mask-image: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.55) 28%,
+    rgba(0, 0, 0, 0) 66%
+  );
+  mask-image: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.55) 28%,
+    rgba(0, 0, 0, 0) 66%
+  );
   opacity: 0;
   will-change: transform, opacity;
 }
@@ -92,7 +103,12 @@ body {
   width: 1040px;
   height: 1040px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 221, 160, 0.85) 0%, rgba(255, 160, 100, 0.4) 28%, rgba(255, 110, 90, 0) 66%);
+  background: radial-gradient(
+    circle,
+    rgba(255, 221, 160, 0.85) 0%,
+    rgba(255, 160, 100, 0.4) 28%,
+    rgba(255, 110, 90, 0) 66%
+  );
   opacity: 0.6;
   will-change: opacity;
 }
@@ -256,7 +272,9 @@ body {
   font-weight: 500;
   letter-spacing: -0.012em;
   color: #fff7ea;
-  text-shadow: 0 10px 60px rgba(10, 4, 24, 0.6), 0 1px 0 rgba(255, 255, 255, 0.14);
+  text-shadow:
+    0 10px 60px rgba(10, 4, 24, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.14);
   max-width: 1540px;
   opacity: 0;
   will-change: transform, opacity, filter;

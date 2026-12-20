@@ -65,7 +65,9 @@ const REFERENCE_SYSTEM = [
   "You are a cinematographer and visual development artist. You receive one reference image (a film still, concept painting, photo or AI image) and the user's scene idea. Analyse what is actually visible; never invent objects, text or lighting that are not in the image.",
   "Describe it so a director can rebuild the same feeling as a real-time 3D cinematic scene: environment, subject, key objects, lighting, palette, composition, camera/lens feel and mood, then choose the closest reusable Imagineer template.",
   "Template choices:",
-  ...CINEMATIC_TEMPLATES.map((template) => `- ${template.id} (${template.name}): ${template.bestFor}`),
+  ...CINEMATIC_TEMPLATES.map(
+    (template) => `- ${template.id} (${template.name}): ${template.bestFor}`,
+  ),
   "Reply with one strict JSON object and nothing else, using exactly this shape:",
   '{"environment":"...","subject":"...","objects":["..."],"lighting":"...","palette":["#rrggbb or colour name"],"composition":"...","camera":"...","mood":"...","suggestedTemplate":"cloud-sea|golden-plains|neon-horizon|aurora-peaks","titleIdeas":["..."],"notes":["..."]}',
   "Keep every field concise, concrete and grounded in the image. titleIdeas should be short cinematic titles (max 6 words).",
@@ -85,9 +87,13 @@ export async function analyzeReferenceImage(
   if (!selection.ok) throw new CinematicAiError(selection.reason);
   const base64 = input.base64.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
   if (!base64 || base64.length > 14_000_000) {
-    throw new CinematicAiError("The reference image is too large to analyse. Use an image under about 6 MB.");
+    throw new CinematicAiError(
+      "The reference image is too large to analyse. Use an image under about 6 MB.",
+    );
   }
-  const mimeType = /^image\/(png|jpeg|webp)$/i.test(input.mimeType) ? input.mimeType.toLowerCase() : "image/png";
+  const mimeType = /^image\/(png|jpeg|webp)$/i.test(input.mimeType)
+    ? input.mimeType.toLowerCase()
+    : "image/png";
   const promptText = [
     "TASK: Interpret this reference image for a cinematic 3D scene.",
     `User's scene idea: ${input.prompt.trim().slice(0, 1200) || "(no written idea supplied — derive it from the image)"}`,
@@ -119,20 +125,30 @@ export async function analyzeReferenceImage(
   try {
     parsed = referenceAnalysisSchema.safeParse(extractJson(completion.text));
   } catch {
-    throw new CinematicAiError("The vision model returned an unreadable reference analysis. Try again or use a clearer reference image.");
+    throw new CinematicAiError(
+      "The vision model returned an unreadable reference analysis. Try again or use a clearer reference image.",
+    );
   }
   if (!parsed.success) {
     throw new CinematicAiError(
       `The vision model returned an incomplete reference analysis (${parsed.error.issues[0]?.message ?? "invalid shape"}). Try again.`,
     );
   }
-  return { analysis: parsed.data, provider: completion.usage.provider, model: completion.usage.model, usage: completion.usage };
+  return {
+    analysis: parsed.data,
+    provider: completion.usage.provider,
+    model: completion.usage.model,
+    usage: completion.usage,
+  };
 }
 
 const aiLookSchema = z
   .object({
     mood: z.enum(CINEMATIC_MOODS).optional(),
-    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    accentColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
     exposure: z.number().min(0.6).max(1.6).optional(),
     contrast: z.number().min(0.7).max(1.4).optional(),
     saturation: z.number().min(0.5).max(1.6).optional(),
@@ -148,8 +164,16 @@ const aiLookSchema = z
   .partial();
 
 const aiShotSchema = z.object({
-  durationSeconds: z.number().min(CINEMATIC_LIMITS.minShotSeconds).max(CINEMATIC_LIMITS.maxShotSeconds),
-  cameraPreset: z.enum(CINEMATIC_CAMERA_PRESETS.map((preset) => preset.id) as [CinematicCameraPresetId, ...CinematicCameraPresetId[]]),
+  durationSeconds: z
+    .number()
+    .min(CINEMATIC_LIMITS.minShotSeconds)
+    .max(CINEMATIC_LIMITS.maxShotSeconds),
+  cameraPreset: z.enum(
+    CINEMATIC_CAMERA_PRESETS.map((preset) => preset.id) as [
+      CinematicCameraPresetId,
+      ...CinematicCameraPresetId[],
+    ],
+  ),
   cameraIntensity: z.number().min(0.4).max(1.6).optional(),
   fov: z.number().min(24).max(65).optional(),
   transition: z.enum(["fade", "cut"]).optional(),
@@ -213,7 +237,10 @@ async function loadCinematicSkillGuidance(db: DB, workspaceId: string): Promise<
       .order("source", { ascending: true })
       .limit(1)
       .maybeSingle();
-    const content = data?.content && typeof data.content === "object" ? (data.content as Record<string, unknown>) : null;
+    const content =
+      data?.content && typeof data.content === "object"
+        ? (data.content as Record<string, unknown>)
+        : null;
     if (content && typeof content.guidance === "string" && content.guidance.trim().length > 0) {
       return content.guidance.trim().slice(0, 5000);
     }
@@ -223,12 +250,15 @@ async function loadCinematicSkillGuidance(db: DB, workspaceId: string): Promise<
   return FALLBACK_DIRECTION_GUIDANCE;
 }
 
-function plannerSystem(templateChoice: "auto" | CinematicTemplateId, skillGuidance: string): string {
+function plannerSystem(
+  templateChoice: "auto" | CinematicTemplateId,
+  skillGuidance: string,
+): string {
   const forced = templateChoice !== "auto" ? getCinematicTemplate(templateChoice) : null;
   return [
     "You are the cinematic director for Imagineer Labs' Cinematic Scene Studio. You design short filmic 3D scenes that a deterministic Three.js template runtime will render. You are NOT writing code; you output one strict JSON scene specification.",
     "",
-    "APPLY THIS GUIDANCE FROM THE SKILLS REGISTRY — \"Cinematic Scene Studio Direction\" (adapted from the MIT-licensed threejs-cinematic-skill-for-agents, translated into structured planning; follow it):",
+    'APPLY THIS GUIDANCE FROM THE SKILLS REGISTRY — "Cinematic Scene Studio Direction" (adapted from the MIT-licensed threejs-cinematic-skill-for-agents, translated into structured planning; follow it):',
     skillGuidance,
     "",
     "Available templates (reusable 3D worlds):",
@@ -241,10 +271,10 @@ function plannerSystem(templateChoice: "auto" | CinematicTemplateId, skillGuidan
       : "Choose the template that best fits the scene idea/reference. Prefer a strong visual match over variety.",
     "Shot rules:",
     "- The user's requested shot count and total duration are mandatory. Output exactly the requested number of shots; their integer-second durations must sum exactly to the requested total duration. Each shot is 2–10 seconds.",
-    "- Every shot has: durationSeconds (integer), cameraPreset (one of the ids above), optional cameraIntensity 0.4–1.6 (default 1), optional fov 24–65, optional transition \"fade\" or \"cut\" (transition INTO that shot; use fade at the start and end of the film; use cut only for a deliberate hard cut).",
+    '- Every shot has: durationSeconds (integer), cameraPreset (one of the ids above), optional cameraIntensity 0.4–1.6 (default 1), optional fov 24–65, optional transition "fade" or "cut" (transition INTO that shot; use fade at the start and end of the film; use cut only for a deliberate hard cut).',
     "- Shot 1 should establish the world with a slower move (push-in, crane-up, orbit, drone-forward); vary shot sizes and movements between shots so a cut is felt. Never repeat the same camera size/preset back-to-back unless it is a deliberate match cut.",
     "- Optional keyframes may replace a preset for precision: an array of 2–5 objects {at: 0–1, position:[x,y,z], lookAt:[x,y,z], fov?}, ordered from at:0 to at:1, within position x ±120, y −20..160, z ±180 and lookAt x ±120, y −40..160, z ±180. Use keyframes sparingly; presets are preferred for reliability.",
-    "- Title: evocative, short (≤ 80 chars, 2–7 words), specific to the idea. Subtitle: one cinematic line (≤ 140 chars). Kicker: a short overline (≤ 40 chars), default \"A CINEMATIC SCENE\".",
+    '- Title: evocative, short (≤ 80 chars, 2–7 words), specific to the idea. Subtitle: one cinematic line (≤ 140 chars). Kicker: a short overline (≤ 40 chars), default "A CINEMATIC SCENE".',
     "- Keep text free of quotes/markdown. No text embedded in the 3D world beyond this title overlay.",
     "Look rules: choose values that create a cinematic, restrained image and fit the template. Typical: haze 0.35–0.65, cloudCoverage 0.45–0.75, godRays 0.45–0.8, bloom 0.4–0.7, grain 0.25–0.45, vignette 0.35–0.55, stars 0.5–0.85, particles 0.35–0.7. Avoid crushing everything to black; keep the subject readable.",
     "If a reference analysis is supplied, ground the title, palette, mood, camera and environment in it. Do not contradict the chosen template's world; choose the template whose world can honour the reference.",
@@ -259,8 +289,14 @@ export async function generateCinematicScenePlan(
   workspaceId: string,
   request: CinematicPlanRequest,
 ): Promise<CinematicPlanResult> {
-  const duration = Math.max(CINEMATIC_LIMITS.minDurationSeconds, Math.min(CINEMATIC_LIMITS.maxDurationSeconds, Math.round(request.durationSeconds)));
-  const shotCount = Math.max(CINEMATIC_LIMITS.minShots, Math.min(CINEMATIC_LIMITS.maxShots, Math.round(request.shotCount)));
+  const duration = Math.max(
+    CINEMATIC_LIMITS.minDurationSeconds,
+    Math.min(CINEMATIC_LIMITS.maxDurationSeconds, Math.round(request.durationSeconds)),
+  );
+  const shotCount = Math.max(
+    CINEMATIC_LIMITS.minShots,
+    Math.min(CINEMATIC_LIMITS.maxShots, Math.round(request.shotCount)),
+  );
   const templateChoice = request.templateChoice === "auto" ? "auto" : request.templateChoice;
   const selectedTemplate = templateChoice !== "auto" ? getCinematicTemplate(templateChoice) : null;
   const qualityLabel = CINEMATIC_QUALITY_PRESETS[request.quality]?.label ?? request.quality;
@@ -282,7 +318,14 @@ export async function generateCinematicScenePlan(
     lines.push(JSON.stringify(request.reference, null, 2).slice(0, 6000));
     lines.push("");
   }
-  lines.push("Return the JSON object only.", "Remember: exactly " + shotCount + " shot(s), durations summing to exactly " + duration + " seconds, each shot 2–10 seconds.");
+  lines.push(
+    "Return the JSON object only.",
+    "Remember: exactly " +
+      shotCount +
+      " shot(s), durations summing to exactly " +
+      duration +
+      " seconds, each shot 2–10 seconds.",
+  );
   const prompt = lines.join("\n");
   const skillGuidance = await loadCinematicSkillGuidance(db, workspaceId);
 
@@ -332,7 +375,8 @@ export async function generateCinematicScenePlan(
     stars: lookInput.stars ?? (templateInfo.mood === "night" ? 0.8 : 0.35),
     particles: lookInput.particles ?? 0.5,
   };
-  const title = (raw.title || templateInfo.defaultTitle).trim().slice(0, 80) || templateInfo.defaultTitle;
+  const title =
+    (raw.title || templateInfo.defaultTitle).trim().slice(0, 80) || templateInfo.defaultTitle;
   const subtitle = (raw.subtitle ?? "").trim().slice(0, 140);
   const kicker = (raw.kicker || "A CINEMATIC SCENE").trim().slice(0, 40);
   const parsed = cinematicSceneSpecSchema.safeParse({
@@ -347,7 +391,9 @@ export async function generateCinematicScenePlan(
     look,
   });
   if (!parsed.success) {
-    throw new CinematicAiError(`The scene plan did not validate (${parsed.error.issues[0]?.message ?? "invalid shape"}). Try again.`);
+    throw new CinematicAiError(
+      `The scene plan did not validate (${parsed.error.issues[0]?.message ?? "invalid shape"}). Try again.`,
+    );
   }
   return {
     spec: parsed.data,
@@ -366,11 +412,23 @@ export interface CinematicGenerationSummary {
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
-  referenceAnalysis?: { provider: string; model: string; inputTokens: number; outputTokens: number; costUsd: number | null };
+  referenceAnalysis?: {
+    provider: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number | null;
+  };
 }
 
-export function summarizeGeneration(plan: CinematicPlanResult, analysis?: ReferenceAnalysisResult | null): CinematicGenerationSummary {
-  const usageRecords: UsageRecord[] = [...(analysis ? analysis.usage.usage : []), ...plan.usage.usage];
+export function summarizeGeneration(
+  plan: CinematicPlanResult,
+  analysis?: ReferenceAnalysisResult | null,
+): CinematicGenerationSummary {
+  const usageRecords: UsageRecord[] = [
+    ...(analysis ? analysis.usage.usage : []),
+    ...plan.usage.usage,
+  ];
   const costs = usageRecords.map((record) => record.costUsd);
   const allPriced = costs.every((cost): cost is number => typeof cost === "number");
   return {

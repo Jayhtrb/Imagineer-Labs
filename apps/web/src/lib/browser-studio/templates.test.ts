@@ -31,7 +31,13 @@ const EXPECTED_PACKAGES: Record<string, StudioPackage[]> = {
 
 function buildTemplate(
   id: string,
-  opts: { durationSeconds?: number; width?: number; height?: number; fps?: number; preview?: boolean } = {},
+  opts: {
+    durationSeconds?: number;
+    width?: number;
+    height?: number;
+    fps?: number;
+    preview?: boolean;
+  } = {},
 ) {
   const template = getBrowserStudioTemplate(id);
   if (!template) throw new Error(`missing template ${id}`);
@@ -143,7 +149,9 @@ describe("every template builds clean, safe, self-contained scenes", () => {
       expect(built.html).toContain('<meta http-equiv="Content-Security-Policy"');
       expect(built.html).toContain("connect-src 'none'");
       // User scene code comes after the runtime.
-      expect(built.html.indexOf('data-studio="runtime"')).toBeLessThan(built.html.indexOf("window.STUDIO"));
+      expect(built.html.indexOf('data-studio="runtime"')).toBeLessThan(
+        built.html.indexOf("window.STUDIO"),
+      );
       // The authored HTML snippet is present in the final document.
       const firstMarkup = filesFirstMarkup(template.build());
       expect(built.html).toContain(firstMarkup);
@@ -211,7 +219,7 @@ describe("template-specific guarantees", () => {
     expect(files.js).toContain("gsap.timeline({ paused: true");
     expect(files.js).toContain("window.__timelines.main = tl");
     expect(files.js).toContain("tl.to({}, { duration: u }, 0)");
-    expect(files.js).toContain("ease: \"none\"");
+    expect(files.js).toContain('ease: "none"');
   });
 
   it("three-scene uses a WebGLRenderer with antialias and keeps a Canvas2D fallback", () => {
@@ -250,7 +258,9 @@ describe("template-specific guarantees", () => {
   it("templates adapt to spec duration through STUDIO.duration/progress and never use wall-clock/random APIs for motion", () => {
     for (const id of EXPECTED_IDS) {
       const files = getBrowserStudioTemplate(id)!.build();
-      expect(files.js, `${id} wall clock`).not.toMatch(/Date\.now|performance\.now|setInterval|setTimeout|requestAnimationFrame/);
+      expect(files.js, `${id} wall clock`).not.toMatch(
+        /Date\.now|performance\.now|setInterval|setTimeout|requestAnimationFrame/,
+      );
       expect(files.js, `${id} Math.random`).not.toContain("Math.random");
       // Motion is timed from progress (and/or STUDIO.duration), never hard-coded wall time.
       if (id === "kinetic-typography") {

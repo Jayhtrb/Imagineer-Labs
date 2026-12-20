@@ -5,8 +5,12 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "Signals in orbit";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "Signals in orbit";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
   var D = Math.max(0.5, Number(S.duration) || 7);
   var W = S.width || 1920;
   var H = S.height || 1080;
@@ -36,7 +40,8 @@
   function svgEl(NS, name, attrs, text) {
     var node = document.createElementNS(NS, name);
     for (var key in attrs) {
-      if (Object.prototype.hasOwnProperty.call(attrs, key)) node.setAttribute(key, String(attrs[key]));
+      if (Object.prototype.hasOwnProperty.call(attrs, key))
+        node.setAttribute(key, String(attrs[key]));
     }
     if (text !== undefined) node.textContent = text;
     return node;
@@ -116,10 +121,46 @@
   var CX = 1150;
   var CY = 596;
   var ORBITS = [
-    { rx: 400, ry: 152, tilt: -0.32, color: "#4de1ff", count: 42, speed: 0.5, dir: 1, dashed: true },
-    { rx: 312, ry: 120, tilt: 0.56, color: "#8b6cff", count: 30, speed: 0.68, dir: -1, dashed: false },
-    { rx: 236, ry: 92, tilt: -0.92, color: "#ff7a59", count: 22, speed: 0.9, dir: 1, dashed: false },
-    { rx: 160, ry: 64, tilt: 0.18, color: "#c6ff4a", count: 14, speed: 1.15, dir: -1, dashed: false },
+    {
+      rx: 400,
+      ry: 152,
+      tilt: -0.32,
+      color: "#4de1ff",
+      count: 42,
+      speed: 0.5,
+      dir: 1,
+      dashed: true,
+    },
+    {
+      rx: 312,
+      ry: 120,
+      tilt: 0.56,
+      color: "#8b6cff",
+      count: 30,
+      speed: 0.68,
+      dir: -1,
+      dashed: false,
+    },
+    {
+      rx: 236,
+      ry: 92,
+      tilt: -0.92,
+      color: "#ff7a59",
+      count: 22,
+      speed: 0.9,
+      dir: 1,
+      dashed: false,
+    },
+    {
+      rx: 160,
+      ry: 64,
+      tilt: 0.18,
+      color: "#c6ff4a",
+      count: 14,
+      speed: 1.15,
+      dir: -1,
+      dashed: false,
+    },
   ];
   for (var oi = 0; oi < ORBITS.length; oi++) {
     var orbit = ORBITS[oi];
@@ -168,17 +209,45 @@
     var slot = NODE_SLOTS[ni];
     var nraw = inNodes[ni] && typeof inNodes[ni] === "object" ? inNodes[ni] : {};
     var ndef = defNodes[ni] && typeof defNodes[ni] === "object" ? defNodes[ni] : {};
-    var label = clean(nraw.label, clean(ndef.label, "NODE " + (ni + 1))).toUpperCase().slice(0, 18);
-    var sub = clean(nraw.sub, clean(ndef.sub, "0" + (ni + 1) + " / SIGNAL")).toUpperCase().slice(0, 26);
+    var label = clean(nraw.label, clean(ndef.label, "NODE " + (ni + 1)))
+      .toUpperCase()
+      .slice(0, 18);
+    var sub = clean(nraw.sub, clean(ndef.sub, "0" + (ni + 1) + " / SIGNAL"))
+      .toUpperCase()
+      .slice(0, 26);
     var orb = ORBITS[slot.orbit];
     var base = orbitPoint(orb, slot.theta);
     var side = base.x >= 0 ? 1 : -1;
     var g = svgEl(NS, "g", { class: "gc-node" });
-    var line = svgEl(NS, "line", { x1: side * 16, y1: 0, x2: side * 46, y2: -2, stroke: orb.color, "stroke-width": 1.4, "stroke-opacity": 0.62 });
-    var halo = svgEl(NS, "circle", { r: 17, fill: "none", stroke: orb.color, "stroke-width": 1.5, "stroke-opacity": 0.55 });
+    var line = svgEl(NS, "line", {
+      x1: side * 16,
+      y1: 0,
+      x2: side * 46,
+      y2: -2,
+      stroke: orb.color,
+      "stroke-width": 1.4,
+      "stroke-opacity": 0.62,
+    });
+    var halo = svgEl(NS, "circle", {
+      r: 17,
+      fill: "none",
+      stroke: orb.color,
+      "stroke-width": 1.5,
+      "stroke-opacity": 0.55,
+    });
     var dot = svgEl(NS, "circle", { r: 6.5, fill: orb.color });
-    var labelText = svgEl(NS, "text", { x: side * 58, y: -3, "text-anchor": side > 0 ? "start" : "end", class: "gc-node-label" }, label);
-    var subText = svgEl(NS, "text", { x: side * 58, y: 19, "text-anchor": side > 0 ? "start" : "end", class: "gc-node-sub" }, sub);
+    var labelText = svgEl(
+      NS,
+      "text",
+      { x: side * 58, y: -3, "text-anchor": side > 0 ? "start" : "end", class: "gc-node-label" },
+      label,
+    );
+    var subText = svgEl(
+      NS,
+      "text",
+      { x: side * 58, y: 19, "text-anchor": side > 0 ? "start" : "end", class: "gc-node-sub" },
+      sub,
+    );
     g.appendChild(line);
     g.appendChild(halo);
     g.appendChild(dot);
@@ -192,7 +261,7 @@
   function glow(cx, cy, radius, rgb, alpha) {
     var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
     g.addColorStop(0, "rgba(" + rgb + "," + alpha + ")");
-    g.addColorStop(0.55, "rgba(" + rgb + "," + (alpha * 0.34) + ")");
+    g.addColorStop(0.55, "rgba(" + rgb + "," + alpha * 0.34 + ")");
     g.addColorStop(1, "rgba(" + rgb + ",0)");
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -260,7 +329,13 @@
         if (pt.bright) {
           ctx.fillStyle = rgba(orb.color, 0.16 * appear);
           ctx.beginPath();
-          ctx.arc(orb.rx * pt.rf * Math.cos(theta), orb.ry * pt.rf * Math.sin(theta), 11, 0, Math.PI * 2);
+          ctx.arc(
+            orb.rx * pt.rf * Math.cos(theta),
+            orb.ry * pt.rf * Math.sin(theta),
+            11,
+            0,
+            Math.PI * 2,
+          );
           ctx.fill();
         }
       }
@@ -270,7 +345,7 @@
     // Expanding resonance pulses.
     var pulseIn = clamp01(seg(p, 0.04, 0.2));
     for (var pu = 0; pu < 2; pu++) {
-      var ph = ((t / 1.8 + pu * 0.5) % 1 + 1) % 1;
+      var ph = (((t / 1.8 + pu * 0.5) % 1) + 1) % 1;
       ctx.strokeStyle = rgba(pu === 0 ? "#4de1ff" : "#8b6cff", (1 - ph) * 0.26 * pulseIn);
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -375,7 +450,10 @@
       var ne = easeOutCubic(seg(p, 0.16 + n * 0.08, 0.3 + n * 0.08));
       var theta = ref.slot.theta + Math.sin(t * 0.32 + ref.slot.phase) * ref.slot.drift;
       var pos = orbitPoint(ref.orbit, theta);
-      ref.g.setAttribute("transform", "translate(" + (CX + pos.x).toFixed(2) + " " + (CY + pos.y).toFixed(2) + ")");
+      ref.g.setAttribute(
+        "transform",
+        "translate(" + (CX + pos.x).toFixed(2) + " " + (CY + pos.y).toFixed(2) + ")",
+      );
       ref.g.style.opacity = String(ne);
       var breathe = 0.5 + 0.5 * Math.sin(t * 2.2 + n);
       ref.halo.setAttribute("r", (17 + breathe * 5).toFixed(2));

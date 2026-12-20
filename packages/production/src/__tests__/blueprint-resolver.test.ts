@@ -66,11 +66,29 @@ function makeCatalogue(): CatalogueEntry[] {
     }),
     entry("image.generate", "tool", { kind: "image", dependencies: ["composition.assemble"] }),
     entry("audio.narration", "tool", { kind: "audio", dependencies: ["composition.assemble"] }),
-    entry("huashu.motion", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
-    entry("papercraft.scene", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
-    entry("lineart.animation", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
-    entry("hyperframes.render", "tool", { kind: "render", dependencies: ["composition.assemble", "video.render"] }),
-    entry("browser.studio", "tool", { kind: "animation", dependencies: ["composition.assemble", "video.render"] }),
+    entry("huashu.motion", "tool", {
+      kind: "animation",
+      dependencies: ["composition.assemble", "video.render"],
+    }),
+    entry("papercraft.scene", "tool", {
+      kind: "animation",
+      dependencies: ["composition.assemble", "video.render"],
+    }),
+    entry("lineart.animation", "tool", {
+      kind: "animation",
+      dependencies: ["composition.assemble", "video.render"],
+    }),
+    entry("hyperframes.render", "tool", {
+      kind: "render",
+      dependencies: ["composition.assemble", "video.render"],
+    }),
+    entry("browser.studio", "tool", {
+      kind: "animation",
+      dependencies: ["composition.assemble", "video.render"],
+    }),
+    entry("hermes.execute", "engine", { kind: "agent" }),
+    entry("cli-anything.execute", "tool", { kind: "automation" }),
+    entry("baku.render", "engine", { kind: "render" }),
     entry("research.web", "tool", {
       availability: {
         available: false,
@@ -912,9 +930,24 @@ describe("intent → capability blueprint resolution", () => {
       decision({
         sceneCount: 5,
         requestedCapabilities: [
-          { id: "huashu.motion", role: "Opening kinetic typography", reason: "opening", priority: "required" },
-          { id: "lineart.animation", role: "Closing line-art scene", reason: "closing", priority: "required" },
-          { id: "image.generate", role: "Generated stills", reason: "middle scene", priority: "required" },
+          {
+            id: "huashu.motion",
+            role: "Opening kinetic typography",
+            reason: "opening",
+            priority: "required",
+          },
+          {
+            id: "lineart.animation",
+            role: "Closing line-art scene",
+            reason: "closing",
+            priority: "required",
+          },
+          {
+            id: "image.generate",
+            role: "Generated stills",
+            reason: "middle scene",
+            priority: "required",
+          },
           { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
         ],
         models: [
@@ -943,7 +976,9 @@ describe("intent → capability blueprint resolution", () => {
       reserveSceneForImages: true,
     });
     const render = blueprint.stagePlan.find((stage) => stage.type === "render")!;
-    expect(render.dependsOn).toEqual(expect.arrayContaining(["scene_production", "scene_production_2"]));
+    expect(render.dependsOn).toEqual(
+      expect.arrayContaining(["scene_production", "scene_production_2"]),
+    );
     expect(validateBlueprint(blueprint)).toEqual([]);
   });
 
@@ -952,8 +987,18 @@ describe("intent → capability blueprint resolution", () => {
       decision({
         sceneCount: 3,
         requestedCapabilities: [
-          { id: "browser.studio", role: "AI Browser Studio scene", reason: "browser-native animation", priority: "required" },
-          { id: "image.generate", role: "Generated still", reason: "closing scene", priority: "required" },
+          {
+            id: "browser.studio",
+            role: "AI Browser Studio scene",
+            reason: "browser-native animation",
+            priority: "required",
+          },
+          {
+            id: "image.generate",
+            role: "Generated still",
+            reason: "closing scene",
+            priority: "required",
+          },
           { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
         ],
         models: [
@@ -972,7 +1017,9 @@ describe("intent → capability blueprint resolution", () => {
       reserveSceneForImages: true,
       mode: "scene_clips",
     });
-    expect(blueprint.capabilities.some((selection) => selection.entryId === "browser.studio")).toBe(true);
+    expect(blueprint.capabilities.some((selection) => selection.entryId === "browser.studio")).toBe(
+      true,
+    );
     expect(validateBlueprint(blueprint)).toEqual([]);
   });
 
@@ -981,7 +1028,12 @@ describe("intent → capability blueprint resolution", () => {
       decision({
         sceneCount: 3,
         requestedCapabilities: [
-          { id: "hyperframes.render", role: "HTML motion", reason: "custom HTML", priority: "required" },
+          {
+            id: "hyperframes.render",
+            role: "HTML motion",
+            reason: "custom HTML",
+            priority: "required",
+          },
           { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
         ],
         models: [
@@ -1013,5 +1065,47 @@ describe("intent → capability blueprint resolution", () => {
     );
     expect(explainer.estimatedCost.totalUsd).toBeNull();
     expect(explainer.estimatedCost.knownSubtotalUsd).toBeCloseTo(0.01073, 6);
+  });
+
+  it("includes Batch 1 agent/tool sidecar stages after delivery when selected", () => {
+    const blueprint = resolve(
+      decision({
+        requestedCapabilities: [
+          {
+            id: "hermes.execute",
+            role: "Autonomous agent task",
+            reason: "Research + automation",
+            priority: "preferred",
+          },
+          {
+            id: "cli-anything.execute",
+            role: "Blender CLI automation",
+            reason: "Structured 3D CLI work",
+            priority: "preferred",
+          },
+          {
+            id: "baku.render",
+            role: "Headless Blender 3D",
+            reason: "Advanced 3D preview",
+            priority: "preferred",
+          },
+          { id: "audio.narration", role: "Voiceover", reason: "narration", priority: "required" },
+        ],
+        models: [
+          { role: "planning", entryId: "model:openai:gpt-4.1-mini" },
+          { role: "voice", entryId: "model:elevenlabs:eleven_multilingual_v2" },
+        ],
+      }),
+    );
+    const sidecars = blueprint.stagePlan.filter((stage) => stage.type === "research");
+    expect(sidecars.map((stage) => stage.capability)).toEqual([
+      "hermes.execute",
+      "cli-anything.execute",
+      "baku.render",
+    ]);
+    expect(
+      sidecars.every((stage) => stage.dependsOn.includes("delivery") && stage.required === false),
+    ).toBe(true);
+    expect(validateBlueprint(blueprint)).toEqual([]);
   });
 });

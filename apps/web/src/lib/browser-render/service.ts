@@ -49,7 +49,9 @@ export async function createBrowserRenderJob(
       ...(input.productionRunId ? { production_run_id: input.productionRunId } : {}),
       ...(input.productionStageId ? { production_stage_id: input.productionStageId } : {}),
     })
-    .select("id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at")
+    .select(
+      "id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at",
+    )
     .single();
 
   if (error) throw new Error(error.message);
@@ -63,7 +65,9 @@ export async function listBrowserRenderJobs(
 ): Promise<BrowserRenderJobSummary[]> {
   const { data, error } = await db
     .from("browser_render_jobs")
-    .select("id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at")
+    .select(
+      "id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at",
+    )
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -78,7 +82,9 @@ export async function getBrowserRenderJob(
 ): Promise<BrowserRenderJobSummary | null> {
   const { data, error } = await db
     .from("browser_render_jobs")
-    .select("id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at")
+    .select(
+      "id, workspace_id, status, width, height, fps, duration_in_frames, storage_path, error, created_at, finished_at",
+    )
     .eq("id", id)
     .single();
 

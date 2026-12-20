@@ -4,7 +4,11 @@
  * without any API key — and behaves like a real model as far as the rest of
  * the system is concerned (same prompt in, same JSON Patch out).
  */
-import { directorMessageText, type DirectorCompletion, type DirectorLLM } from "@imagineer/director";
+import {
+  directorMessageText,
+  type DirectorCompletion,
+  type DirectorLLM,
+} from "@imagineer/director";
 import { ASSISTANT_TASK } from "./assistant";
 import type { PatchOperation } from "./patch";
 

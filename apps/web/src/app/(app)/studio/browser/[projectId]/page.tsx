@@ -32,15 +32,22 @@ export default async function BrowserStudioProjectPage({
   const bundle = await getStudioProject(db, workspace.id, projectId);
   if (!bundle) notFound();
   const selected =
-    (versionParam ? bundle.versions.find((candidate) => candidate.id === versionParam) : undefined) ??
+    (versionParam
+      ? bundle.versions.find((candidate) => candidate.id === versionParam)
+      : undefined) ??
     bundle.currentVersion ??
     bundle.versions[0];
   if (!selected) {
     return (
       <>
-        <PageHeader title={bundle.project.name} description="This project has no saved version yet." />
+        <PageHeader
+          title={bundle.project.name}
+          description="This project has no saved version yet."
+        />
         <Link href="/studio/browser">
-          <Button variant="secondary" size="sm"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Browser Studio</Button>
+          <Button variant="secondary" size="sm">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Browser Studio
+          </Button>
         </Link>
       </>
     );
@@ -60,7 +67,10 @@ export default async function BrowserStudioProjectPage({
   return (
     <>
       <div className="mb-4">
-        <Link href="/studio/browser" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-foreground">
+        <Link
+          href="/studio/browser"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All Browser Studio projects
         </Link>
       </div>

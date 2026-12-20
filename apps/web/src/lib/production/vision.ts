@@ -230,7 +230,10 @@ function buildVisionUserPrompt(
 ): string {
   const brief = input?.brief ?? { topic: "" };
   const storyboard = input?.storyboard ?? null;
-  const lines: string[] = ["TASK: Visual QA review of rendered frames from the final production video.", ""];
+  const lines: string[] = [
+    "TASK: Visual QA review of rendered frames from the final production video.",
+    "",
+  ];
 
   lines.push("CREATIVE BRIEF");
   lines.push(`Topic: ${promptValue(brief.topic, 400) || "(not provided)"}`);
@@ -286,7 +289,9 @@ function buildVisionUserPrompt(
     );
   });
   if (droppedFrames > 0) {
-    lines.push(`Note: ${droppedFrames} supplied frame(s) were unusable (unsupported type or invalid base64) and were omitted.`);
+    lines.push(
+      `Note: ${droppedFrames} supplied frame(s) were unusable (unsupported type or invalid base64) and were omitted.`,
+    );
   }
   lines.push(
     "",
@@ -362,8 +367,7 @@ export interface VisionModelChoice {
 }
 
 export type VisionModelSelection =
-  | { ok: true; choice: VisionModelChoice }
-  | { ok: false; reason: string };
+  { ok: true; choice: VisionModelChoice } | { ok: false; reason: string };
 
 interface VisionCandidate extends VisionModelChoice {
   order: number;
@@ -483,8 +487,8 @@ export async function selectVisionModel(
     .slice()
     .sort(
       (a, b) =>
-        VISION_PROVIDER_PRIORITY.indexOf(a.provider) - VISION_PROVIDER_PRIORITY.indexOf(b.provider) ||
-        a.order - b.order,
+        VISION_PROVIDER_PRIORITY.indexOf(a.provider) -
+          VISION_PROVIDER_PRIORITY.indexOf(b.provider) || a.order - b.order,
     );
   const chosen = pool[0];
   if (!chosen) return { ok: false, reason: NO_VISION_MODEL_REASON };
@@ -504,7 +508,9 @@ function unavailable(reason: string): VisionCritiqueUnavailable {
   return { available: false, reason };
 }
 
-function parseCritique(text: string): { ok: true; value: VisionCritiqueResponse } | { ok: false; error: string } {
+function parseCritique(
+  text: string,
+): { ok: true; value: VisionCritiqueResponse } | { ok: false; error: string } {
   try {
     const parsed = visionCritiqueResponseSchema.safeParse(extractJson(text));
     if (parsed.success) return { ok: true, value: parsed.data };
@@ -520,9 +526,11 @@ function parseCritique(text: string): { ok: true; value: VisionCritiqueResponse 
 
 function mergeChatUsage(usages: readonly ChatUsage[]): ChatUsage {
   const records = usages.flatMap((usage) => usage.usage);
-  const allPriced = records.length > 0 && records.every((record) => typeof record.costUsd === "number");
+  const allPriced =
+    records.length > 0 && records.every((record) => typeof record.costUsd === "number");
   const costUsd = allPriced
-    ? Math.round(records.reduce((sum, record) => sum + (record.costUsd ?? 0), 0) * 1_000_000) / 1_000_000
+    ? Math.round(records.reduce((sum, record) => sum + (record.costUsd ?? 0), 0) * 1_000_000) /
+      1_000_000
     : null;
   const last = usages[usages.length - 1]!;
   return {
@@ -616,7 +624,9 @@ export async function critiqueProductionFrames(
   try {
     selection = await selectVisionModel(db, workspaceId, input?.preferredModel);
   } catch (error) {
-    return unavailable(`Could not select an image-capable model for vision review: ${errorText(error)}`);
+    return unavailable(
+      `Could not select an image-capable model for vision review: ${errorText(error)}`,
+    );
   }
   if (!selection.ok) {
     return unavailable(selection.reason);
@@ -639,7 +649,9 @@ export async function critiqueProductionFrames(
   });
   const messages: DirectorMessage[] = [{ role: "user", content: parts }];
 
-  const call = async (requestMessages: DirectorMessage[]): Promise<{ text: string; usage: ChatUsage }> =>
+  const call = async (
+    requestMessages: DirectorMessage[],
+  ): Promise<{ text: string; usage: ChatUsage }> =>
     completeChat(db, workspaceId, {
       task,
       system: VISION_SYSTEM_PROMPT,

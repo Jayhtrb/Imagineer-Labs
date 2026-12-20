@@ -5,10 +5,7 @@ import "server-only";
 import { hasRoleAtLeast } from "@imagineer/shared";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  BrowserStudioAgentError,
-  runBrowserStudioAgent,
-} from "@/lib/browser-studio/agent";
+import { BrowserStudioAgentError, runBrowserStudioAgent } from "@/lib/browser-studio/agent";
 import { handoffStudioProjectToProduction } from "@/lib/browser-studio/handoff";
 import {
   createFreshStudioProject,
@@ -90,7 +87,12 @@ export async function createTemplateProjectAction(
       queuePreview: true,
     });
     revalidateStudio(created.projectId);
-    return { ok: true, projectId: created.projectId, versionId: created.versionId, message: "Project created from template." };
+    return {
+      ok: true,
+      projectId: created.projectId,
+      versionId: created.versionId,
+      message: "Project created from template.",
+    };
   } catch (error) {
     return { error: errorMessage(error) };
   }
@@ -121,14 +123,23 @@ export async function createBlankProjectAction(
       queuePreview: true,
     });
     revalidateStudio(created.projectId);
-    return { ok: true, projectId: created.projectId, versionId: created.versionId, message: "Blank project created." };
+    return {
+      ok: true,
+      projectId: created.projectId,
+      versionId: created.versionId,
+      message: "Blank project created.",
+    };
   } catch (error) {
     return { error: errorMessage(error) };
   }
 }
 
 const aiGenerateSchema = z.object({
-  prompt: z.string().trim().min(8, "Describe the animation you want in at least a few words.").max(2000),
+  prompt: z
+    .string()
+    .trim()
+    .min(8, "Describe the animation you want in at least a few words.")
+    .max(2000),
   kind: z.string().max(60).optional(),
   name: z.string().trim().max(120).optional(),
   durationSeconds: z.coerce.number().min(1).max(60).optional(),
@@ -168,7 +179,9 @@ export async function generateAiProjectAction(
       versionId: result.versionId,
       report: result.report,
       diagnostics: result.diagnostics as unknown as Record<string, unknown>,
-      message: result.renderedClip ? "AI Autopilot created, inspected, repaired and rendered the scene." : "AI Autopilot created and inspected the scene.",
+      message: result.renderedClip
+        ? "AI Autopilot created, inspected, repaired and rendered the scene."
+        : "AI Autopilot created and inspected the scene.",
     };
   } catch (error) {
     if (error instanceof BrowserStudioAgentError) {
@@ -201,7 +214,12 @@ export async function duplicateStudioProjectAction(
       projectId: parsed.data.projectId,
     });
     revalidateStudio(result.projectId);
-    return { ok: true, projectId: result.projectId, versionId: result.versionId ?? undefined, message: "Project duplicated." };
+    return {
+      ok: true,
+      projectId: result.projectId,
+      versionId: result.versionId ?? undefined,
+      message: "Project duplicated.",
+    };
   } catch (error) {
     return { error: errorMessage(error) };
   }
@@ -220,7 +238,10 @@ export async function setStudioModeAction(
 ): Promise<StudioActionState> {
   const auth = await requireMember();
   if ("error" in auth) return { error: auth.error };
-  const parsed = modeSchema.safeParse({ projectId: formData.get("projectId"), mode: formData.get("mode") });
+  const parsed = modeSchema.safeParse({
+    projectId: formData.get("projectId"),
+    mode: formData.get("mode"),
+  });
   if (!parsed.success) return { error: "Invalid mode." };
   try {
     await setStudioControlMode(auth.db, {
@@ -247,7 +268,10 @@ const saveSchema = z.object({
   css: z.string().max(400_000),
   js: z.string().max(600_000),
   label: z.string().max(160).optional(),
-  packages: z.array(z.enum(["gsap", "three", "react", "pixi", "anime"])).max(5).default([]),
+  packages: z
+    .array(z.enum(["gsap", "three", "react", "pixi", "anime"]))
+    .max(5)
+    .default([]),
 });
 
 export async function saveManualVersionAction(
@@ -267,7 +291,8 @@ export async function saveManualVersionAction(
     label: formData.get("label") || undefined,
     packages: formData.getAll("packages"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid project files." };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Invalid project files." };
   try {
     const version = await saveManualStudioVersion(auth.db, {
       workspaceId: auth.workspace.id,
@@ -314,7 +339,10 @@ export async function aiEditProjectAction(
     const bundle = await getStudioProject(auth.db, auth.workspace.id, parsed.data.projectId);
     if (!bundle) return { error: "Project not found." };
     if (bundle.project.control_mode !== "ai") {
-      return { error: "This project is under manual control. Switch it to AI control before requesting AI changes." };
+      return {
+        error:
+          "This project is under manual control. Switch it to AI control before requesting AI changes.",
+      };
     }
     const result = await runBrowserStudioAgent(auth.db, {
       workspaceId: auth.workspace.id,
@@ -383,7 +411,9 @@ export async function inspectVersionAction(
       message: passed
         ? `Preview captured: non-blank, no runtime errors (mean luma ${Number(d.meanLuma ?? 0).toFixed(1)}, stddev ${Number(d.lumaStdDev ?? 0).toFixed(1)}).`
         : `Preview captured with defects: ${d.nonBlank === false ? "blank frame" : ""}${Array.isArray(d.pageErrors) && d.pageErrors.length ? `; ${d.pageErrors.slice(0, 2).join(" | ")}` : ""}${d.runtimeError ? `; ${String(d.runtimeError).slice(0, 200)}` : ""}`,
-      error: passed ? undefined : "The preview did not pass inspection. Check the IDE/console errors and capture again.",
+      error: passed
+        ? undefined
+        : "The preview did not pass inspection. Check the IDE/console errors and capture again.",
     };
   } catch (error) {
     return { error: errorMessage(error) };
@@ -464,7 +494,8 @@ export async function handoffStudioProjectAction(
       projectId: parsed.data.projectId,
       versionId: result.versionId,
       runId: result.runId,
-      message: "Handed off to Autopilot. The production is planned and queued; open the run to follow progress toward AWAITING REVIEW.",
+      message:
+        "Handed off to Autopilot. The production is planned and queued; open the run to follow progress toward AWAITING REVIEW.",
     };
   } catch (error) {
     return { error: errorMessage(error) };

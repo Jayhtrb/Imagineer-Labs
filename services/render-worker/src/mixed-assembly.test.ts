@@ -61,10 +61,7 @@ describe("mixed assembly manifest", () => {
     // Legacy manifests carry no transitions, and the planner keeps the old
     // concat-only behavior for every boundary.
     expect(spec.scenes.every((scene) => scene.transitionIn === undefined)).toBe(true);
-    expect(planAssemblyBoundaries(spec).map((plan) => plan.mode)).toEqual([
-      "concat",
-      "concat",
-    ]);
+    expect(planAssemblyBoundaries(spec).map((plan) => plan.mode)).toEqual(["concat", "concat"]);
   });
 
   it("rejects gaps, overlaps and bad coverage", () => {
@@ -225,10 +222,38 @@ describe("mixed assembly boundary planning", () => {
       300,
     );
     expect(planAssemblyBoundaries(spec)).toEqual([
-      { index: 1, mode: "concat", transition: null, frames: 0, offsetFrames: 60, outgoingTailFrames: 0 },
-      { index: 2, mode: "xfade", transition: "fade", frames: 10, offsetFrames: 120, outgoingTailFrames: 10 },
-      { index: 3, mode: "concat", transition: null, frames: 0, offsetFrames: 180, outgoingTailFrames: 0 },
-      { index: 4, mode: "xfade", transition: "zoomin", frames: 60, offsetFrames: 240, outgoingTailFrames: 60 },
+      {
+        index: 1,
+        mode: "concat",
+        transition: null,
+        frames: 0,
+        offsetFrames: 60,
+        outgoingTailFrames: 0,
+      },
+      {
+        index: 2,
+        mode: "xfade",
+        transition: "fade",
+        frames: 10,
+        offsetFrames: 120,
+        outgoingTailFrames: 10,
+      },
+      {
+        index: 3,
+        mode: "concat",
+        transition: null,
+        frames: 0,
+        offsetFrames: 180,
+        outgoingTailFrames: 0,
+      },
+      {
+        index: 4,
+        mode: "xfade",
+        transition: "zoomin",
+        frames: 60,
+        offsetFrames: 240,
+        outgoingTailFrames: 60,
+      },
     ]);
   });
 
@@ -247,7 +272,14 @@ describe("mixed assembly boundary planning", () => {
       60,
     );
     expect(planAssemblyBoundaries(spec)).toEqual([
-      { index: 1, mode: "xfade", transition: "fade", frames: 8, offsetFrames: 30, outgoingTailFrames: 8 },
+      {
+        index: 1,
+        mode: "xfade",
+        transition: "fade",
+        frames: 8,
+        offsetFrames: 30,
+        outgoingTailFrames: 8,
+      },
     ]);
   });
 
@@ -416,185 +448,226 @@ function frameMean(rgb: Buffer, frame: number): MeanColor {
   return { r: r / pixels, g: g / pixels, b: b / pixels };
 }
 
-describe.skipIf(!hasMediaTools)("mixed assembly with cross-engine transitions (real ffmpeg smoke)", () => {
-  let dir = "";
+describe.skipIf(!hasMediaTools)(
+  "mixed assembly with cross-engine transitions (real ffmpeg smoke)",
+  () => {
+    let dir = "";
 
-  beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mixed-assembly-test-"));
-  });
-
-  afterAll(async () => {
-    if (dir) await rm(dir, { recursive: true, force: true });
-  });
-
-  it("xfades only clip-touching boundaries, keeps the total frame count and copies audio", async () => {
-    // Base render: 4 one-second solid slots (black, green, blue, white) + 4 s tone.
-    const baseFile = join(dir, "base.mp4");
-    runFfmpeg([
-      "-f", "lavfi", "-i", "color=c=black:s=160x90:r=30:d=1",
-      "-f", "lavfi", "-i", "color=c=0x00c000:s=160x90:r=30:d=1",
-      "-f", "lavfi", "-i", "color=c=0x0000d0:s=160x90:r=30:d=1",
-      "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30:d=1",
-      "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
-      "-filter_complex", "[0:v][1:v][2:v][3:v]concat=n=4:v=1:a=0[v]",
-      "-map", "[v]", "-map", "4:a",
-      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "64k", "-t", "4",
-      baseFile,
-    ]);
-
-    // Browser clip for slot 3: 1 s solid red (replaces base blue).
-    const clipFile = join(dir, "clip.mp4");
-    runFfmpeg([
-      "-f", "lavfi", "-i", "color=c=red:s=160x90:r=30:d=1",
-      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-      "-t", "1",
-      clipFile,
-    ]);
-    const clipBytes = await readFile(clipFile);
-
-    const scenes = [
-      { sceneId: "s1", startFrame: 0, endFrame: 30 }, // base black
-      {
-        sceneId: "s2",
-        startFrame: 30,
-        endFrame: 60,
-        // Base→base fade: must be ignored (base already has its own cut here).
-        transitionIn: { type: "fade", durationInFrames: 10 },
-      }, // base green
-      {
-        sceneId: "s3",
-        startFrame: 60,
-        endFrame: 90,
-        clip: { bucket: "browser-renders", path: "ws/clip.mp4", browserJobId: "clip-job" },
-        // Base→clip fade over 10 frames at the original boundary (frame 60).
-        transitionIn: { type: "fade", durationInFrames: 10 },
-      }, // clip red
-      {
-        sceneId: "s4",
-        startFrame: 90,
-        endFrame: 120,
-        // Clip→base wipe over 12 frames at the original boundary (frame 90).
-        transitionIn: { type: "wipe", durationInFrames: 12 },
-      }, // base white
-    ];
-    const db = clipDb("ws/clip.mp4", clipBytes);
-
-    // ── Transition manifest ────────────────────────────────────────────────
-    const transitioned = await assembleMixedVideo({
-      db,
-      workspaceId: "ws",
-      baseFile,
-      assembly: {
-        version: 1,
-        totalFrames: TOTAL_FRAMES,
-        fps: 30,
-        width: WIDTH,
-        height: HEIGHT,
-        scenes,
-      },
-      workDir: join(dir, "work-transition"),
-      ffmpegPath: FFMPEG,
-      jobWidth: WIDTH,
-      jobHeight: HEIGHT,
-      jobFps: 30,
-      jobDurationInFrames: TOTAL_FRAMES,
+    beforeAll(async () => {
+      dir = await mkdtemp(join(tmpdir(), "mixed-assembly-test-"));
     });
-    expect(transitioned.clipsUsed).toBe(1);
-    expect(transitioned.probe.width).toBe(WIDTH);
-    expect(transitioned.probe.height).toBe(HEIGHT);
-    expect(transitioned.probe.fps).toBeCloseTo(30, 2);
-    // Total duration is unchanged: 120 frames / 30 fps = 4.0 s.
-    expect(transitioned.probe.durationSeconds).toBeCloseTo(4, 2);
-    expect(transitioned.probe.videoStreams).toBe(1);
-    // Audio from input 0 is copied through untouched.
-    expect(transitioned.probe.audioStreams).toBe(1);
 
-    const rgb = decodeFrames(transitioned.path);
-    expect(rgb.length).toBe(TOTAL_FRAMES * FRAME_RGB_BYTES);
-
-    // s1: still black at the start (no timeline shift).
-    const start = frameMean(rgb, 5);
-    expect(start.r).toBeLessThan(25);
-    expect(start.g).toBeLessThan(25);
-    expect(start.b).toBeLessThan(25);
-
-    // s2: base→base boundary at frame 30 is a hard cut (fade ignored):
-    // frame 35 is already pure green.
-    const green = frameMean(rgb, 35);
-    expect(green.g).toBeGreaterThan(150);
-    expect(green.r).toBeLessThan(50);
-    expect(green.b).toBeLessThan(60);
-
-    // Fade at frame 60–70: frame 65 (halfway) blends green (outgoing cloned
-    // tail) with red (incoming clip slot), so neither channel is pure.
-    const fade = frameMean(rgb, 65);
-    expect(fade.r).toBeGreaterThan(40);
-    expect(fade.g).toBeGreaterThan(40);
-    expect(fade.b).toBeLessThan(60);
-
-    // Clip slot settles to pure red by frame 80 (fade ended at 70).
-    const red = frameMean(rgb, 80);
-    expect(red.r).toBeGreaterThan(180);
-    expect(red.g).toBeLessThan(60);
-    expect(red.b).toBeLessThan(60);
-
-    // Wipe at frame 90–102: frame 95 is part red / part white.
-    const wipe = frameMean(rgb, 95);
-    expect(wipe.r).toBeGreaterThan(150);
-    expect(wipe.g).toBeGreaterThan(25);
-    expect(wipe.g).toBeLessThan(230);
-    expect(wipe.b).toBeGreaterThan(25);
-    expect(wipe.b).toBeLessThan(230);
-
-    // Base slot 4 settles to white and the output still ends at frame 119.
-    const white = frameMean(rgb, 115);
-    expect(white.r).toBeGreaterThan(220);
-    expect(white.g).toBeGreaterThan(220);
-    expect(white.b).toBeGreaterThan(220);
-
-    // ── Legacy manifest (no transitions): old concat path ──────────────────
-    const legacy = await assembleMixedVideo({
-      db,
-      workspaceId: "ws",
-      baseFile,
-      assembly: {
-        version: 1,
-        totalFrames: TOTAL_FRAMES,
-        fps: 30,
-        width: WIDTH,
-        height: HEIGHT,
-        scenes: [
-          { sceneId: "s1", startFrame: 0, endFrame: 30 },
-          { sceneId: "s2", startFrame: 30, endFrame: 60 },
-          {
-            sceneId: "s3",
-            startFrame: 60,
-            endFrame: 90,
-            clip: { bucket: "browser-renders", path: "ws/clip.mp4", browserJobId: "clip-job" },
-          },
-          { sceneId: "s4", startFrame: 90, endFrame: 120 },
-        ],
-      },
-      workDir: join(dir, "work-legacy"),
-      ffmpegPath: FFMPEG,
-      jobWidth: WIDTH,
-      jobHeight: HEIGHT,
-      jobFps: 30,
-      jobDurationInFrames: TOTAL_FRAMES,
+    afterAll(async () => {
+      if (dir) await rm(dir, { recursive: true, force: true });
     });
-    expect(legacy.probe.durationSeconds).toBeCloseTo(4, 2);
-    expect(legacy.probe.audioStreams).toBe(1);
-    const legacyRgb = decodeFrames(legacy.path);
-    expect(legacyRgb.length).toBe(TOTAL_FRAMES * FRAME_RGB_BYTES);
-    // Hard cuts everywhere: frame 65 is pure red (clip), frame 95 pure white.
-    const legacyRed = frameMean(legacyRgb, 65);
-    expect(legacyRed.r).toBeGreaterThan(180);
-    expect(legacyRed.g).toBeLessThan(60);
-    expect(legacyRed.b).toBeLessThan(60);
-    const legacyWhite = frameMean(legacyRgb, 95);
-    expect(legacyWhite.r).toBeGreaterThan(220);
-    expect(legacyWhite.g).toBeGreaterThan(220);
-    expect(legacyWhite.b).toBeGreaterThan(220);
-  }, 60_000);
-});
+
+    it("xfades only clip-touching boundaries, keeps the total frame count and copies audio", async () => {
+      // Base render: 4 one-second solid slots (black, green, blue, white) + 4 s tone.
+      const baseFile = join(dir, "base.mp4");
+      runFfmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=160x90:r=30:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=0x00c000:s=160x90:r=30:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=0x0000d0:s=160x90:r=30:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=white:s=160x90:r=30:d=1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=4",
+        "-filter_complex",
+        "[0:v][1:v][2:v][3:v]concat=n=4:v=1:a=0[v]",
+        "-map",
+        "[v]",
+        "-map",
+        "4:a",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "64k",
+        "-t",
+        "4",
+        baseFile,
+      ]);
+
+      // Browser clip for slot 3: 1 s solid red (replaces base blue).
+      const clipFile = join(dir, "clip.mp4");
+      runFfmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=red:s=160x90:r=30:d=1",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        "-t",
+        "1",
+        clipFile,
+      ]);
+      const clipBytes = await readFile(clipFile);
+
+      const scenes = [
+        { sceneId: "s1", startFrame: 0, endFrame: 30 }, // base black
+        {
+          sceneId: "s2",
+          startFrame: 30,
+          endFrame: 60,
+          // Base→base fade: must be ignored (base already has its own cut here).
+          transitionIn: { type: "fade", durationInFrames: 10 },
+        }, // base green
+        {
+          sceneId: "s3",
+          startFrame: 60,
+          endFrame: 90,
+          clip: { bucket: "browser-renders", path: "ws/clip.mp4", browserJobId: "clip-job" },
+          // Base→clip fade over 10 frames at the original boundary (frame 60).
+          transitionIn: { type: "fade", durationInFrames: 10 },
+        }, // clip red
+        {
+          sceneId: "s4",
+          startFrame: 90,
+          endFrame: 120,
+          // Clip→base wipe over 12 frames at the original boundary (frame 90).
+          transitionIn: { type: "wipe", durationInFrames: 12 },
+        }, // base white
+      ];
+      const db = clipDb("ws/clip.mp4", clipBytes);
+
+      // ── Transition manifest ────────────────────────────────────────────────
+      const transitioned = await assembleMixedVideo({
+        db,
+        workspaceId: "ws",
+        baseFile,
+        assembly: {
+          version: 1,
+          totalFrames: TOTAL_FRAMES,
+          fps: 30,
+          width: WIDTH,
+          height: HEIGHT,
+          scenes,
+        },
+        workDir: join(dir, "work-transition"),
+        ffmpegPath: FFMPEG,
+        jobWidth: WIDTH,
+        jobHeight: HEIGHT,
+        jobFps: 30,
+        jobDurationInFrames: TOTAL_FRAMES,
+      });
+      expect(transitioned.clipsUsed).toBe(1);
+      expect(transitioned.probe.width).toBe(WIDTH);
+      expect(transitioned.probe.height).toBe(HEIGHT);
+      expect(transitioned.probe.fps).toBeCloseTo(30, 2);
+      // Total duration is unchanged: 120 frames / 30 fps = 4.0 s.
+      expect(transitioned.probe.durationSeconds).toBeCloseTo(4, 2);
+      expect(transitioned.probe.videoStreams).toBe(1);
+      // Audio from input 0 is copied through untouched.
+      expect(transitioned.probe.audioStreams).toBe(1);
+
+      const rgb = decodeFrames(transitioned.path);
+      expect(rgb.length).toBe(TOTAL_FRAMES * FRAME_RGB_BYTES);
+
+      // s1: still black at the start (no timeline shift).
+      const start = frameMean(rgb, 5);
+      expect(start.r).toBeLessThan(25);
+      expect(start.g).toBeLessThan(25);
+      expect(start.b).toBeLessThan(25);
+
+      // s2: base→base boundary at frame 30 is a hard cut (fade ignored):
+      // frame 35 is already pure green.
+      const green = frameMean(rgb, 35);
+      expect(green.g).toBeGreaterThan(150);
+      expect(green.r).toBeLessThan(50);
+      expect(green.b).toBeLessThan(60);
+
+      // Fade at frame 60–70: frame 65 (halfway) blends green (outgoing cloned
+      // tail) with red (incoming clip slot), so neither channel is pure.
+      const fade = frameMean(rgb, 65);
+      expect(fade.r).toBeGreaterThan(40);
+      expect(fade.g).toBeGreaterThan(40);
+      expect(fade.b).toBeLessThan(60);
+
+      // Clip slot settles to pure red by frame 80 (fade ended at 70).
+      const red = frameMean(rgb, 80);
+      expect(red.r).toBeGreaterThan(180);
+      expect(red.g).toBeLessThan(60);
+      expect(red.b).toBeLessThan(60);
+
+      // Wipe at frame 90–102: frame 95 is part red / part white.
+      const wipe = frameMean(rgb, 95);
+      expect(wipe.r).toBeGreaterThan(150);
+      expect(wipe.g).toBeGreaterThan(25);
+      expect(wipe.g).toBeLessThan(230);
+      expect(wipe.b).toBeGreaterThan(25);
+      expect(wipe.b).toBeLessThan(230);
+
+      // Base slot 4 settles to white and the output still ends at frame 119.
+      const white = frameMean(rgb, 115);
+      expect(white.r).toBeGreaterThan(220);
+      expect(white.g).toBeGreaterThan(220);
+      expect(white.b).toBeGreaterThan(220);
+
+      // ── Legacy manifest (no transitions): old concat path ──────────────────
+      const legacy = await assembleMixedVideo({
+        db,
+        workspaceId: "ws",
+        baseFile,
+        assembly: {
+          version: 1,
+          totalFrames: TOTAL_FRAMES,
+          fps: 30,
+          width: WIDTH,
+          height: HEIGHT,
+          scenes: [
+            { sceneId: "s1", startFrame: 0, endFrame: 30 },
+            { sceneId: "s2", startFrame: 30, endFrame: 60 },
+            {
+              sceneId: "s3",
+              startFrame: 60,
+              endFrame: 90,
+              clip: { bucket: "browser-renders", path: "ws/clip.mp4", browserJobId: "clip-job" },
+            },
+            { sceneId: "s4", startFrame: 90, endFrame: 120 },
+          ],
+        },
+        workDir: join(dir, "work-legacy"),
+        ffmpegPath: FFMPEG,
+        jobWidth: WIDTH,
+        jobHeight: HEIGHT,
+        jobFps: 30,
+        jobDurationInFrames: TOTAL_FRAMES,
+      });
+      expect(legacy.probe.durationSeconds).toBeCloseTo(4, 2);
+      expect(legacy.probe.audioStreams).toBe(1);
+      const legacyRgb = decodeFrames(legacy.path);
+      expect(legacyRgb.length).toBe(TOTAL_FRAMES * FRAME_RGB_BYTES);
+      // Hard cuts everywhere: frame 65 is pure red (clip), frame 95 pure white.
+      const legacyRed = frameMean(legacyRgb, 65);
+      expect(legacyRed.r).toBeGreaterThan(180);
+      expect(legacyRed.g).toBeLessThan(60);
+      expect(legacyRed.b).toBeLessThan(60);
+      const legacyWhite = frameMean(legacyRgb, 95);
+      expect(legacyWhite.r).toBeGreaterThan(220);
+      expect(legacyWhite.g).toBeGreaterThan(220);
+      expect(legacyWhite.b).toBeGreaterThan(220);
+    }, 60_000);
+  },
+);

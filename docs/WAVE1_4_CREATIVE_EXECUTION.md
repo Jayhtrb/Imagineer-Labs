@@ -7,12 +7,14 @@
 ## 1. What was implemented
 
 ### A. Creative intent survives execution
+
 - **Cinematic fidelity is now deterministic.** A requested `browser.studio` + `cinematic` scene is executed with the built-in **Cinematic Sunrise** template (layered mountain world, camera push-in/pan, rising sun, drifting clouds/birds, three title acts; rebuilt with flat 2D transforms and a static sky for fast deterministic long clips) carrying Director-authored copy (title, subtitle, kicker, statement line, credit/credit-sub). The AI free-form cinematic path that produced a textured title card in Wave 1.3 is bypassed for this kind; execution is recorded as `browser.studio.cinematic-template` with template id and reason.
 - The Browser Studio stage output records `studioExecution` per scene (`cinematic-template` / `ai-agent` / `handoff`) with the reason; QA adds an error-level **`technique_fidelity`** check that fails if a requested cinematic scene has no recorded template execution or was executed by another path. (An intermediate-poll output overwrite bug dropped those fields in this run's stage output; fixed in the capability for future runs. For this run QA derived the execution from the persisted Studio project/version rows bound to the clip: `kind=cinematic`, `template_id=cinematic`, `metadata.createdFrom=template`, version source `template`, diagnostics `ok=true` and motion progressed — the check passed and recorded 1 cinematic template scene.) The plan records execution notes.
 - The planner records requested-vs-assigned technique changes in Director notes (`Scene N: requested X … executing as Y`), and every scene carries a Director-selected **`fallbackTechnique` + `fallbackReason`** (validated against available techniques; never the same engine, never `image.generate`). Unavailable requests/over-cap reassignments are explicit, not silent.
 - The Director prompt now requires cinematic copy/motion intent, dedicated long-form chapters, substantive narration, and a visual mix (cinematic images + animated diagrams/typography, no engine monoculture).
 
 ### B. Unified timeline and cross-engine transitions
+
 - `buildAssemblySpec` now carries each scene's composition `transitionIn` (non-cut type + duration) in the mixed-assembly manifest. Render-worker `assembleMixedVideo` applies transitions at **every boundary touching a browser clip** using FFmpeg's native `xfade` chain (fade→fade, wipe→wipeleft, slide→slideleft, zoom→zoomin; unknown→fade).
 - **Total duration is preserved exactly:** the outgoing segment is extended with cloned tail frames (`tpad=stop_mode=clone:stop=t`) while the incoming segment's first t frames crossfade in; the xfade chain offsets are the cumulative original slot times, so each scene's content stays aligned to its slot and the final frame count equals the sum of slots. Audio and subtitle streams are copied from the base render unchanged; narration/music/subtitle sync and the target duration are not altered.
 - Base→base boundaries keep the composition render's baked transition (never double-faded); legacy manifests without transition metadata keep the original trim+concat path. The existing FFmpeg composition architecture is extended, not replaced.
@@ -20,32 +22,38 @@
 - Known limitation: transition direction isn't in the manifest (wipe/slide/zoom map to left/zoom-in); at clip→base boundaries the incoming base slot's first frames can contain the base render's baked blend (small accepted ghost); base→base transitions stay baked.
 
 ### C. Vision-assisted creative quality
+
 - Provider adapters already supported image content parts (OpenAI/OpenAI-compatible `image_url`, Anthropic base64 image blocks, Gemini `inlineData`). `DirectorMessage.content` now accepts text+image parts (`directorMessageText` helper keeps text-only mocks/consumers unchanged); new `apps/web/src/lib/production/vision.ts` selects a healthy image-capable default chat model through the API Hub (preferred: OpenAI `gpt-4.1-mini` here), sends the final-video stills plus brief/storyboard/direction, and returns a strict structured critique: **meaning, text readability, visual consistency, emotional impact, motion & composition**, issues, summary, provider/model/usage/cost.
 - The render worker now exports 5 final-video QA PNGs (960×540) from the final MP4 (same sample points as visual integrity) to `browser-renders/<workspace>/qa-<job>-f<index>.png` and records `storageBucket`/`storagePath` on the visual-integrity frames; frame export/upload failure never fails the render.
 - QA downloads those stills, calls the vision model (only when the run's cost cap allows unknown pricing or pricing is known), adds **`vision_critique`** (advisory: pass if overall pass; warning with issues/repair hint otherwise; a failure/unavailability is an explicit warning, never a fabricated pass), includes the critique in QA output/delivery `qualityGate.vision` and attributes the vision call usage to the QA stage. If no image-capable model is configured, QA records `vision_critique: Vision critique unavailable — <reason>` and continues; the deterministic checks remain.
 - Verified live: with one real rendered frame, the API Hub call resolved to `openai / gpt-4.1-mini` and returned structured checks; usage recorded as unpriced (`costUsd: null`). Mocked selection/parse/retry/usage cases were verified by the implementation teammate (not checked in as a permanent test).
 
 ### D. Autopilot recovery and replanning
+
 - New `apps/web/src/lib/production/recovery.ts`; the production worker's `onFailedRun` calls it before the old blueprint re-plan path.
 - When a `scene_production` stage fails after its retries: the stage's scenes are identified from `input.sceneIndexes` (or storyboard fallback); the **AI Director's per-scene `fallbackTechnique`** is used when viable, otherwise a deterministic policy selects the next available technique (Huashu → Lineart → Papercraft → HyperFrames → Browser Studio → native 2D; never the failed engine or generated-still substitution). Each scene's `fallbackReason` is recorded; `selectedBy` distinguishes Director vs policy.
 - Only the failed scene stage and its dependents (render/QA/delivery) are reset. Completed scene stages, assets, narration, editing and other state are preserved; fallback scenes are grouped into new/existing scene stages (browser.studio/other) or native `motion.2d` when no stage is needed; the stage graph, plan capabilities and storyboard techniques/direction are updated consistently.
 - Decisions are persisted in `plan.recovery` (`fromCapability`, `toCapabilities`, scenes, cause, reason, selectedBy, per-scene items), `plan.director.notes`, and `run.recovery_started` events with the failure cause. Budget preflight and a hard cap of **2 recovery decisions per run** prevent loops; no viable fallback, exhausted budget, or a non-recoverable failed stage results in a clear `recovery_skipped` event/reason and the run stays failed. Recovery applies to `scene_production` failures; image/narration stage failures rely on the existing retries and fail clearly (limitation).
 
 ### E. Cost and provider observability
+
 - New `buildCostObservability` (packages/production/src/cost.ts) aggregates the usage ledger by stage and by provider/model: record counts, priced vs unpriced counts, known estimate subtotal, tokens/characters/images, providers/models, `allUsagePriced`, and explicit `estimatedCostUsd` (from configured API Hub prices) vs `actualProviderCostUsd: null` (provider invoices are not reported by the API Hub). Unknown cost is never reported as $0.
 - The production run page now labels cost as **Estimated cost (configured prices)**, shows "Unpriced (not $0)" when no record is priced, states that actual provider-billed cost is unknown, and renders a **Cost attribution — estimated by stage** table (stage, providers/models, usage quantities, known estimate, pricing status).
 - Delivery video metadata includes `cost` (same breakdown), `music` (bed source/notes), `studioExecution`, `recovery` and `qualityGate` (including `fidelity`, `vision`, warnings). Usage records continue to record provider, model, operation/unit, quantities and per-record `costUsd`; stage costs and run totals remain sums of known prices only.
 
 ### F. Longer-form production readiness
+
 - Planner pacing: longer videos get more, shorter chapters instead of a few long scenes (e.g. 180s → 9–10 scenes; ceiling 12); prompt enforces minimum scene counts, per-scene length guidance, substantive narration (85–95% of target), dedicated chapter coverage, and a visual mix; planner raises output token budgets for long plans and adds a **long-form structure-revision pass** (one retry) that expands under-developed plans and fails loudly with `planning_story_underfilled` if the minimum bar is still not met—no silent shortening/underfilling.
 - Long-form production is exercised end-to-end (9 scenes, ~180s) with narration continuity/timing reconciliation, audio continuity/music, subtitles, varied engines, image count cap, 12-scene limit, and persistent worker recovery.
 - Worker guidance for a 3-minute run: `PRODUCTION_WORKER_CAPABILITY_TIMEOUT_MS=1800000`, `PRODUCTION_WORKER_LOCK_TTL_MS=1800000`, `PRODUCTION_WORKER_STALE_STAGE_MS=600000`, `PRODUCTION_WORKER_MAX_STEPS=6`; browser/render workers use single concurrency locally. Browser-renderer queueing remains one job at a time locally; the existing job queue/stale recovery handles long clip renders. `includeMusic` adds an original procedural synth score (411 notes in the 3-minute film) under narration with ducking, using the existing synth engine (no external music provider); the audio validator checks music balance.
 
 ### G. Creative-direction fidelity in composition (music, copy)
+
 - New optional brief flag `includeMusic`; the composition assembler builds a deterministic D-minor ambient score (pad chords, root pulse, sparse bell arpeggio; synth asset) with a ducked music track and fade in/out. The 3-minute brief sets it; existing productions default to no music.
 - Cinematic template copy is derived from the scene title/headline/purpose/narration and the production title; the template's three acts and camera movement are retained.
 
 ## 2. Database migrations
+
 **None added in Wave 1.4.** No schema changes are needed: recovery decisions live in `production_runs.plan` JSON and existing stage/run columns; vision QA frames use the existing `browser-renders` bucket (PNG allowed since Wave 1.2); cost data uses existing usage JSON/cost columns and delivery metadata JSON. The Wave 1.3 migration `20261226000000_production_intelligence.sql` remains applied (it adds `studio_inspect` to the browser-job engine check).
 
 ## 3. The 3-minute production (Autopilot)
@@ -67,14 +75,14 @@
 - **Visual review:** contact sheet `/tmp/wave14-contact.png` and frames `/tmp/wave14-f-*.png` from `/tmp/wave14-final.mp4` (final re-render). The first render's contact sheet exposed that native diagram scenes were rendering as headline-only cards; after the fix the final contact sheet shows the numbered diagrams (Internet Message Journey, AI Answer Process, Five Systems in One Day, Takeaway: Invisible Power), the cinematic opening, the four cinematic stills and the kinetic-typography page. Full-size 1920×1080 frames verified that diagram boxes/labels fit inside the viewport; the Huashu y5 support line still ends with the adapter's built-in ellipsis (full narration in the subtitle track). `/tmp/wave14-subtitles.srt` (232 lines) was extracted from the final MP4 and inspected.
 
 **Iterations / production failure evidence (not all kept):**
+
 - `5ceda677…` (7 scenes, 65s narration) — canceled from planning: revealed under-developed long-form output; added the long-form guard/revision and mix validation.
 - `0374800a…` (9 scenes, 174s estimated narration, 2 Browser Studio scenes) — **live recovery test**: the Browser Studio AI infographic inspection timed out (180s) waiting behind a long cinematic clip render; `run.recovery_started` fired: browser.studio failed for scenes 1,3 → **Director fallback huashu.motion**, completed stages preserved, only failed stage + dependents reset. The run was then canceled (it lost the requested cinematic opening) to fix the root cause: Browser Studio now generates/inspects **every project before queueing any clip** (two-phase), the cinematic template was optimized for long deterministic renders, and the 10-scene brief avoids a second Browser Studio scene. The recovery path itself worked as designed and the canceled run preserved succeeded stages.
 - `4ee388f3…` and two planning attempts — exposed an under-specified structure-revision prompt (revision dropped techniques/images/diagrams) and an overly strict diagram schema; fixed by including the full brief/mix in the revision prompt, tolerant diagram normalization, text/mix validation with one correction retry, and a long-form safety net. `planning_story_underfilled`/`planning_story_underfilled` failures were explicit (no silent underfilled delivery).
 - `bb91764e…` — first QA run failed on three real implementation bugs (not content): image requirement counted native scenes as needing images; narrative purpose empty in a Director revision (direction carried it); Studio execution record lost on intermediate polling. Fixed QA/planner/pending-output; QA re-ran without re-rendering and passed. Contact-sheet review then caught the native-diagram omission; fixed assembler + added QA check + refreshed composition + re-rendered.
 
-
-
 ## 4. Known limitations / unfinished work
+
 - **Vision QA is advisory** (warning outcome; does not block delivery). It samples 5 final-video stills, so continuity/motion coverage is limited and the model may be conservative; usage is unpriced in this workspace (cost null). Non-default vision models on a connection whose default is non-vision are not selectable (the helper fails closed with an explicit reason). No permanent mocked vision tests were added.
 - **Cinematic Browser Studio scenes use the built-in Cinematic Sunrise template** with Director copy rather than bespoke AI-generated cinematic footage. This guarantees camera movement and removes the title-card failure mode, but the visual is templated (sunrise/parallax) rather than an AI-depicted technology scene; other browser kinds still use the AI agent + multi-frame repair. A future enhancement could let bespoke AI cinematic scenes pass an independent motion/fidelity gate and fall back to the template only on failure.
 - **Transitions:** xfade only at boundaries touching browser clips; base→base transitions stay baked in the composition render. Wipe/slide/zoom direction is fixed (left/zoom-in). A clip→base boundary may show a small ghost from the base render's baked transition in the incoming base frames. xfade was smoke-tested at 30 fps integer timings; fractional-fps manifests are not smoke-tested. QA stills already uploaded for later-canceled jobs are not cleaned up.
@@ -92,6 +100,7 @@
 - No push/merge/deploy/publish; production remains `AWAITING_REVIEW`.
 
 ## 5. Branch and commit
+
 - Branch: `feat/creative-execution-wave1-4`
 - Base: `1790610003bfc484a3aa08eea99be51d9eb85b69`
 - Implementation commit: `7fcf449dfb1b84ff0e0ca668dca1508d46d00046`

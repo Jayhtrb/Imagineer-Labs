@@ -19,6 +19,7 @@ export const PROTECTED_PREFIXES = [
   "/channels",
   "/explainer",
   "/cinematic",
+  "/video-tools",
   "/studio",
   "/settings",
 ] as const;

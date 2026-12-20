@@ -31,7 +31,10 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error("[cinematic-scene] preview failed", error instanceof Error ? error.name : "unknown");
+    console.error(
+      "[cinematic-scene] preview failed",
+      error instanceof Error ? error.name : "unknown",
+    );
     return new Response("Preview unavailable", { status: 500 });
   }
 }

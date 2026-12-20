@@ -7,8 +7,7 @@ import type { z } from "zod";
  * Text-only callers can keep passing a plain string.
  */
 export type DirectorContentPart =
-  | { type: "text"; text: string }
-  | { type: "image"; mimeType: string; base64: string };
+  { type: "text"; text: string } | { type: "image"; mimeType: string; base64: string };
 
 /**
  * The only thing the Director needs from a model. The web app implements it

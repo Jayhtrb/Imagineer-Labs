@@ -230,7 +230,7 @@ function ConnectForm({
           type="checkbox"
           name="testAfterSave"
           defaultChecked
-          className="h-4 w-4 rounded border-border-strong neo-field accent-orange-500"
+          className="h-4 w-4 rounded border-border-strong accent-orange-500 neo-field"
         />
         Test the connection and discover models after saving
       </label>

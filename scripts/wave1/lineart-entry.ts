@@ -72,18 +72,53 @@ const shop = el("g", {}, scene);
 shape(shop, 0.85).setAttribute("d", `M362 ${GROUND} L362 158 L420 158 L420 ${GROUND}Z`);
 shape(shop, 0.85).setAttribute("d", `M355 158 L391 136 L427 158Z`);
 shape(shop, 0.7).setAttribute("d", "M377 190 L377 164 L403 164 L403 190Z");
-el("path", { d: "M386 190 L386 164 M394 190 L394 164 M377 177 L403 177", stroke: "currentColor", "stroke-width": 0.6, fill: "none" }, shop);
+el(
+  "path",
+  {
+    d: "M386 190 L386 164 M394 190 L394 164 M377 177 L403 177",
+    stroke: "currentColor",
+    "stroke-width": 0.6,
+    fill: "none",
+  },
+  shop,
+);
 const lamp = el("g", {}, scene);
 shape(lamp, 0.9).setAttribute("d", `M110 ${GROUND} L112 78 L116 78 L118 ${GROUND}Z`);
 shape(lamp, 0.9).setAttribute("d", "M105 78 L123 78 L120 64 L108 64Z");
 pen(lamp, 0.6).setAttribute("d", "M109 71 L119 71 M114 64 L114 57");
-el("circle", { cx: 114, cy: 84, r: 3, fill: "var(--paper)", stroke: "currentColor", "stroke-width": 0.9 }, lamp);
+el(
+  "circle",
+  { cx: 114, cy: 84, r: 3, fill: "var(--paper)", stroke: "currentColor", "stroke-width": 0.9 },
+  lamp,
+);
 
 // --- title ----------------------------------------------------------------
-const title = el("text", { x: 16, y: 30, "font-family": "Georgia, 'Times New Roman', serif", "font-size": 20, "font-weight": 700, fill: "currentColor" }, scene);
+const title = el(
+  "text",
+  {
+    x: 16,
+    y: 30,
+    "font-family": "Georgia, 'Times New Roman', serif",
+    "font-size": 20,
+    "font-weight": 700,
+    fill: "currentColor",
+  },
+  scene,
+);
 title.textContent = spec.title.slice(0, 34);
 if (spec.subtitle) {
-  const sub = el("text", { x: 17, y: 46, "font-family": "Georgia, 'Times New Roman', serif", "font-size": 9.5, fill: "currentColor", opacity: 0.72 }, scene);
+  const sub = el(
+    "text",
+    {
+      x: 17,
+      y: 46,
+      "font-family": "Georgia, 'Times New Roman', serif",
+      "font-size": 9.5,
+      fill: "currentColor",
+      opacity: 0.72,
+    },
+    scene,
+  );
   sub.textContent = spec.subtitle.slice(0, 62);
 }
 pen(scene, 0.7).setAttribute("d", "M16 36 L88 36");
@@ -96,7 +131,11 @@ const shoes = [blot(fig), blot(fig)];
 const coat = shape(fig);
 const coatSeam = pen(fig, PEN * 0.6);
 const scarfTail = paint(fig, "#b3412d", PEN * 0.8);
-const head = el("ellipse", { rx: 3.6, ry: 4.6, fill: PAPER, stroke: "currentColor", "stroke-width": PEN }, fig);
+const head = el(
+  "ellipse",
+  { rx: 3.6, ry: 4.6, fill: PAPER, stroke: "currentColor", "stroke-width": PEN },
+  fig,
+);
 const hat = blot(fig);
 const scarf = paint(fig, "#b3412d", PEN * 0.8);
 const nearArm = limb(fig, 3.6);
@@ -170,8 +209,11 @@ function draw(t: number): void {
   nearArm.draw([shN, elb, hand], [0.2, 0.4]);
 
   const ca = Math.sin(phase * Math.PI * 4) * 0.06;
-  caseG.setAttribute("transform", `rotate(${f((ca * 57.3))} ${pt(hand)})`);
-  handle.setAttribute("d", `M${f(hand[0] - 2.4)} ${f(hand[1] + 2.4)} Q${pt(hand)} ${f(hand[0] + 2.4)} ${f(hand[1] + 2.4)}`);
+  caseG.setAttribute("transform", `rotate(${f(ca * 57.3)} ${pt(hand)})`);
+  handle.setAttribute(
+    "d",
+    `M${f(hand[0] - 2.4)} ${f(hand[1] + 2.4)} Q${pt(hand)} ${f(hand[0] + 2.4)} ${f(hand[1] + 2.4)}`,
+  );
   briefcase.setAttribute(
     "d",
     `M${f(hand[0] - 8)} ${f(hand[1] + 2.4)} L${f(hand[0] + 8)} ${f(hand[1] + 2.4)} L${f(hand[0] + 8)} ${f(hand[1] + 13)} L${f(hand[0] - 8)} ${f(hand[1] + 13)}Z`,
@@ -192,7 +234,9 @@ document.addEventListener("imagineer:frame", (ev) => {
     (window as unknown as Record<string, unknown>).__IMAGINEER_FRAME__ = frame;
     (window as unknown as Record<string, unknown>).__IMAGINEER_SECONDS__ = frame / FPS;
   } catch (e) {
-    (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ = String((e as Error)?.stack || e);
+    (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ = String(
+      (e as Error)?.stack || e,
+    );
   }
 });
 // Use a couple of libs that are part of the kit so the runtime is exercised

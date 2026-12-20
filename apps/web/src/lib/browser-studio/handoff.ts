@@ -25,10 +25,18 @@ export async function handoffStudioProjectToProduction(
   },
 ): Promise<{ runId: string; productionProjectId: string; versionId: string }> {
   const bundle = await getStudioProject(db, input.workspaceId, input.projectId);
-  if (!bundle) throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
+  if (!bundle)
+    throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
   const version =
-    (input.versionId ? bundle.versions.find((v) => v.id === input.versionId) : bundle.currentVersion) ?? null;
-  if (!version) throw new BrowserStudioError("The Browser Studio project has no saved version to hand off.", false, "no_version");
+    (input.versionId
+      ? bundle.versions.find((v) => v.id === input.versionId)
+      : bundle.currentVersion) ?? null;
+  if (!version)
+    throw new BrowserStudioError(
+      "The Browser Studio project has no saved version to hand off.",
+      false,
+      "no_version",
+    );
   if (input.inspect !== false) {
     const inspected = await inspectStudioVersion(db, {
       workspaceId: input.workspaceId,
@@ -37,7 +45,9 @@ export async function handoffStudioProjectToProduction(
     });
     if (inspected.diagnostics.ok !== true) {
       const errors = [
-        ...(Array.isArray(inspected.diagnostics.pageErrors) ? inspected.diagnostics.pageErrors : []),
+        ...(Array.isArray(inspected.diagnostics.pageErrors)
+          ? inspected.diagnostics.pageErrors
+          : []),
         inspected.diagnostics.runtimeError ?? "",
       ].filter(Boolean);
       throw new BrowserStudioError(
@@ -79,4 +89,3 @@ export async function handoffStudioProjectToProduction(
   });
   return { runId: result.runId, productionProjectId: result.projectId, versionId: version.id };
 }
-

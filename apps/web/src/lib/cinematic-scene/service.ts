@@ -124,7 +124,9 @@ const MAX_PROMPT = 1800;
 const MAX_REFERENCE_BYTES = 6 * 1024 * 1024;
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 function projectMetadata(project: StudioProjectRow): ProjectMetadataShape {
@@ -137,7 +139,9 @@ function specFromVersion(version: StudioVersionRow): CinematicSceneSpec | null {
 }
 
 function standardVersionSize(orientation: CinematicOrientation) {
-  return orientation === "portrait" ? { width: 1080, height: 1920, fps: 30 } : { width: 1920, height: 1080, fps: 30 };
+  return orientation === "portrait"
+    ? { width: 1080, height: 1920, fps: 30 }
+    : { width: 1920, height: 1080, fps: 30 };
 }
 
 function templateName(spec: CinematicSceneSpec): string {
@@ -152,7 +156,13 @@ async function syncClipState(
   db: DB,
   workspaceId: string,
   version: StudioVersionRow,
-): Promise<{ version: StudioVersionRow; jobStatus: string | null; progress: number | null; error: string | null; quality: CinematicQuality | null }> {
+): Promise<{
+  version: StudioVersionRow;
+  jobStatus: string | null;
+  progress: number | null;
+  error: string | null;
+  quality: CinematicQuality | null;
+}> {
   if (!version.render_job_id) {
     return { version, jobStatus: null, progress: null, error: null, quality: null };
   }
@@ -165,10 +175,17 @@ async function syncClipState(
   const row = rows[0];
   if (!row) return { version, jobStatus: null, progress: null, error: null, quality: null };
   const diag = asRecord(version.diagnostics);
-  const quality = (["preview", "standard", "cinematic"] as const).find((q) => q === diag.quality) ?? null;
+  const quality =
+    (["preview", "standard", "cinematic"] as const).find((q) => q === diag.quality) ?? null;
   const jobStatus = row.status;
   const mapped: StudioVersionRow["clip_status"] =
-    row.status === "done" ? "done" : row.status === "failed" ? "failed" : row.status === "rendering" ? "rendering" : "queued";
+    row.status === "done"
+      ? "done"
+      : row.status === "failed"
+        ? "failed"
+        : row.status === "rendering"
+          ? "rendering"
+          : "queued";
   const error = row.error ?? null;
   const changed =
     version.clip_status !== mapped ||
@@ -178,7 +195,9 @@ async function syncClipState(
     clip_status: mapped,
     ...(mapped === "done" ? { clip_storage_path: row.storage_path ?? null } : {}),
     ...(row.media_probe ? { clip_media_probe: row.media_probe as Json } : {}),
-    ...(error ? { diagnostics: { kind: "cinematic_render", quality, jobId: row.id, error } as Json } : {}),
+    ...(error
+      ? { diagnostics: { kind: "cinematic_render", quality, jobId: row.id, error } as Json }
+      : {}),
   };
   await db
     .from("browser_studio_versions")
@@ -189,7 +208,10 @@ async function syncClipState(
     version: {
       ...version,
       clip_status: mapped,
-      clip_storage_path: mapped === "done" ? row.storage_path ?? version.clip_storage_path : version.clip_storage_path,
+      clip_storage_path:
+        mapped === "done"
+          ? (row.storage_path ?? version.clip_storage_path)
+          : version.clip_storage_path,
       clip_media_probe: row.media_probe ? asRecord(row.media_probe) : version.clip_media_probe,
     },
     jobStatus,
@@ -216,7 +238,9 @@ async function signReference(
   }
   let url: string | null = null;
   if (storagePath) {
-    const signed = await db.storage.from(CINEMATIC_REFERENCE_BUCKET).createSignedUrl(storagePath, 3600);
+    const signed = await db.storage
+      .from(CINEMATIC_REFERENCE_BUCKET)
+      .createSignedUrl(storagePath, 3600);
     url = signed.data?.signedUrl ?? null;
   }
   return {
@@ -348,10 +372,13 @@ export async function generateCinematicScene(
   if (input.templateChoice !== "auto" && !CINEMATIC_TEMPLATE_IDS.includes(input.templateChoice)) {
     throw new CinematicSceneError("Choose a valid cinematic template.");
   }
-  if (!CINEMATIC_QUALITY_PRESETS[input.quality]) throw new CinematicSceneError("Choose a valid render quality.");
+  if (!CINEMATIC_QUALITY_PRESETS[input.quality])
+    throw new CinematicSceneError("Choose a valid render quality.");
   if (referenceFile) {
     if (referenceFile.bytes.length > MAX_REFERENCE_BYTES) {
-      throw new CinematicSceneError("The reference image is too large. Upload an image under 6 MB.");
+      throw new CinematicSceneError(
+        "The reference image is too large. Upload an image under 6 MB.",
+      );
     }
     if (!/^image\/(png|jpeg|webp)$/i.test(referenceFile.mimeType)) {
       throw new CinematicSceneError("The reference image must be a PNG, JPEG or WebP file.");
@@ -392,7 +419,11 @@ export async function generateCinematicScene(
     });
     let storagePath: string | null = null;
     try {
-      const { data } = await db.from("assets").select("storage_path").eq("id", uploaded.id).maybeSingle();
+      const { data } = await db
+        .from("assets")
+        .select("storage_path")
+        .eq("id", uploaded.id)
+        .maybeSingle();
       storagePath = (data?.storage_path as string | null) ?? null;
     } catch {
       storagePath = null;
@@ -405,7 +436,9 @@ export async function generateCinematicScene(
       width: uploaded.width,
       height: uploaded.height,
       ...(referenceAnalysis?.analysis ? { analysis: referenceAnalysis.analysis } : {}),
-      ...(referenceAnalysis ? { analysisProvider: referenceAnalysis.provider, analysisModel: referenceAnalysis.model } : {}),
+      ...(referenceAnalysis
+        ? { analysisProvider: referenceAnalysis.provider, analysisModel: referenceAnalysis.model }
+        : {}),
     };
   }
 
@@ -437,7 +470,9 @@ export async function generateCinematicScene(
     .select("id")
     .single();
   if (projectError || !projectRow) {
-    throw new CinematicSceneError(`Could not create the cinematic scene: ${projectError?.message ?? "unknown error"}`);
+    throw new CinematicSceneError(
+      `Could not create the cinematic scene: ${projectError?.message ?? "unknown error"}`,
+    );
   }
   const projectId = String(projectRow.id);
   const standard = standardVersionSize(spec.orientation);
@@ -461,11 +496,16 @@ export async function generateCinematicScene(
     });
   } catch (error) {
     // Do not leave an empty project if version creation/validation fails.
-    await db.from("browser_studio_projects").delete().eq("id", projectId).eq("workspace_id", input.workspaceId);
+    await db
+      .from("browser_studio_projects")
+      .delete()
+      .eq("id", projectId)
+      .eq("workspace_id", input.workspaceId);
     throw error;
   }
   const view = await getCinematicSceneView(db, input.workspaceId, projectId);
-  if (!view) throw new CinematicSceneError("The cinematic scene was created but could not be loaded.");
+  if (!view)
+    throw new CinematicSceneError("The cinematic scene was created but could not be loaded.");
   return view;
 }
 
@@ -478,13 +518,18 @@ export interface UpdateCinematicSceneInput {
   name?: string;
 }
 
-async function loadOwnedProject(db: DB, workspaceId: string, sceneId: string): Promise<{ project: StudioProjectRow; version: StudioVersionRow }> {
+async function loadOwnedProject(
+  db: DB,
+  workspaceId: string,
+  sceneId: string,
+): Promise<{ project: StudioProjectRow; version: StudioVersionRow }> {
   if (!UUID.test(sceneId)) throw new CinematicSceneError("That cinematic scene is invalid.");
   const bundle = await getStudioProject(db, workspaceId, sceneId);
   if (!bundle || bundle.project.kind !== CINEMATIC_SCENE_KIND) {
     throw new CinematicSceneError("That cinematic scene no longer exists.");
   }
-  if (!bundle.currentVersion) throw new CinematicSceneError("The cinematic scene has no saved version. Generate it again.");
+  if (!bundle.currentVersion)
+    throw new CinematicSceneError("The cinematic scene has no saved version. Generate it again.");
   return { project: bundle.project, version: bundle.currentVersion };
 }
 
@@ -541,7 +586,8 @@ async function saveSpecVersion(
     })
     .eq("id", input.project.id)
     .eq("workspace_id", input.workspaceId);
-  if (error) throw new CinematicSceneError(`Could not update the cinematic scene: ${error.message}`);
+  if (error)
+    throw new CinematicSceneError(`Could not update the cinematic scene: ${error.message}`);
   return version;
 }
 
@@ -569,7 +615,8 @@ export async function updateCinematicScene(
     });
   }
   const view = await getCinematicSceneView(db, input.workspaceId, input.sceneId);
-  if (!view) throw new CinematicSceneError("The cinematic scene was saved but could not be loaded.");
+  if (!view)
+    throw new CinematicSceneError("The cinematic scene was saved but could not be loaded.");
   return view;
 }
 
@@ -587,7 +634,8 @@ export async function queueCinematicSceneRender(
   input: QueueCinematicRenderInput,
 ): Promise<CinematicSceneView> {
   const { project, version } = await loadOwnedProject(db, input.workspaceId, input.sceneId);
-  if (!CINEMATIC_QUALITY_PRESETS[input.quality]) throw new CinematicSceneError("Choose a valid render quality.");
+  if (!CINEMATIC_QUALITY_PRESETS[input.quality])
+    throw new CinematicSceneError("Choose a valid render quality.");
   const parsed = safeParseCinematicSceneSpec(input.spec);
   if (!parsed.ok) throw new CinematicSceneError(parsed.error);
   const spec = parsed.spec;
@@ -600,10 +648,18 @@ export async function queueCinematicSceneRender(
   }
   // A render for the current version may still be running.
   const current = specFromVersion(version);
-  const sameSpec = current && JSON.stringify({ ...current, quality: input.quality }) === JSON.stringify({ ...spec, quality: input.quality });
+  const sameSpec =
+    current &&
+    JSON.stringify({ ...current, quality: input.quality }) ===
+      JSON.stringify({ ...spec, quality: input.quality });
   const synced = await syncClipState(db, input.workspaceId, version);
-  if (sameSpec && (synced.version.clip_status === "queued" || synced.version.clip_status === "rendering")) {
-    throw new CinematicSceneError("This version is already rendering. Wait for it to finish before queuing another render.");
+  if (
+    sameSpec &&
+    (synced.version.clip_status === "queued" || synced.version.clip_status === "rendering")
+  ) {
+    throw new CinematicSceneError(
+      "This version is already rendering. Wait for it to finish before queuing another render.",
+    );
   }
   const effective: CinematicSceneSpec = { ...spec, quality: input.quality };
   const compiled = compileCinematicScene(effective, { quality: input.quality });
@@ -649,9 +705,13 @@ export async function queueCinematicSceneRender(
     })
     .eq("id", targetVersion.id)
     .eq("workspace_id", input.workspaceId);
-  if (error) throw new CinematicSceneError(`The render was queued but could not be recorded: ${error.message}`);
+  if (error)
+    throw new CinematicSceneError(
+      `The render was queued but could not be recorded: ${error.message}`,
+    );
   const view = await getCinematicSceneView(db, input.workspaceId, input.sceneId);
-  if (!view) throw new CinematicSceneError("The render was queued but the scene could not be loaded.");
+  if (!view)
+    throw new CinematicSceneError("The render was queued but the scene could not be loaded.");
   return view;
 }
 
@@ -691,7 +751,11 @@ export async function sendCinematicSceneToProduction(
     // skip the separate multi-frame studio inspection so hand-off stays quick.
     inspect: false,
   });
-  return { runId: result.runId, productionProjectId: result.productionProjectId, versionId: synced.version.id };
+  return {
+    runId: result.runId,
+    productionProjectId: result.productionProjectId,
+    versionId: synced.version.id,
+  };
 }
 
 /** Live-preview HTML for the studio iframe (always low resolution, never a saved render). */
@@ -702,7 +766,8 @@ export async function getCinematicPreviewHtml(
 ): Promise<{ html: string; versionId: string } | null> {
   if (!UUID.test(sceneId)) return null;
   const bundle = await getStudioProject(db, workspaceId, sceneId);
-  if (!bundle || bundle.project.kind !== CINEMATIC_SCENE_KIND || !bundle.currentVersion) return null;
+  if (!bundle || bundle.project.kind !== CINEMATIC_SCENE_KIND || !bundle.currentVersion)
+    return null;
   const spec = specFromVersion(bundle.currentVersion);
   if (!spec) return null;
   const built = buildCinematicPreviewHtml(spec);
@@ -712,7 +777,14 @@ export async function getCinematicPreviewHtml(
 /** Minimal wrapper around the existing browser job insert (keeps provider/engine wiring explicit). */
 async function createBrowserJob(
   db: DB,
-  input: { workspaceId: string; html: string; width: number; height: number; fps: number; durationInFrames: number },
+  input: {
+    workspaceId: string;
+    html: string;
+    width: number;
+    height: number;
+    fps: number;
+    durationInFrames: number;
+  },
 ): Promise<{ id: string }> {
   const { createBrowserRenderJob } = await import("@/lib/browser-render/service");
   const job = await createBrowserRenderJob(db, {

@@ -63,10 +63,14 @@ function concatBytes(...parts: Uint8Array[]): Uint8Array {
 
 describe("visual frame statistics (pure)", () => {
   it("treats flat black and flat colour frames as blank", () => {
-    const black = analyzeVisualFrame(rgb(Array.from({ length: 64 }, (): [number, number, number] => [0, 0, 0])));
+    const black = analyzeVisualFrame(
+      rgb(Array.from({ length: 64 }, (): [number, number, number] => [0, 0, 0])),
+    );
     expect(black).toEqual({ meanLuma: 0, lumaStdDev: 0, nonBlank: false });
 
-    const grey = analyzeVisualFrame(rgb(Array.from({ length: 36 }, (): [number, number, number] => [128, 128, 128])));
+    const grey = analyzeVisualFrame(
+      rgb(Array.from({ length: 36 }, (): [number, number, number] => [128, 128, 128])),
+    );
     expect(grey.meanLuma).toBe(128);
     expect(grey.lumaStdDev).toBe(0);
     expect(grey.nonBlank).toBe(false);
@@ -104,7 +108,9 @@ describe("visual frame statistics (pure)", () => {
   });
 
   it("weights channels with Rec. 709 coefficients", () => {
-    const red = analyzeVisualFrame(rgb(Array.from({ length: 10 }, (): [number, number, number] => [255, 0, 0])));
+    const red = analyzeVisualFrame(
+      rgb(Array.from({ length: 10 }, (): [number, number, number] => [255, 0, 0])),
+    );
     expect(red.meanLuma).toBe(54.21);
     expect(red.nonBlank).toBe(false);
   });
@@ -117,25 +123,38 @@ describe("visual frame statistics (pure)", () => {
 
 describe("frame difference and ratio helpers (pure)", () => {
   it("computes mean absolute per-channel RGB differences", () => {
-    const black = rgb([[0, 0, 0], [0, 0, 0]]);
-    const white = rgb([[255, 255, 255], [255, 255, 255]]);
+    const black = rgb([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+    const white = rgb([
+      [255, 255, 255],
+      [255, 255, 255],
+    ]);
     expect(meanAbsoluteRgbDiff(black, black)).toBe(0);
     expect(meanAbsoluteRgbDiff(black, white)).toBe(255);
 
-    const halfChanged = rgb([[255, 255, 255], [0, 0, 0]]);
+    const halfChanged = rgb([
+      [255, 255, 255],
+      [0, 0, 0],
+    ]);
     expect(meanAbsoluteRgbDiff(black, halfChanged)).toBe(127.5);
 
-    const grey = rgb([[10, 20, 30], [40, 50, 60]]);
-    const other = rgb([[0, 20, 20], [50, 50, 70]]);
+    const grey = rgb([
+      [10, 20, 30],
+      [40, 50, 60],
+    ]);
+    const other = rgb([
+      [0, 20, 20],
+      [50, 50, 70],
+    ]);
     // |10| + |0| + |10| + |10| + |0| + |10| = 40 over 6 channels.
     expect(meanAbsoluteRgbDiff(grey, other)).toBeCloseTo(40 / 6, 5);
   });
 
   it("rejects mismatched or empty frames", () => {
     expect(() => meanAbsoluteRgbDiff(new Uint8Array(0), new Uint8Array(0))).toThrow(/equal size/);
-    expect(
-      () => meanAbsoluteRgbDiff(new Uint8Array(3), new Uint8Array(6)),
-    ).toThrow(/equal size/);
+    expect(() => meanAbsoluteRgbDiff(new Uint8Array(3), new Uint8Array(6))).toThrow(/equal size/);
   });
 
   it("normalises, clamps and sorts sampling ratios", () => {
@@ -251,14 +270,19 @@ describe.skipIf(!hasTools)("visual integrity (real ffmpeg fixtures)", () => {
 
   it("flags every sampled frame of a black video as blank_frame", async () => {
     const file = makeVideo(dir, "black", ["-f", "lavfi", "-i", "color=c=black:s=160x90:r=30:d=6"]);
-    const result = await validateVisualIntegrity(file, { ffmpegPath: FFMPEG, ffprobePath: FFPROBE });
+    const result = await validateVisualIntegrity(file, {
+      ffmpegPath: FFMPEG,
+      ffprobePath: FFPROBE,
+    });
 
     expect(result.ok).toBe(false);
     const codes = errorCodes(result);
     expect(codes.filter((code) => code === "blank_frame")).toHaveLength(5);
     expect(codes).toContain("static_video");
     expect(result.frames.every((frame) => !frame.nonBlank)).toBe(true);
-    expect(result.frames.every((frame) => frame.meanLuma === 0 && frame.lumaStdDev === 0)).toBe(true);
+    expect(result.frames.every((frame) => frame.meanLuma === 0 && frame.lumaStdDev === 0)).toBe(
+      true,
+    );
     expect(result.motion.progressed).toBe(false);
     expect(result.motion.maxDiff).toBe(0);
     expect(result.motion.identicalPairs).toBe(4);
@@ -271,7 +295,10 @@ describe.skipIf(!hasTools)("visual integrity (real ffmpeg fixtures)", () => {
       "-i",
       "color=c=0x3060c0:s=160x90:r=30:d=6",
     ]);
-    const result = await validateVisualIntegrity(file, { ffmpegPath: FFMPEG, ffprobePath: FFPROBE });
+    const result = await validateVisualIntegrity(file, {
+      ffmpegPath: FFMPEG,
+      ffprobePath: FFPROBE,
+    });
 
     expect(result.ok).toBe(false);
     const codes = errorCodes(result);
@@ -289,7 +316,10 @@ describe.skipIf(!hasTools)("visual integrity (real ffmpeg fixtures)", () => {
       "-i",
       "smptebars=s=160x90:r=30:d=6",
     ]);
-    const result = await validateVisualIntegrity(file, { ffmpegPath: FFMPEG, ffprobePath: FFPROBE });
+    const result = await validateVisualIntegrity(file, {
+      ffmpegPath: FFMPEG,
+      ffprobePath: FFPROBE,
+    });
 
     expect(result.ok).toBe(false);
     expect(errorCodes(result)).toEqual(["static_video"]);
@@ -315,7 +345,10 @@ describe.skipIf(!hasTools)("visual integrity (real ffmpeg fixtures)", () => {
       "-map",
       "[v]",
     ]);
-    const result = await validateVisualIntegrity(file, { ffmpegPath: FFMPEG, ffprobePath: FFPROBE });
+    const result = await validateVisualIntegrity(file, {
+      ffmpegPath: FFMPEG,
+      ffprobePath: FFPROBE,
+    });
 
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
@@ -628,10 +661,9 @@ describe.skipIf(!hasTools)("render worker records integrity and QA stills in med
 
     expect(outcome).toMatchObject({ status: "succeeded", jobId: JOB });
     // Main outputs are still uploaded; no QA still reached storage.
-    expect(uploads.filter((upload) => upload.bucket === "renders").map((upload) => upload.path)).toEqual([
-      `${WS}/${JOB}.mp4`,
-      `${WS}/${JOB}.png`,
-    ]);
+    expect(
+      uploads.filter((upload) => upload.bucket === "renders").map((upload) => upload.path),
+    ).toEqual([`${WS}/${JOB}.mp4`, `${WS}/${JOB}.png`]);
     expect(uploads.filter((upload) => upload.bucket === QA_FRAMES_BUCKET)).toHaveLength(0);
 
     // Failures are logged as warnings (one per frame), not raised.

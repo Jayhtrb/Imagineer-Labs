@@ -91,6 +91,7 @@ This document separates **verified results** (from real runs, rendered files, st
 ## 2. Files, services and database changes
 
 **New**
+
 - `apps/web/src/lib/production/timing.ts`, `timing.test.ts`
 - `services/browser-renderer/src/inspect.ts`, `inspect.test.ts`
 - `services/render-worker/src/audio-integrity.ts`, `audio-integrity.test.ts`
@@ -101,6 +102,7 @@ This document separates **verified results** (from real runs, rendered files, st
 - This document.
 
 **Modified**
+
 - `packages/production/src/schema.ts` — scene direction/technique fields, storyboard timing schema.
 - `apps/web/src/lib/production/planner.ts` — Director schema/prompt, timing estimates + timing-editor revision, per-technique stage builder, image scoping/diversity, storyboard timing/direction.
 - `apps/web/src/lib/production/capabilities.ts` — narration timing guard/reconciliation, scoped images, per-scene Browser Studio kinds/Huashu grammars, QA gate expansion, delivery quality metadata.
@@ -113,6 +115,7 @@ This document separates **verified results** (from real runs, rendered files, st
 - README (Wave 1.3 link).
 
 **Database migration** `20261226000000_production_intelligence.sql` (applied to the hosted Supabase project; recorded in `supabase_migrations.schema_migrations` as `20261226000000|production_intelligence`):
+
 - `browser_render_jobs.engine` check constraint now allows `studio_inspect` in addition to `browser_scene`, `hyperframes`, `studio_preview`.
 - No new tables/columns: timing lives in storyboard JSON + narration stage output; final integrity findings live in `render_jobs.media_probe` (jsonb); QA uses existing `production_runs`/`production_stages`/`deliverables` state.
 
@@ -147,10 +150,10 @@ All three acceptance formats were started as **Autopilot without a blueprint** t
 - **Usage/cost:** 6 usage records (OpenAI `gpt-4.1-mini`, ElevenLabs `eleven_multilingual_v2`), 7,119 input / 2,694 output tokens, 122 voice characters; all 6 unpriced (`costUsd: null`); stage timing 207.6 s.
 
 **Iterations for this format (not counted as acceptance):**
+
 - `df23017b-…` failed: scene 3 Browser Studio generation rejected by the Studio builder because its JS referenced an external `http://` scheme (the SVG namespace/comments false-rejection fixed in §1.2/§4); cancelled/replaced.
 - `7a49ff10-…` (2-Browser-Studio-scene plan) failed on scene 3 after two repairs: persistent off-screen/frozen SVG text; a retry was interrupted by a worker restart (`stage.recovered`) and the run was later canceled when a second attempt timed out on AI scene generation. Its plan/segments illustrate why a single AI Browser Studio scene + two Huashu scene clips is the more reliable educational configuration.
 - The final run's first render failed QA on `visual_integrity` (`blank_frame` at 35% = frame 126, a single uniform frame at the scene-2 clip boundary) and `animation_progression`; after refining the visual validator to report an isolated interior blank sample as an explicit warning (and only that case), the **render stage was regenerated** (scenes were not re-rendered) and QA + delivery passed. This is a genuine deliberate failure→targeted validation→recovery demonstration, alongside the visual failure demo in §3.4.
-
 
 ### 3.3 Documentary — cinematic scenes, narration, generated imagery, transitions
 
@@ -166,14 +169,14 @@ All three acceptance formats were started as **Autopilot without a blueprint** t
 ### 3.4 Audio-continuity regression and deliberate failures
 
 **Deliberately induced visual rendering failure + AI multi-frame repair** (`wave1-3-autopilot.ts visual-failure-demo`; output `/tmp/wave13-visual-failure-demo.json`):
+
 - Created project `b4cd414a-fb26-44ed-9022-4d6383f5f14d` ("Visual failure demo — deliberately blank scene") from the stick-figure template and saved manual version `a1437f3a-cabe-4ff1-866a-602ec4de5a78` with a full-bleed dark stage and a no-op `STUDIO.onFrame` (no visible text, no moving content).
 - **Detection (before):** multi-frame `studio_inspect` returned `ok=false` with **11 errors** across 5 sampled frames: `blank_frame x5`, `no_visual_content x5`, `frozen_animation` (motion max mean diff 0, 0.00% changed cells), summary "Studio inspection failed…". The project was flagged; a naive "frame exists" check would have been fooled.
 - **Recovery:** switched the project to AI control and ran the Browser Studio Agent edit on the broken version with a brief to create a visible 4 s kinetic-typography scene ("HABITS COMPOUND", warm palette, animation across the whole duration). Agent run `0c3524c3-6947-4972-b47e-0f0f33617873` produced version `ad8a73de-09e8-4cb0-be98-2105db70ae6b` with **1 inspection, 0 repairs**.
 - **Re-inspection (after):** `ok=true`; 5 frames at 4/18/35/62/90%; all non-blank; **motion progressed** (max mean diff 4.09/255, max changed cells 8.68%); 0 defects; text overflow/offscreen/tiny all 0; `frames` stored under `687e1f2e-…/dc3ac9e7-…-f{0..4}.png`. Report notes safe margins, headline landing by ~0.7 s, no `opacity:0` on main composition, and the 5-frame inspection limitations.
 
-
-
 **Deliberately corrupted audio assembly demo** (`services/render-worker/scripts/wave1-3-audio-failure-demo.ts`, real ffmpeg fixtures; output `/tmp/wave13-audio-failure-demo.json`):
+
 - Injected failure: the assembled MP4's audio stream ends at **2.5 s** while video continues to 6 s; expected narration windows are 0.3–2.2 s and 3.2–5.2 s.
 - Detection: `audioIntegrity.ok=false`; 4 errors — `audio_ends_early` (audio ends 2.50 s vs expected narration end 5.20 s), `audio_truncated` (audio ends 3.50 s before video), `narration_missing` (second window 3.20–5.20 s silent/ended), `narration_truncated` (last audible 2.20 s vs expected 5.20 s); coverage ratio 0.487; unexpected silent window 3.20–5.20 s; intentional silences only before/between/after expected windows.
 - Appropriate recovery/rejection: QA's `audio_continuity`, `audio_duration_alignment` and `subtitle_timing` would fail this render (audio integrity ok=false) — the job may render, but delivery is blocked. Re-muxing the same video with the complete narration track yields `ok=true`, coverage 1.0, 0 errors, 0 warnings and intentional trailing silence only after the last narration (5.2–6.0 s) — silence is not misclassified as loss.
@@ -202,7 +205,6 @@ All three acceptance formats were started as **Autopilot without a blueprint** t
 - **New/updated tests specific to Wave 1.3:** `timing.test.ts` (59: estimator/pause/CJK, budgets, allocation, reconciliation, tolerance/overrun, report statuses/unknown), `timing` integration into planner/narration verified by the live runs; `inspect.test.ts` (27) including Wave 1.3 regressions; `audio-integrity.test.ts` (18) with deliberately corrupted audio; `visual-integrity.test.ts` (19) with black/static/cut/isolated-blank fixtures; `html.test.ts` (19) with SVG namespace allowed, comments ignored for URL screening, executable URL strings still rejected; `agent.test.ts` (3) repair-loop tests remain green.
 - **Live verification:** three real Autopilot runs awaiting_review (explainer, documentary, educational) with actual MP4s, extracted frames, audio/subtitle probes; QA outcomes/checks inspected; visual failure detected and repaired; corrupted audio detected and re-muxed; worker restart/recovery observed (`stage.recovered`); no fake scores/checks: unverified items are explicit warnings (unmeasured engine-clip text, mixed-boundary transitions, isolated blank sample) and failures block delivery.
 - **Commands run:** `pnpm --filter @imagineer/web test`, `pnpm --filter @imagineer/production test`, `pnpm --filter @imagineer/browser-renderer test`, `pnpm --filter @imagineer/render-worker test`, each workspace `typecheck`/`lint`, `pnpm --filter @imagineer/web build`, plus the Wave 1.3 driver commands and failure demos. Migration `20261226000000_production_intelligence.sql` applied and checked via `pg_get_constraintdef`.
-
 
 ---
 

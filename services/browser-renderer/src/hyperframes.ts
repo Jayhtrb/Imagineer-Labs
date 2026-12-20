@@ -105,8 +105,7 @@ export function renderHyperframes(options: HyperframesRenderOptions): Promise<{
         HYPERFRAMES_NO_TELEMETRY: "1",
         DO_NOT_TRACK: "1",
         HYPERFRAMES_FFMPEG_PATH: config.FFMPEG_PATH,
-        HYPERFRAMES_FFPROBE_PATH:
-          config.FFPROBE_PATH ?? process.env.FFPROBE_PATH ?? "ffprobe",
+        HYPERFRAMES_FFPROBE_PATH: config.FFPROBE_PATH ?? process.env.FFPROBE_PATH ?? "ffprobe",
         PRODUCER_RESTRICT_PAGE_NETWORK: "true",
         ...(config.HYPERFRAMES_BROWSER_PATH
           ? { HYPERFRAMES_BROWSER_PATH: config.HYPERFRAMES_BROWSER_PATH }
@@ -151,9 +150,7 @@ export function renderHyperframes(options: HyperframesRenderOptions): Promise<{
       });
       child.on("error", (error) => {
         fail(
-          new HyperframesRenderError(
-            `Could not start HyperFrames (${command}): ${error.message}`,
-          ),
+          new HyperframesRenderError(`Could not start HyperFrames (${command}): ${error.message}`),
         );
       });
       child.on("close", (code) => {

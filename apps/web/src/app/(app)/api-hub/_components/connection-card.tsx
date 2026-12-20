@@ -146,7 +146,7 @@ export function ConnectionCard({
             {models.map((model) => (
               <li
                 key={model}
-                className="rounded-md border border-border neo-field px-2 py-1 font-mono text-[11px] text-foreground/80"
+                className="rounded-md border border-border px-2 py-1 font-mono text-[11px] text-foreground/80 neo-field"
               >
                 {model}
               </li>

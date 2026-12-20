@@ -649,8 +649,8 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
   // the selected production-grade engines. When image generation is also
   // selected and there is room, reserve one scene for a generated still so a
   // production can visibly mix a browser engine with an image-led scene.
-  const sceneEngineIds = [...selection.keys()].filter(
-    (id) => (SCENE_ENGINE_IDS as readonly string[]).includes(id),
+  const sceneEngineIds = [...selection.keys()].filter((id) =>
+    (SCENE_ENGINE_IDS as readonly string[]).includes(id),
   );
   const sceneStageKeys: string[] = [];
   if (sceneEngineIds.length > 0) {
@@ -719,6 +719,30 @@ export function resolveBlueprint(input: ResolveBlueprintInput): ProductionBluepr
     true,
     {},
   );
+  // Batch 1 optional agent/tool sidecars: selected only when the Director
+  // requests them; they run after delivery so an auxiliary enrichment task
+  // never blocks the core video pipeline (their failures are soft).
+  const sidecarStages: Array<{ capability: string; key: string; title: string }> = [
+    { capability: "hermes.execute", key: "hermes_task", title: "Hermes autonomous task" },
+    {
+      capability: "cli-anything.execute",
+      key: "app_automation",
+      title: "CLI-Anything application automation",
+    },
+    { capability: "baku.render", key: "baku_scene", title: "Baku 3D scene" },
+    {
+      capability: "rigby2d.animate",
+      key: "character_animation",
+      title: "Rigby2D character animation",
+    },
+  ];
+  for (const sidecar of sidecarStages) {
+    if (!selection.has(sidecar.capability)) continue;
+    pushStage(sidecar.key, "research", sidecar.title, sidecar.capability, ["delivery"], false, {});
+    notes.push(
+      `Optional enrichment stage "${sidecar.title}" runs after delivery; it is not required for the final video and its failure is recorded in stage output without aborting the core pipeline.`,
+    );
+  }
 
   // 9. Cost estimate from configured prices only.
   const cost = estimateBlueprintCost({

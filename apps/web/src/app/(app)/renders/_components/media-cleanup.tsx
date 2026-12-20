@@ -87,18 +87,36 @@ export function MediaCleanup({
   const videoItems = useMemo(() => items.filter((item) => item.category === "video"), [items]);
   const imageItems = useMemo(() => items.filter((item) => item.category === "image"), [items]);
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + item.bytes, 0), [items]);
-  const videoBytes = useMemo(() => videoItems.reduce((sum, item) => sum + item.bytes, 0), [videoItems]);
-  const imageBytes = useMemo(() => imageItems.reduce((sum, item) => sum + item.bytes, 0), [imageItems]);
+  const videoBytes = useMemo(
+    () => videoItems.reduce((sum, item) => sum + item.bytes, 0),
+    [videoItems],
+  );
+  const imageBytes = useMemo(
+    () => imageItems.reduce((sum, item) => sum + item.bytes, 0),
+    [imageItems],
+  );
 
-  const selectedItems = useMemo(() => items.filter((item) => selected.has(item.key)), [items, selected]);
-  const selectedBytes = useMemo(() => selectedItems.reduce((sum, item) => sum + item.bytes, 0), [selectedItems]);
+  const selectedItems = useMemo(
+    () => items.filter((item) => selected.has(item.key)),
+    [items, selected],
+  );
+  const selectedBytes = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.bytes, 0),
+    [selectedItems],
+  );
   const pendingItems = useMemo(
     () => (pendingKeys ? items.filter((item) => pendingKeys.includes(item.key)) : []),
     [items, pendingKeys],
   );
-  const pendingBytes = useMemo(() => pendingItems.reduce((sum, item) => sum + item.bytes, 0), [pendingItems]);
+  const pendingBytes = useMemo(
+    () => pendingItems.reduce((sum, item) => sum + item.bytes, 0),
+    [pendingItems],
+  );
   const visibleSections = useMemo(
-    () => SECTIONS.map((section) => ({ ...section, items: items.filter(section.match) })).filter((section) => section.items.length > 0),
+    () =>
+      SECTIONS.map((section) => ({ ...section, items: items.filter(section.match) })).filter(
+        (section) => section.items.length > 0,
+      ),
     [items],
   );
 
@@ -112,7 +130,8 @@ export function MediaCleanup({
   }
 
   function toggleSection(sectionItems: MediaCleanupItem[]) {
-    const allSelected = sectionItems.length > 0 && sectionItems.every((item) => selected.has(item.key));
+    const allSelected =
+      sectionItems.length > 0 && sectionItems.every((item) => selected.has(item.key));
     setSelected((current) => {
       const next = new Set(current);
       for (const item of sectionItems) {
@@ -129,7 +148,11 @@ export function MediaCleanup({
 
   function selectOlderThan30Days() {
     const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
-    setSelected(new Set(items.filter((item) => new Date(item.createdAt).getTime() < cutoff).map((item) => item.key)));
+    setSelected(
+      new Set(
+        items.filter((item) => new Date(item.createdAt).getTime() < cutoff).map((item) => item.key),
+      ),
+    );
   }
 
   function requestDelete(keys: string[]) {
@@ -173,51 +196,80 @@ export function MediaCleanup({
               <HardDrive className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-[18px] font-extrabold tracking-[-0.01em] text-foreground">Stored media</h2>
+              <h2 className="text-[18px] font-extrabold tracking-[-0.01em] text-foreground">
+                Stored media
+              </h2>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-                Delete old renders, studio clips and generated frames to free workspace storage. Only the files you select are
-                removed — projects, compositions and scene specs stay editable and can be rendered again.
+                Delete old renders, studio clips and generated frames to free workspace storage.
+                Only the files you select are removed — projects, compositions and scene specs stay
+                editable and can be rendered again.
               </p>
             </div>
           </div>
           <dl className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-[16px] border border-border bg-white/55 px-3 py-2">
-              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">Total</dt>
-              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">{formatBytes(totalBytes)}</dd>
+              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">
+                Total
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">
+                {formatBytes(totalBytes)}
+              </dd>
             </div>
             <div className="rounded-[16px] border border-border bg-white/55 px-3 py-2">
-              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">Videos</dt>
-              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">{formatBytes(videoBytes)}</dd>
-              <dd className="text-[10px] text-subtle">{videoItems.length} file{videoItems.length === 1 ? "" : "s"}</dd>
+              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">
+                Videos
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">
+                {formatBytes(videoBytes)}
+              </dd>
+              <dd className="text-[10px] text-subtle">
+                {videoItems.length} file{videoItems.length === 1 ? "" : "s"}
+              </dd>
             </div>
             <div className="rounded-[16px] border border-border bg-white/55 px-3 py-2">
-              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">Stills</dt>
-              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">{formatBytes(imageBytes)}</dd>
-              <dd className="text-[10px] text-subtle">{imageItems.length} frame{imageItems.length === 1 ? "" : "s"}</dd>
+              <dt className="text-[10px] font-bold tracking-[0.12em] text-subtle uppercase">
+                Stills
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">
+                {formatBytes(imageBytes)}
+              </dd>
+              <dd className="text-[10px] text-subtle">
+                {imageItems.length} frame{imageItems.length === 1 ? "" : "s"}
+              </dd>
             </div>
           </dl>
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-subtle">
           Covers the <code className="rounded bg-black/5 px-1">renders</code> and{" "}
-          <code className="rounded bg-black/5 px-1">browser-renders</code> buckets (posters and subtitles included with their
-          video). Image assets and voice takes are managed from their own libraries.
+          <code className="rounded bg-black/5 px-1">browser-renders</code> buckets (posters and
+          subtitles included with their video). Image assets and voice takes are managed from their
+          own libraries.
         </p>
       </section>
 
       {!canDelete && (
         <div className="flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-relaxed text-amber-800">
           <ShieldAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          <span>Only workspace owners and admins can delete stored media. You can still see what is taking up space.</span>
+          <span>
+            Only workspace owners and admins can delete stored media. You can still see what is
+            taking up space.
+          </span>
         </div>
       )}
 
       {notice && (
-        <div role="status" className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900">
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900"
+        >
           {notice}
         </div>
       )}
       {error && (
-        <div role="alert" className="rounded-2xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-800">
+        <div
+          role="alert"
+          className="rounded-2xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-800"
+        >
           {error}
         </div>
       )}
@@ -227,10 +279,12 @@ export function MediaCleanup({
           <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-500/10 text-emerald-700">
             <CheckSquare className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h3 className="mt-3 text-base font-extrabold text-foreground">Nothing stored to clean up</h3>
+          <h3 className="mt-3 text-base font-extrabold text-foreground">
+            Nothing stored to clean up
+          </h3>
           <p className="mt-1 max-w-md text-sm text-muted">
-            There are no rendered videos, studio clips or generated preview frames in this workspace. New renders will appear
-            here when they finish.
+            There are no rendered videos, studio clips or generated preview frames in this
+            workspace. New renders will appear here when they finish.
           </p>
         </section>
       ) : (
@@ -296,7 +350,9 @@ export function MediaCleanup({
                           {section.items.length} · {formatBytes(sectionBytes)}
                         </span>
                       </h3>
-                      <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-muted">{section.description}</p>
+                      <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-muted">
+                        {section.description}
+                      </p>
                     </div>
                   </div>
                   {canDelete && (
@@ -327,7 +383,10 @@ export function MediaCleanup({
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-foreground" title={item.title}>
+                        <p
+                          className="truncate text-sm font-bold text-foreground"
+                          title={item.title}
+                        >
                           {item.title}
                         </p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
@@ -401,7 +460,9 @@ export function MediaCleanup({
               {pendingItems.slice(0, 6).map((item) => (
                 <li key={item.key} className="flex items-center justify-between gap-3">
                   <span className="truncate">{item.title}</span>
-                  <span className="flex-shrink-0 text-subtle tabular-nums">{formatBytes(item.bytes)}</span>
+                  <span className="flex-shrink-0 text-subtle tabular-nums">
+                    {formatBytes(item.bytes)}
+                  </span>
                 </li>
               ))}
               {pendingItems.length > 6 && (
@@ -409,9 +470,10 @@ export function MediaCleanup({
               )}
             </ul>
             <p className="mt-3 text-xs leading-relaxed text-muted">
-              This removes the stored file(s) and their entries from Renders, production asset lists, studio clip/preview
-              references and the asset registry. Existing compositions, scenes and Browser Studio projects stay editable and
-              can be rendered again. If a production used one of these files, that deliverable link will stop working. This
+              This removes the stored file(s) and their entries from Renders, production asset
+              lists, studio clip/preview references and the asset registry. Existing compositions,
+              scenes and Browser Studio projects stay editable and can be rendered again. If a
+              production used one of these files, that deliverable link will stop working. This
               cannot be undone.
             </p>
             <div className="mt-5 flex justify-end gap-2">
@@ -425,7 +487,13 @@ export function MediaCleanup({
               >
                 Cancel
               </Button>
-              <Button type="button" variant="danger" size="sm" disabled={deleting} onClick={confirmDelete}>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={deleting}
+                onClick={confirmDelete}
+              >
                 {deleting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Deleting…

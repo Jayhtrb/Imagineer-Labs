@@ -1,4 +1,9 @@
-import { directorMessageText, type DirectorCompletion, type DirectorLLM, type DirectorMessage } from "./llm";
+import {
+  directorMessageText,
+  type DirectorCompletion,
+  type DirectorLLM,
+  type DirectorMessage,
+} from "./llm";
 import { PLATFORM_PRESETS, type PlatformId } from "./presets";
 
 /**

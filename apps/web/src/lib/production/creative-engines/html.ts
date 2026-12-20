@@ -5,6 +5,11 @@ import { HUASHU_RUNTIME_JS } from "./vendor/huashu-runtime";
 import { RUNTIME_JS as PAPERCRAFT_RUNTIME_JS } from "./vendor/papercraft-runtime";
 import { RUNTIME_JS as LINEART_RUNTIME_JS } from "./vendor/lineart-runtime";
 import { GSAP_JS } from "./vendor/gsap-runtime";
+import {
+  buildExplainerSceneHtml,
+  explainerAspectFor,
+  listExplainerStyles,
+} from "@/lib/explainer-video/styles";
 
 export interface SceneContent {
   title: string;
@@ -26,6 +31,8 @@ export interface SceneRenderOverrides {
   chart?: unknown;
   /** Papercraft palette override. */
   palette?: Record<string, unknown>;
+  /** Explainer Video style id override (engine explainer.video). */
+  styleId?: string;
 }
 
 export interface BuiltSceneHtml {
@@ -57,7 +64,12 @@ function secondsLabel(frames: number, fps: number): number {
   return Math.round((frames / fps) * 1000) / 1000;
 }
 
-const HUASHU_GRAMMARS = ["y5_kinetic_type", "y3_whiteboard", "t1_3b1b", "t3_finance_chart"] as const;
+const HUASHU_GRAMMARS = [
+  "y5_kinetic_type",
+  "y3_whiteboard",
+  "t1_3b1b",
+  "t3_finance_chart",
+] as const;
 
 function huashuSpec(content: SceneContent, overrides: SceneRenderOverrides) {
   const duration = secondsLabel(content.durationInFrames, content.fps);
@@ -93,7 +105,11 @@ function huashuSpec(content: SceneContent, overrides: SceneRenderOverrides) {
   } else if (grammar === "t1_3b1b") {
     cues.push({ at: 0.12, kind: "title", text: headline });
     if (narration) {
-      cues.push({ at: Math.max(0.7, duration * 0.42), kind: "point", text: clipText(narration, 80) });
+      cues.push({
+        at: Math.max(0.7, duration * 0.42),
+        kind: "point",
+        text: clipText(narration, 80),
+      });
     }
   } else {
     // t3_finance_chart: caller must supply data.series via overrides.chart; if
@@ -185,6 +201,44 @@ function lineartHtml(content: SceneContent, overrides: SceneRenderOverrides): Bu
   };
 }
 
+function explainerVideoHtml(
+  content: SceneContent,
+  overrides: SceneRenderOverrides,
+): BuiltSceneHtml {
+  const aspect = explainerAspectFor(content.width, content.height);
+  const styles = listExplainerStyles().filter(
+    (style) => style.supports.length === 0 || style.supports.includes(aspect),
+  );
+  if (styles.length === 0) {
+    throw new Error(
+      "Explainer Video styles are not vendored (expected vendor/batch2/explainer-video/styles).",
+    );
+  }
+  const requested = overrides.styleId?.trim();
+  let styleId: string;
+  if (requested) {
+    const match = styles.find((style) => style.id === requested);
+    if (!match) {
+      throw new Error(`Unknown Explainer Video style "${requested}" for ${aspect}.`);
+    }
+    styleId = match.id;
+  } else {
+    styleId = styles[content.sceneIndex % styles.length]!.id;
+  }
+  const durationSeconds = secondsLabel(content.durationInFrames, content.fps);
+  const built = buildExplainerSceneHtml({
+    styleId,
+    aspect,
+    durationSeconds,
+  });
+  return {
+    engine: "explainer.video",
+    html: built.html,
+    htmlBytes: Buffer.byteLength(built.html),
+    details: built.details,
+  };
+}
+
 function hyperframesHtml(content: SceneContent): BuiltSceneHtml {
   const duration = secondsLabel(content.durationInFrames, content.fps);
   const title = clipText(content.headline || content.title, 56);
@@ -237,7 +291,9 @@ export function buildSceneHtml(
         ? papercraftHtml(content, overrides)
         : engine === "lineart.animation"
           ? lineartHtml(content, overrides)
-          : hyperframesHtml(content);
+          : engine === "explainer.video"
+            ? explainerVideoHtml(content, overrides)
+            : hyperframesHtml(content);
   if (built.htmlBytes > 10 * 1024 * 1024) {
     throw new Error(
       `Generated scene HTML is ${(built.htmlBytes / 1024 / 1024).toFixed(1)} MB (limit 10 MB).`,

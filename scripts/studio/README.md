@@ -1,11 +1,11 @@
 # Browser Studio build & verification scripts
 
-| Script | Purpose |
-| --- | --- |
-| `build-runtimes.mjs` | Bundles vendored Three.js (`vendor/studio/three`) and workspace React (`react` + `react-dom`) into the browser IIFEs embedded by the Studio HTML builder, and serializes the vendored PixiJS (`vendor/studio/pixi`) and Anime.js (`vendor/studio/anime`) browser UMD builds; writes `vendor/studio/{three,react,pixi,anime}/*.global.*` and `apps/web/src/lib/browser-studio/vendor/{three,react,pixi,anime}-runtime.ts`. No network needed. |
-| `build-templates.mjs` | Generates `apps/web/src/lib/browser-studio/templates.ts` from the authored template assets in `scripts/studio/templates/<id>/`. |
-| `smoke-browser.mts` | Manual headless-Chromium integration harness for all 8 templates + runtime contracts (React, GSAP, CSS animation seeking, error routing, WebGL fallback, preview mode, alt sizes/durations). Not part of the unit test suite. |
-| `react-entry.js` | Browser entry for the React runtime bundle (`window.React`, `window.ReactDOM`). |
+| Script                | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build-runtimes.mjs`  | Bundles vendored Three.js (`vendor/studio/three`) and workspace React (`react` + `react-dom`) into the browser IIFEs embedded by the Studio HTML builder, and serializes the vendored PixiJS (`vendor/studio/pixi`) and Anime.js (`vendor/studio/anime`) browser UMD builds; writes `vendor/studio/{three,react,pixi,anime}/*.global.*` and `apps/web/src/lib/browser-studio/vendor/{three,react,pixi,anime}-runtime.ts`. No network needed. |
+| `build-templates.mjs` | Generates `apps/web/src/lib/browser-studio/templates.ts` from the authored template assets in `scripts/studio/templates/<id>/`.                                                                                                                                                                                                                                                                                                              |
+| `smoke-browser.mts`   | Manual headless-Chromium integration harness for all 8 templates + runtime contracts (React, GSAP, CSS animation seeking, error routing, WebGL fallback, preview mode, alt sizes/durations). Not part of the unit test suite.                                                                                                                                                                                                                |
+| `react-entry.js`      | Browser entry for the React runtime bundle (`window.React`, `window.ReactDOM`).                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Rebuilding
 
@@ -33,7 +33,7 @@ Each template lives in `scripts/studio/templates/<id>/`:
 - `template.js` — classic inline script. It must contain the token
   `__STUDIO_DEFAULTS__` exactly once, used as:
   ```js
-  var DEFAULTS = __STUDIO_DEFAULTS__;      // { title, subtitle, data }
+  var DEFAULTS = __STUDIO_DEFAULTS__; // { title, subtitle, data }
   var DATA = Object.assign({}, DEFAULTS.data || {}, (S.spec && S.spec.data) || {});
   var TITLE = (S.spec && S.spec.title) || DEFAULTS.title;
   ```

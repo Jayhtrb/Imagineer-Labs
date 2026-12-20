@@ -5,8 +5,10 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "First Light";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "First Light";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
 
   function clean(value, fallback) {
     return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -37,7 +39,15 @@
   function mixHex(a, b, t) {
     var A = hexToRgb(a);
     var B = hexToRgb(b);
-    return "rgb(" + Math.round(lerp(A[0], B[0], t)) + "," + Math.round(lerp(A[1], B[1], t)) + "," + Math.round(lerp(A[2], B[2], t)) + ")";
+    return (
+      "rgb(" +
+      Math.round(lerp(A[0], B[0], t)) +
+      "," +
+      Math.round(lerp(A[1], B[1], t)) +
+      "," +
+      Math.round(lerp(A[2], B[2], t)) +
+      ")"
+    );
   }
 
   var k = Math.min((S.width || 1920) / 1920, (S.height || 1080) / 1080);
@@ -95,7 +105,8 @@
       lineEl.style.fontSize = lineSize + "px";
     }
     creditEl.style.fontSize = "54px";
-    while (creditEl.offsetWidth > 1500) creditEl.style.fontSize = Math.max(28, parseFloat(creditEl.style.fontSize) - 2) + "px";
+    while (creditEl.offsetWidth > 1500)
+      creditEl.style.fontSize = Math.max(28, parseFloat(creditEl.style.fontSize) - 2) + "px";
   })();
 
   // ── Twinkling stars (CSS-animated; deterministic because the runtime seeks them) ──
@@ -162,8 +173,18 @@
     var rotY = lerp(-1.8, 1.8, push) + Math.sin(t * 0.16) * 0.5;
     var rotX = lerp(0.6, -0.5, push) + Math.cos(t * 0.2) * 0.25;
     rig.style.transform =
-      "translate3d(" + panX.toFixed(2) + "px," + panY.toFixed(2) + "px," + camZ.toFixed(2) + "px) " +
-      "rotateY(" + rotY.toFixed(3) + "deg) rotateX(" + rotX.toFixed(3) + "deg)";
+      "translate3d(" +
+      panX.toFixed(2) +
+      "px," +
+      panY.toFixed(2) +
+      "px," +
+      camZ.toFixed(2) +
+      "px) " +
+      "rotateY(" +
+      rotY.toFixed(3) +
+      "deg) rotateX(" +
+      rotX.toFixed(3) +
+      "deg)";
 
     // Sun: rises from behind the far ridge.
     var rise = easeInOutCubic(seg(p, 0.02, 0.78));
@@ -173,14 +194,15 @@
     sunWrap.style.opacity = String(clamp01(seg(p, 0, 0.05) * 1.3));
     glow.style.opacity = String(0.58 + 0.36 * warm);
     rays.style.opacity = String((0.2 + 0.32 * warm) * (0.8 + 0.2 * Math.sin(t * 0.8)));
-    rays.style.transform = "rotate(" + (t * 2.4).toFixed(2) + "deg) scale(" + (0.92 + 0.16 * rise).toFixed(3) + ")";
+    rays.style.transform =
+      "rotate(" + (t * 2.4).toFixed(2) + "deg) scale(" + (0.92 + 0.16 * rise).toFixed(3) + ")";
 
     // Clouds drift across the sky.
     for (var cl = 0; cl < clouds.length; cl++) {
       var cloud = clouds[cl];
       var def = cloud.def;
       var span = 1920 + def.w + 400;
-      var x = (((def.base + t * def.speed) % span) + span) % span - def.w - 200;
+      var x = ((((def.base + t * def.speed) % span) + span) % span) - def.w - 200;
       var y = def.y + Math.sin(t * 0.25 + def.phase) * 6;
       cloud.el.style.transform = "translate3d(" + x.toFixed(2) + "px," + y.toFixed(2) + "px,0)";
       cloud.el.style.opacity = String(def.alpha * (0.7 + 0.3 * warm));
@@ -189,7 +211,11 @@
     // Birds cross the sky.
     birdsG.setAttribute(
       "transform",
-      "translate(" + (960 + t * 24 - panX * 0.4).toFixed(2) + " " + (300 + Math.sin(t * 0.5) * 8).toFixed(2) + ")",
+      "translate(" +
+        (960 + t * 24 - panX * 0.4).toFixed(2) +
+        " " +
+        (300 + Math.sin(t * 0.5) * 8).toFixed(2) +
+        ")",
     );
     birdsG.setAttribute("opacity", (easeOutCubic(seg(p, 0.2, 0.34)) * 0.86).toFixed(3));
 
@@ -207,7 +233,11 @@
     var eT = easeOutCubic(seg(p, 0.06, 0.22));
     titleEl.style.opacity = String(eT * (1 - out1));
     titleEl.style.transform =
-      "translate3d(0," + ((1 - eT) * 42 - out1 * 28).toFixed(2) + "px,0) scale(" + (1.05 - 0.05 * eT).toFixed(4) + ")";
+      "translate3d(0," +
+      ((1 - eT) * 42 - out1 * 28).toFixed(2) +
+      "px,0) scale(" +
+      (1.05 - 0.05 * eT).toFixed(4) +
+      ")";
     titleEl.style.filter = "blur(" + ((1 - eT) * 10 + out1 * 6).toFixed(2) + "px)";
 
     var eR = easeOutCubic(seg(p, 0.14, 0.3));

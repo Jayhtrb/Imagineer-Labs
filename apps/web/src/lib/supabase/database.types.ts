@@ -3111,7 +3111,10 @@ export type Database = {
         };
         Returns: undefined;
       };
-      request_mixed_render_job: { Args: { p_assembly: Json; p_composition_id: string }; Returns: string };
+      request_mixed_render_job: {
+        Args: { p_assembly: Json; p_composition_id: string };
+        Returns: string;
+      };
       request_render_job: { Args: { p_composition_id: string }; Returns: string };
       restore_composition_checkpoint: {
         Args: { p_checkpoint_id: string; p_expected_revision: number };

@@ -52,7 +52,8 @@ for (const id of ORDER) {
   }
 }
 for (const id of dirs) {
-  if (!ORDER.includes(id)) throw new Error(`Template directory ${id} is not listed in ORDER in build-templates.mjs`);
+  if (!ORDER.includes(id))
+    throw new Error(`Template directory ${id} is not listed in ORDER in build-templates.mjs`);
 }
 
 const sources = [];
@@ -66,8 +67,12 @@ for (const id of ORDER) {
   for (const field of REQUIRED_META) {
     if (!(field in meta)) throw new Error(`${id}/meta.json is missing "${field}"`);
   }
-  if (meta.id !== id) throw new Error(`${id}/meta.json id "${meta.id}" does not match its directory`);
-  if (!Array.isArray(meta.packages) || meta.packages.some((pkg) => !ALLOWED_PACKAGES.includes(pkg))) {
+  if (meta.id !== id)
+    throw new Error(`${id}/meta.json id "${meta.id}" does not match its directory`);
+  if (
+    !Array.isArray(meta.packages) ||
+    meta.packages.some((pkg) => !ALLOWED_PACKAGES.includes(pkg))
+  ) {
     throw new Error(`${id}: packages must be a subset of ${ALLOWED_PACKAGES.join(", ")}`);
   }
   for (const file of ["template.html", "template.css", "template.js"]) {
@@ -84,12 +89,16 @@ for (const id of ORDER) {
     ["css", css],
     ["js", js],
   ]) {
-    if (EXTERNAL_URL.test(text)) throw new Error(`${id}/template.${name} references an external URL`);
+    if (EXTERNAL_URL.test(text))
+      throw new Error(`${id}/template.${name} references an external URL`);
   }
-  if (!html.trim() || !css.trim() || !js.trim()) throw new Error(`${id}: html, css and js must be non-empty`);
+  if (!html.trim() || !css.trim() || !js.trim())
+    throw new Error(`${id}: html, css and js must be non-empty`);
   const tokenCount = js.split("__STUDIO_DEFAULTS__").length - 1;
   if (tokenCount !== 1) {
-    throw new Error(`${id}/template.js must contain the __STUDIO_DEFAULTS__ token exactly once (found ${tokenCount})`);
+    throw new Error(
+      `${id}/template.js must contain the __STUDIO_DEFAULTS__ token exactly once (found ${tokenCount})`,
+    );
   }
   sources.push({
     id,

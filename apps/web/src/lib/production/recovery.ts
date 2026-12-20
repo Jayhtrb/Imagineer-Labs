@@ -22,7 +22,13 @@ export interface RecoveryResult {
   recovered: boolean;
   reason: string;
   stageKey?: string;
-  fallbacks?: Array<{ sceneIndex: number; from: string; to: string; reason: string; selectedBy: string }>;
+  fallbacks?: Array<{
+    sceneIndex: number;
+    from: string;
+    to: string;
+    reason: string;
+    selectedBy: string;
+  }>;
 }
 
 const SCENE_ENGINE_TITLES: Record<string, string> = {
@@ -44,12 +50,18 @@ const STUDIO_KINDS = [
   "cinematic",
 ] as const;
 
-const HUASHU_GRAMMARS = ["y5_kinetic_type", "y3_whiteboard", "t1_3b1b", "t3_finance_chart"] as const;
+const HUASHU_GRAMMARS = [
+  "y5_kinetic_type",
+  "y3_whiteboard",
+  "t1_3b1b",
+  "t3_finance_chart",
+] as const;
 
 function normalizeSceneTechnique(raw: string | undefined | null): string | null {
   const value = raw?.trim();
   if (!value) return null;
-  if (["motion.2d", "diagram.builder", "native", "motion", "diagram"].includes(value)) return "motion.2d";
+  if (["motion.2d", "diagram.builder", "native", "motion", "diagram"].includes(value))
+    return "motion.2d";
   if (SCENE_ENGINE_TITLES[value]) return value;
   return null;
 }
@@ -65,8 +77,12 @@ function fallbackPolicyOrder(primary: string): string[] {
   ].filter((candidate) => candidate !== primary);
 }
 
-function grammarForScene(studioKind: string | undefined, huashuGrammar: string | undefined): string {
-  if (huashuGrammar && (HUASHU_GRAMMARS as readonly string[]).includes(huashuGrammar)) return huashuGrammar;
+function grammarForScene(
+  studioKind: string | undefined,
+  huashuGrammar: string | undefined,
+): string {
+  if (huashuGrammar && (HUASHU_GRAMMARS as readonly string[]).includes(huashuGrammar))
+    return huashuGrammar;
   switch (studioKind) {
     case "whiteboard":
     case "stick-figure":
@@ -162,7 +178,13 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
   }
   const input = failedStage.input ?? {};
   let sceneIndexes: number[] = Array.isArray(input.sceneIndexes)
-    ? [...new Set(input.sceneIndexes.map((value) => Number(value)).filter((value) => Number.isInteger(value)))]
+    ? [
+        ...new Set(
+          input.sceneIndexes
+            .map((value) => Number(value))
+            .filter((value) => Number.isInteger(value)),
+        ),
+      ]
         .filter((index) => index >= 0 && index < run.storyboard!.scenes.length)
         .sort((a, b) => a - b)
     : [];
@@ -222,7 +244,10 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
   for (const capabilityId of run.plan.capabilities ?? []) availableIds.add(capabilityId);
   availableIds.add("motion.2d");
 
-  const failReason = (failedStage.error ?? run.error ?? "Scene production stage failed.").replace(/\s+/g, " ").trim().slice(0, 600);
+  const failReason = (failedStage.error ?? run.error ?? "Scene production stage failed.")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 600);
   const cause = `${failedStage.key} (${failedCapability}${failedStage.provider ? `, ${failedStage.provider}` : ""}): ${failReason}`;
 
   const choices: Array<{
@@ -252,7 +277,8 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
       reason = `Director fallback: ${scene.fallbackReason?.trim() || "chosen by the AI Director at planning time."}`;
     } else {
       const policy = fallbackPolicyOrder(primary).find(
-        (candidate) => candidate !== failedCapability && availableIds.has(candidate) && !blocked.has(candidate),
+        (candidate) =>
+          candidate !== failedCapability && availableIds.has(candidate) && !blocked.has(candidate),
       );
       if (policy) {
         to = policy;
@@ -352,7 +378,9 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
     newStagePlans.push(plan);
     newFallbackStages.push({
       plan,
-      position: (failedStage.position ?? stages.findIndex((stage) => stage.id === failedStage.id)) + groupIndex,
+      position:
+        (failedStage.position ?? stages.findIndex((stage) => stage.id === failedStage.id)) +
+        groupIndex,
       scenes: sceneList,
     });
     groupIndex += 1;
@@ -382,7 +410,11 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
       if (next.direction) {
         next.direction = {
           ...next.direction,
-          visualApproach: `${next.direction.visualApproach} (Fallback execution: ${choice.from} → ${choice.to}; ${choice.reason})`.slice(0, 1000),
+          visualApproach:
+            `${next.direction.visualApproach} (Fallback execution: ${choice.from} → ${choice.to}; ${choice.reason})`.slice(
+              0,
+              1000,
+            ),
         };
       }
       // Remove the failed capability from shot requirements; the fallback
@@ -412,7 +444,9 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
               ...stage,
               dependsOn: [
                 ...new Set(
-                  stage.dependsOn.flatMap((dep) => (dep === failedStage.key ? fallbackKeys : [dep])),
+                  stage.dependsOn.flatMap((dep) =>
+                    dep === failedStage.key ? fallbackKeys : [dep],
+                  ),
                 ),
               ],
             },
@@ -422,7 +456,11 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
       }),
     ],
     capabilities: [
-      ...new Set([...(run.plan.capabilities ?? []), ...newStagePlans.map((stage) => stage.capability ?? ""), "motion.2d"]),
+      ...new Set([
+        ...(run.plan.capabilities ?? []),
+        ...newStagePlans.map((stage) => stage.capability ?? ""),
+        "motion.2d",
+      ]),
     ].filter(Boolean),
     recovery: [
       ...priorRecoveries,
@@ -559,7 +597,11 @@ export async function recoverFailedProductionRun(db: DB, runId: string): Promise
       stageKey: failedStage.key,
       level: "warn",
       type: "run.recovery_started",
-      message: `Recovery: ${failedCapability} failed for scene(s) ${sceneIndexes.map((index) => index + 1).join(", ")} → ${[...new Set(choices.map((choice) => choice.to))].join(", ")} (${choices[0]!.selectedBy}). Completed stages preserved; reset ${dependentKeys.join(", ") || "only the failed stage"}.`.slice(0, 2000),
+      message:
+        `Recovery: ${failedCapability} failed for scene(s) ${sceneIndexes.map((index) => index + 1).join(", ")} → ${[...new Set(choices.map((choice) => choice.to))].join(", ")} (${choices[0]!.selectedBy}). Completed stages preserved; reset ${dependentKeys.join(", ") || "only the failed stage"}.`.slice(
+          0,
+          2000,
+        ),
       data: {
         cause,
         from: failedCapability,

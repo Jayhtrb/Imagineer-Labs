@@ -27,7 +27,9 @@ export function getSceneSlots(composition: Pick<Composition, "scenes">): SceneSl
     const startFrame = i === 0 ? 0 : spans[i]!.start;
     const endFrame = i === composition.scenes.length - 1 ? total : spans[i + 1]!.start;
     if (!(endFrame > startFrame)) {
-      throw new Error(`Scene "${scene.id}" has an invalid timeline slot ${startFrame}..${endFrame}.`);
+      throw new Error(
+        `Scene "${scene.id}" has an invalid timeline slot ${startFrame}..${endFrame}.`,
+      );
     }
     slots.push({
       sceneId: scene.id,

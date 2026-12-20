@@ -1,5 +1,23 @@
 import "server-only";
 
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  bakuStatus,
+  buildDefaultRigby2dCharacter,
+  cliAnythingStatus,
+  defaultAgentWorkspaceRoot,
+  hermesStatus,
+  listArtifacts,
+  rigby2dStatus,
+  runBaku,
+  runCliAnythingBlenderPreview,
+  runHermesTask,
+  runRigby2d,
+} from "@imagineer/agent-tools";
+import { isCredentialEncryptionConfigured } from "@/lib/api-hub/crypto";
+import { recordUsage, unlockConnection } from "@/lib/api-hub/service";
+import { persistAgentArtifacts } from "./agent-artifacts";
 import {
   buildCostObservability,
   CapabilityError,
@@ -663,7 +681,8 @@ function compositionAssembleCapability(db: DB): Capability {
       );
       const totalFrames = Math.max(
         1,
-        scenes.reduce((total, scene) => total + scene.durationInFrames, 0) - transitionOverlapFrames,
+        scenes.reduce((total, scene) => total + scene.durationInFrames, 0) -
+          transitionOverlapFrames,
       );
       const musicBed = run.brief.includeMusic === true;
       const musicAssets: Record<string, unknown> = {};
@@ -689,7 +708,12 @@ function compositionAssembleCapability(db: DB): Capability {
             notes.push({ time: start, duration: remaining, midi, velocity: 0.32 });
           }
           // Sparse arpeggio/bell motif in the upper register.
-          const arp = [harmony.chord[2]! + 12, harmony.chord[3]! + 12, harmony.chord[1]! + 12, harmony.chord[2]! + 12];
+          const arp = [
+            harmony.chord[2]! + 12,
+            harmony.chord[3]! + 12,
+            harmony.chord[1]! + 12,
+            harmony.chord[2]! + 12,
+          ];
           const offsets = [0.5, 1.5, 2.5, 3.25];
           for (let step = 0; step < arp.length; step += 1) {
             const at = start + offsets[step]!;
@@ -770,7 +794,9 @@ function compositionAssembleCapability(db: DB): Capability {
           durationInFrames: scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0),
           totalDurationSeconds: storyboard.totalDurationSeconds,
           musicBed,
-          musicNotes: musicBed ? (musicAssets.music as { notes?: unknown[] } | undefined)?.notes?.length ?? 0 : 0,
+          musicNotes: musicBed
+            ? ((musicAssets.music as { notes?: unknown[] } | undefined)?.notes?.length ?? 0)
+            : 0,
         },
       };
     },
@@ -1185,7 +1211,8 @@ function imageGenerateCapability(db: DB): Capability {
 
       const requiredIndexes = imageRequiredSceneIndexes(context.input, storyboard);
       const nextSceneIndex = requiredIndexes[images.length];
-      const nextScene = nextSceneIndex === undefined ? undefined : storyboard.scenes[nextSceneIndex];
+      const nextScene =
+        nextSceneIndex === undefined ? undefined : storyboard.scenes[nextSceneIndex];
       if (!nextScene) {
         const preferred = candidates[0]!;
         const existingModel = textOf(storedModel.connectionId)
@@ -1728,7 +1755,11 @@ async function reconcileNarrationTiming(
   const compositionId = requireComposition(context);
   const record = await getComposition(db, compositionId);
   if (!record?.composition) {
-    throw new CapabilityError("The composition has validation errors.", false, "invalid_composition");
+    throw new CapabilityError(
+      "The composition has validation errors.",
+      false,
+      "invalid_composition",
+    );
   }
   const composition = record.composition;
   const actualNarrationByScene = storyboard.scenes.map((scene) => {
@@ -1744,7 +1775,10 @@ async function reconcileNarrationTiming(
       clausePauseSeconds: options.clausePauseSeconds,
     });
   });
-  const estimatedNarrationSeconds = estimatedNarrationByScene.reduce((sum, value) => sum + value, 0);
+  const estimatedNarrationSeconds = estimatedNarrationByScene.reduce(
+    (sum, value) => sum + value,
+    0,
+  );
   const transitionOverlapFrames = composition.scenes.map((scene, index) =>
     index > 0 ? (scene.transitionIn?.durationInFrames ?? 0) : 0,
   );
@@ -1783,8 +1817,9 @@ async function reconcileNarrationTiming(
   const subtitles = composition.subtitles
     .map((cue) => {
       const span =
-        oldSpans.find((candidate) => cue.startFrame >= candidate.start && cue.startFrame < candidate.end) ??
-        oldSpans[oldSpans.length - 1];
+        oldSpans.find(
+          (candidate) => cue.startFrame >= candidate.start && cue.startFrame < candidate.end,
+        ) ?? oldSpans[oldSpans.length - 1];
       const delta = span ? (deltaByScene.get(span.scene.id) ?? 0) : 0;
       return {
         ...cue,
@@ -2425,9 +2460,7 @@ function sceneJobState(raw: unknown, engine: SceneEngineId): SceneJobState | nul
     startFrame,
     endFrame,
     ...(typeof job.htmlBytes === "number" ? { htmlBytes: job.htmlBytes } : {}),
-    ...(job.details && typeof job.details === "object"
-      ? { details: asRecord(job.details) }
-      : {}),
+    ...(job.details && typeof job.details === "object" ? { details: asRecord(job.details) } : {}),
     ...(typeof job.requeueCount === "number" ? { requeueCount: job.requeueCount } : {}),
     ...(textOf(job.studioProjectId) ? { studioProjectId: textOf(job.studioProjectId)! } : {}),
     ...(textOf(job.studioVersionId) ? { studioVersionId: textOf(job.studioVersionId)! } : {}),
@@ -2457,7 +2490,8 @@ async function queueSceneClipJob(
   },
 ): Promise<SceneJobState> {
   const composition = input.composition;
-  if (!composition) throw new CapabilityError("No composition available.", false, "missing_composition");
+  if (!composition)
+    throw new CapabilityError("No composition available.", false, "missing_composition");
   const scene =
     input.storyboard.scenes.find((candidate) => candidate.id === input.sceneId) ??
     input.storyboard.scenes[input.sceneIndex];
@@ -2563,12 +2597,14 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
       engine === "browser.studio"
         ? "AI Browser Studio: generates and repairs a self-contained browser animation for each assigned scene (or renders a saved Studio project handed off from Interactive Studio), visually inspects it in the isolated browser worker and renders validated scene clips for mixed assembly."
         : engine === "huashu.motion"
-        ? "Renders Huashu Art Motion explainer clips (its clip grammars, themes and Canvas 2D animation workflow) as deterministic scene clips through the isolated browser renderer."
-        : engine === "papercraft.scene"
-          ? "Generates a pop-up papercraft diorama scene with the Papercraft 2D kit and fixed pop-up harness as deterministic browser-rendered scene clips."
-          : engine === "lineart.animation"
-            ? "Renders animated ink-on-paper line-art scenes from the Line Art Animation kit (SVG primitives, gait solver, motion springs and day/night palette) as deterministic scene clips."
-            : "Renders an HTML/CSS/GSAP composition to a scene clip with the official HyperFrames CLI inside the isolated browser-renderer worker.",
+          ? "Renders Huashu Art Motion explainer clips (its clip grammars, themes and Canvas 2D animation workflow) as deterministic scene clips through the isolated browser renderer."
+          : engine === "papercraft.scene"
+            ? "Generates a pop-up papercraft diorama scene with the Papercraft 2D kit and fixed pop-up harness as deterministic browser-rendered scene clips."
+            : engine === "lineart.animation"
+              ? "Renders animated ink-on-paper line-art scenes from the Line Art Animation kit (SVG primitives, gait solver, motion springs and day/night palette) as deterministic scene clips."
+              : engine === "explainer.video"
+                ? "Renders an explainer scene using one of the 132 vendored Explainer Video styles (Three.js/Canvas/WebGL, 8 editorial categories) through the isolated browser renderer; the worker serves the style demo and runtime over loopback HTTP and drives its deterministic capture protocol."
+                : "Renders an HTML/CSS/GSAP composition to a scene clip with the official HyperFrames CLI inside the isolated browser-renderer worker.",
     kind: engine === "hyperframes.render" ? "render" : "animation",
     providers: ["browser-renderer"],
     availability: async () => sceneEngineAvailability(),
@@ -2588,7 +2624,11 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
       }
       const storyboard = context.run.storyboard;
       if (!storyboard) {
-        throw new CapabilityError("No storyboard is available for scene generation.", false, "missing_storyboard");
+        throw new CapabilityError(
+          "No storyboard is available for scene generation.",
+          false,
+          "missing_storyboard",
+        );
       }
       const slots = getSceneSlots(composition);
       const requestedIndexes = Array.isArray(context.input.sceneIndexes)
@@ -2596,9 +2636,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
         : null;
       let requestedAssigned: number[];
       if (requestedIndexes) {
-        requestedAssigned = [...new Set(
-          requestedIndexes.map((v) => Number(v)).filter((v) => Number.isInteger(v)),
-        )].sort((a, b) => a - b);
+        requestedAssigned = [
+          ...new Set(requestedIndexes.map((v) => Number(v)).filter((v) => Number.isInteger(v))),
+        ].sort((a, b) => a - b);
       } else if (
         typeof context.input.engineIndex === "number" &&
         typeof context.input.engineCount === "number"
@@ -2651,6 +2691,13 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
         assigned = renderedIndexes;
       }
 
+      if (engine === "explainer.video") {
+        await context.log(
+          "Explainer Video renders the selected style's curated built-in demo clip (style-clip library); production-specific copy authoring is not yet injected into arbitrary style code.",
+          { engine, sceneIndexes: assigned },
+          "info",
+        );
+      }
       const overrides: Parameters<typeof buildSceneHtml>[2] = {};
       if (typeof context.input.grammar === "string") overrides.grammar = context.input.grammar;
       if (typeof context.input.theme === "string") overrides.theme = context.input.theme;
@@ -2659,6 +2706,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
       }
       if (context.input.palette && typeof context.input.palette === "object") {
         overrides.palette = asRecord(context.input.palette);
+      }
+      if (typeof context.input.styleId === "string") {
+        overrides.styleId = context.input.styleId;
       }
 
       const previous = asRecord(context.previousOutput);
@@ -2734,163 +2784,168 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           if (studioProjectsByScene[String(index)]) continue;
           const slot = slots[index]!;
           let studio: { projectId: string; versionId: string } | undefined;
-            if (!studioUserId) {
-              const auth = await db.auth.getUser();
-              studioUserId = auth.data.user?.id ?? null;
-            }
-            if (!studioUserId) {
+          if (!studioUserId) {
+            const auth = await db.auth.getUser();
+            studioUserId = auth.data.user?.id ?? null;
+          }
+          if (!studioUserId) {
+            throw new CapabilityError(
+              "Browser Studio AI generation needs a signed-in workspace member for workspace permissions.",
+              false,
+              "studio_no_user",
+            );
+          }
+          const scene = storyboard.scenes[index];
+          const shot = scene?.shots[0];
+          const durationSeconds = slot.frames / composition.fps;
+          const headline = shot?.onScreenText || scene?.title || context.run.title;
+          const narration = shot?.narration || scene?.purpose || "";
+          const briefText = [
+            `Create a complete browser-animated scene for the production "${context.run.title}".`,
+            `Topic: ${context.run.brief.topic}.`,
+            scene?.title ? `Scene title: ${scene.title}.` : "",
+            scene?.purpose ? `Scene purpose: ${scene.purpose}.` : "",
+            headline ? `On-screen headline: ${headline}.` : "",
+            narration ? `Narration that must match the visuals: ${narration}.` : "",
+            `Duration: ${durationSeconds.toFixed(2)} seconds at ${composition.width}x${composition.height} ${composition.fps}fps.`,
+            "All motion must be deterministic (a pure function of seconds/progress) and the key headline/visual must be clearly visible around 35% of the duration.",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const studioKinds = asRecord(context.input.sceneStudioKinds);
+          const mappedKind = textOf(studioKinds[String(index)]);
+          const kindHint =
+            mappedKind ??
+            (typeof context.input.studioKind === "string" && context.input.studioKind.trim()
+              ? context.input.studioKind.trim()
+              : "kinetic-typography");
+          if (kindHint === "cinematic") {
+            // Wave 1.4 execution fidelity: never let a requested cinematic
+            // scene silently become a static title card. The built-in
+            // Cinematic Sunrise template guarantees a moving parallax world
+            // and camera push-in/pan; the Director's copy is injected.
+            const sceneTitle = (scene?.title || headline || context.run.title).slice(0, 76);
+            const subtitle =
+              (headline || scene?.title || "").replace(/\s+/g, " ").trim().slice(0, 140) ||
+              sceneTitle;
+            const hook =
+              (scene?.purpose || narration || sceneTitle)
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 108) || sceneTitle;
+            await context.log(
+              `Cinematic fidelity: rendering the built-in Cinematic Sunrise template (layered world + camera push-in/pan) for scene "${scene?.title ?? index + 1}" (camera push-in/pan, parallax world) with Director copy.`,
+              { engine, sceneIndex: index, kindHint, templateId: "cinematic" },
+              "info",
+            );
+            const created = await createStudioProjectFromTemplate(db, {
+              workspaceId: context.workspaceId,
+              userId: studioUserId,
+              name: sceneTitle,
+              templateId: "cinematic",
+              brief: briefText,
+              description:
+                "Wave 1.4 cinematic-fidelity execution: Cinematic Sunrise template (camera push-in/pan + parallax world) with Director-authored copy.",
+              durationSeconds,
+              queuePreview: false,
+              title: sceneTitle,
+              subtitle,
+              data: {
+                kicker: "A DOCUMENTARY SHORT",
+                line: hook,
+                credit: "IMAGINEER LABS",
+                creditSub: context.run.title.toUpperCase().slice(0, 56),
+              },
+            });
+            const inspected = await inspectStudioVersion(db, {
+              workspaceId: context.workspaceId,
+              versionId: created.versionId,
+              force: true,
+            });
+            if (inspected.diagnostics.ok !== true) {
+              const defects = Array.isArray(inspected.diagnostics.defects)
+                ? inspected.diagnostics.defects
+                    .slice(0, 3)
+                    .map(
+                      (defect) => `${String(defect.code)}: ${String(defect.message).slice(0, 120)}`,
+                    )
+                    .join(" | ")
+                : "";
               throw new CapabilityError(
-                "Browser Studio AI generation needs a signed-in workspace member for workspace permissions.",
+                `Cinematic template scene "${scene?.title ?? index + 1}" failed visual inspection: ${defects || inspected.diagnostics.summary || "unknown defect"}`,
                 false,
-                "studio_no_user",
+                "cinematic_template_failed",
               );
             }
-            const scene = storyboard.scenes[index];
-            const shot = scene?.shots[0];
-            const durationSeconds = slot.frames / composition.fps;
-            const headline = shot?.onScreenText || scene?.title || context.run.title;
-            const narration = shot?.narration || scene?.purpose || "";
-            const briefText = [
-              `Create a complete browser-animated scene for the production "${context.run.title}".`,
-              `Topic: ${context.run.brief.topic}.`,
-              scene?.title ? `Scene title: ${scene.title}.` : "",
-              scene?.purpose ? `Scene purpose: ${scene.purpose}.` : "",
-              headline ? `On-screen headline: ${headline}.` : "",
-              narration ? `Narration that must match the visuals: ${narration}.` : "",
-              `Duration: ${durationSeconds.toFixed(2)} seconds at ${composition.width}x${composition.height} ${composition.fps}fps.`,
-              "All motion must be deterministic (a pure function of seconds/progress) and the key headline/visual must be clearly visible around 35% of the duration.",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            const studioKinds = asRecord(context.input.sceneStudioKinds);
-            const mappedKind = textOf(studioKinds[String(index)]);
-            const kindHint =
-              mappedKind ??
-              (typeof context.input.studioKind === "string" && context.input.studioKind.trim()
-                ? context.input.studioKind.trim()
-                : "kinetic-typography");
-            if (kindHint === "cinematic") {
-              // Wave 1.4 execution fidelity: never let a requested cinematic
-              // scene silently become a static title card. The built-in
-              // Cinematic Sunrise template guarantees a moving parallax world
-              // and camera push-in/pan; the Director's copy is injected.
-              const sceneTitle = (scene?.title || headline || context.run.title).slice(0, 76);
-              const subtitle =
-                (headline || scene?.title || "").replace(/\s+/g, " ").trim().slice(0, 140) || sceneTitle;
-              const hook =
-                (scene?.purpose || narration || sceneTitle).replace(/\s+/g, " ").trim().slice(0, 108) ||
-                sceneTitle;
-              await context.log(
-                `Cinematic fidelity: rendering the built-in Cinematic Sunrise template (layered world + camera push-in/pan) for scene "${scene?.title ?? index + 1}" (camera push-in/pan, parallax world) with Director copy.`,
-                { engine, sceneIndex: index, kindHint, templateId: "cinematic" },
-                "info",
-              );
-              const created = await createStudioProjectFromTemplate(db, {
+            studio = { projectId: created.projectId, versionId: created.versionId };
+            studioProjectsByScene[String(index)] = studio;
+            studioExecutionByScene[String(index)] = {
+              execution: "browser.studio.cinematic-template",
+              templateId: "cinematic",
+              kind: "cinematic",
+              reason:
+                "Director requested a cinematic scene; built-in Cinematic Sunrise template used to guarantee real camera movement (push-in/pan over a layered world with sun/clouds/birds) instead of an AI-generated static title card.",
+            };
+            await context.log(
+              `Cinematic fidelity executed: project ${created.projectId} (version ${created.versionId}) uses the Cinematic Sunrise template; inspected 5 frames, motion progressed.`,
+              {
+                engine,
+                sceneIndex: index,
+                studioProjectId: created.projectId,
+                studioVersionId: created.versionId,
+                templateId: "cinematic",
+                diagnostics: inspected.diagnostics,
+              },
+              "info",
+            );
+          } else {
+            await context.log(
+              `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
+              { engine, sceneIndex: index, kindHint },
+              "info",
+            );
+            try {
+              const generated = await runBrowserStudioAgent(db, {
                 workspaceId: context.workspaceId,
                 userId: studioUserId,
-                name: sceneTitle,
-                templateId: "cinematic",
-                brief: briefText,
-                description:
-                  "Wave 1.4 cinematic-fidelity execution: Cinematic Sunrise template (camera push-in/pan + parallax world) with Director-authored copy.",
+                mode: "generate",
+                prompt: briefText,
+                kind: kindHint,
                 durationSeconds,
-                queuePreview: false,
-                title: sceneTitle,
-                subtitle,
-                data: {
-                  kicker: "A DOCUMENTARY SHORT",
-                  line: hook,
-                  credit: "IMAGINEER LABS",
-                  creditSub: context.run.title.toUpperCase().slice(0, 56),
-                },
+                titleHint: headline,
+                subtitleHint: narration.slice(0, 120),
+                maxRepairs: 2,
+                renderFinal: false,
               });
-              const inspected = await inspectStudioVersion(db, {
-                workspaceId: context.workspaceId,
-                versionId: created.versionId,
-                force: true,
-              });
-              if (inspected.diagnostics.ok !== true) {
-                const defects = Array.isArray(inspected.diagnostics.defects)
-                  ? inspected.diagnostics.defects
-                      .slice(0, 3)
-                      .map((defect) => `${String(defect.code)}: ${String(defect.message).slice(0, 120)}`)
-                      .join(" | ")
-                  : "";
-                throw new CapabilityError(
-                  `Cinematic template scene "${scene?.title ?? index + 1}" failed visual inspection: ${defects || inspected.diagnostics.summary || "unknown defect"}`,
-                  false,
-                  "cinematic_template_failed",
-                );
-              }
-              studio = { projectId: created.projectId, versionId: created.versionId };
+              studio = { projectId: generated.projectId, versionId: generated.versionId };
               studioProjectsByScene[String(index)] = studio;
               studioExecutionByScene[String(index)] = {
-                execution: "browser.studio.cinematic-template",
-                templateId: "cinematic",
-                kind: "cinematic",
-                reason:
-                  "Director requested a cinematic scene; built-in Cinematic Sunrise template used to guarantee real camera movement (push-in/pan over a layered world with sun/clouds/birds) instead of an AI-generated static title card.",
+                execution: "browser.studio.ai-agent",
+                kind: kindHint,
+                reason: `AI Browser Studio generated and visually inspected the ${kindHint} scene (${generated.inspections} inspection(s), ${generated.repairs} repair(s)).`,
               };
               await context.log(
-                `Cinematic fidelity executed: project ${created.projectId} (version ${created.versionId}) uses the Cinematic Sunrise template; inspected 5 frames, motion progressed.`,
+                `AI Browser Studio generated project ${generated.projectId} (version ${generated.versionId}) for scene "${scene?.title ?? index + 1}": ${generated.inspections} inspection(s), ${generated.repairs} repair(s).`,
                 {
                   engine,
                   sceneIndex: index,
-                  studioProjectId: created.projectId,
-                  studioVersionId: created.versionId,
-                  templateId: "cinematic",
-                  diagnostics: inspected.diagnostics,
+                  studioProjectId: generated.projectId,
+                  studioVersionId: generated.versionId,
+                  agentRunId: generated.agentRunId,
+                  diagnostics: generated.diagnostics,
                 },
                 "info",
               );
-            } else {
-              await context.log(
-                `Generating an AI Browser Studio project for scene "${scene?.title ?? index + 1}"...`,
-                { engine, sceneIndex: index, kindHint },
-                "info",
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              const report = error instanceof BrowserStudioAgentError ? error.result.report : "";
+              throw new CapabilityError(
+                `AI Browser Studio generation failed for scene "${scene?.title ?? index + 1}": ${message}${report ? ` (${report.slice(0, 400)})` : ""}`,
+                false,
+                "studio_agent_failed",
               );
-              try {
-                const generated = await runBrowserStudioAgent(db, {
-                  workspaceId: context.workspaceId,
-                  userId: studioUserId,
-                  mode: "generate",
-                  prompt: briefText,
-                  kind: kindHint,
-                  durationSeconds,
-                  titleHint: headline,
-                  subtitleHint: narration.slice(0, 120),
-                  maxRepairs: 2,
-                  renderFinal: false,
-                });
-                studio = { projectId: generated.projectId, versionId: generated.versionId };
-                studioProjectsByScene[String(index)] = studio;
-                studioExecutionByScene[String(index)] = {
-                  execution: "browser.studio.ai-agent",
-                  kind: kindHint,
-                  reason: `AI Browser Studio generated and visually inspected the ${kindHint} scene (${generated.inspections} inspection(s), ${generated.repairs} repair(s)).`,
-                };
-                await context.log(
-                  `AI Browser Studio generated project ${generated.projectId} (version ${generated.versionId}) for scene "${scene?.title ?? index + 1}": ${generated.inspections} inspection(s), ${generated.repairs} repair(s).`,
-                  {
-                    engine,
-                    sceneIndex: index,
-                    studioProjectId: generated.projectId,
-                    studioVersionId: generated.versionId,
-                    agentRunId: generated.agentRunId,
-                    diagnostics: generated.diagnostics,
-                  },
-                  "info",
-                );
-              } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                const report = error instanceof BrowserStudioAgentError ? error.result.report : "";
-                throw new CapabilityError(
-                  `AI Browser Studio generation failed for scene "${scene?.title ?? index + 1}": ${message}${report ? ` (${report.slice(0, 400)})` : ""}`,
-                  false,
-                  "studio_agent_failed",
-                );
-              }
             }
+          }
         }
       }
 
@@ -2914,6 +2969,11 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
           const sceneGrammars = asRecord(context.input.sceneGrammars);
           const mappedGrammar = textOf(sceneGrammars[String(index)]);
           if (mappedGrammar) sceneOverrides.grammar = mappedGrammar;
+        }
+        if (engine === "explainer.video") {
+          const sceneStyles = asRecord(context.input.sceneStyles);
+          const mappedStyle = textOf(sceneStyles[String(index)]);
+          if (mappedStyle) sceneOverrides.styleId = mappedStyle;
         }
         const created = await queueSceneClipJob(db, engine, context, {
           composition,
@@ -3033,7 +3093,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
         }
         throw new CapabilityError(
           `Browser scene rendering failed: ${failed
-            .map((job) => `${job.sceneId}: ${rowById.get(job.browserJobId)?.error ?? "unknown error"}`)
+            .map(
+              (job) => `${job.sceneId}: ${rowById.get(job.browserJobId)?.error ?? "unknown error"}`,
+            )
             .join("; ")}`,
           false,
           "scene_render_failed",
@@ -3055,7 +3117,9 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
             const row = rowById.get(job.browserJobId)!;
             return sum + (row.status === "done" ? 1 : Number(row.progress ?? 0));
           }, 0) / jobs.length;
-        const doneCount = jobs.filter((job) => rowById.get(job.browserJobId)?.status === "done").length;
+        const doneCount = jobs.filter(
+          (job) => rowById.get(job.browserJobId)?.status === "done",
+        ).length;
         return {
           status: "pending",
           output: {
@@ -3150,7 +3214,11 @@ function browserSceneCapability(db: DB, engine: SceneEngineId): Capability {
       }
       await context.log(
         `Validated ${clips.length} ${label} scene clip(s) (${clips.reduce((sum, clip) => sum + clip.frames, 0)} frames total).`,
-        { engine, sceneIds: clips.map((clip) => clip.sceneId), browserJobIds: clips.map((clip) => clip.browserJobId) },
+        {
+          engine,
+          sceneIds: clips.map((clip) => clip.sceneId),
+          browserJobIds: clips.map((clip) => clip.browserJobId),
+        },
         "info",
       );
       return {
@@ -3722,9 +3790,7 @@ function qualityCheckCapability(db: DB): Capability {
         const jobIds = browserSceneClips
           .map((clip) => clip.browserJobId)
           .filter((id): id is string => Boolean(id));
-        const rows = jobIds.length
-          ? await getBrowserRenderJobRows(db, jobIds).catch(() => [])
-          : [];
+        const rows = jobIds.length ? await getBrowserRenderJobRows(db, jobIds).catch(() => []) : [];
         const rowById = new Map(rows.map((row) => [row.id, row]));
         const problems: string[] = [];
         const seenScenes = new Set<string>();
@@ -3741,7 +3807,8 @@ function qualityCheckCapability(db: DB): Capability {
             problems.push(`${clip.sceneId}: job not done`);
             continue;
           }
-          if (Number(probe.videoStreams ?? 0) < 1) problems.push(`${clip.sceneId}: no video stream`);
+          if (Number(probe.videoStreams ?? 0) < 1)
+            problems.push(`${clip.sceneId}: no video stream`);
           if (format) {
             if (
               Number(probe.width ?? 0) !== format.width ||
@@ -3755,7 +3822,10 @@ function qualityCheckCapability(db: DB): Capability {
           }
           if (typeof clip.frames === "number" && format) {
             const expected = clip.frames / format.fps;
-            if (Math.abs(Number(probe.durationSeconds ?? 0) - expected) > Math.max(0.3, 2 / format.fps)) {
+            if (
+              Math.abs(Number(probe.durationSeconds ?? 0) - expected) >
+              Math.max(0.3, 2 / format.fps)
+            ) {
               problems.push(`${clip.sceneId}: duration mismatch`);
             }
           }
@@ -3852,7 +3922,9 @@ function qualityCheckCapability(db: DB): Capability {
           narrativeMissing.push(`scene ${index + 1}: no narration line`);
         }
         if (shot && !shot.onScreenText?.trim() && !shot.diagram && !scene.productionTechnique) {
-          narrativeMissing.push(`scene ${index + 1}: no on-screen text, diagram or production technique`);
+          narrativeMissing.push(
+            `scene ${index + 1}: no on-screen text, diagram or production technique`,
+          );
         }
       }
       checks.push({
@@ -3866,15 +3938,24 @@ function qualityCheckCapability(db: DB): Capability {
             : narrativeMissing.length === 0
               ? `${qaScenes.length} scene(s) all have a title, narrative purpose, beat${narrationRequired ? " and narration line" : ""}; hooks and takeaway are explicit in the script/storyboard.`
               : `Narrative gaps: ${narrativeMissing.join("; ")}.`,
-        ...(narrativeMissing.length ? { repairHint: "Regenerate the storyboard/script with a purpose and beat for every scene." } : {}),
+        ...(narrativeMissing.length
+          ? {
+              repairHint:
+                "Regenerate the storyboard/script with a purpose and beat for every scene.",
+            }
+          : {}),
       });
 
       const directionMissing: string[] = [];
       for (const [index, scene] of qaScenes.entries()) {
-        if (!scene.direction?.narrativePurpose?.trim() || !scene.direction?.visualApproach?.trim()) {
+        if (
+          !scene.direction?.narrativePurpose?.trim() ||
+          !scene.direction?.visualApproach?.trim()
+        ) {
           directionMissing.push(`scene ${index + 1}`);
         }
-        if (!scene.productionTechnique?.trim()) directionMissing.push(`scene ${index + 1}: technique`);
+        if (!scene.productionTechnique?.trim())
+          directionMissing.push(`scene ${index + 1}: technique`);
       }
       checks.push({
         name: "scene_direction",
@@ -3885,11 +3966,65 @@ function qualityCheckCapability(db: DB): Capability {
           qaScenes.length > 0 && directionMissing.length === 0
             ? `Every scene has a narrative purpose, visual approach and production technique: ${qaScenes.map((scene) => `${scene.id}=${scene.productionTechnique ?? "unset"}`).join(", ")}.`
             : `Unverified creative direction for: ${directionMissing.join(", ") || "no scenes"}.`,
-        ...(directionMissing.length ? { repairHint: "Re-plan with the Wave 1.3 creative direction schema so every scene declares purpose, visual approach and technique." } : {}),
+        ...(directionMissing.length
+          ? {
+              repairHint:
+                "Re-plan with the Wave 1.3 creative direction schema so every scene declares purpose, visual approach and technique.",
+            }
+          : {}),
       });
 
       const stopWords = new Set([
-        "about", "after", "again", "also", "because", "before", "being", "between", "could", "every", "from", "have", "into", "just", "make", "more", "most", "only", "other", "over", "should", "some", "such", "than", "that", "their", "them", "then", "there", "these", "they", "this", "those", "through", "under", "very", "what", "when", "where", "which", "while", "with", "would", "your", "video", "explainer", "animated", "animation", "using", "style",
+        "about",
+        "after",
+        "again",
+        "also",
+        "because",
+        "before",
+        "being",
+        "between",
+        "could",
+        "every",
+        "from",
+        "have",
+        "into",
+        "just",
+        "make",
+        "more",
+        "most",
+        "only",
+        "other",
+        "over",
+        "should",
+        "some",
+        "such",
+        "than",
+        "that",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "under",
+        "very",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "with",
+        "would",
+        "your",
+        "video",
+        "explainer",
+        "animated",
+        "animation",
+        "using",
+        "style",
       ]);
       const topicKeywords = `${run.brief.topic} ${run.brief.creativeBrief ?? ""}`
         .toLowerCase()
@@ -3900,7 +4035,9 @@ function qualityCheckCapability(db: DB): Capability {
         const haystack = [
           scene.title,
           scene.purpose,
-          ...scene.shots.map((shot) => `${shot.narration} ${shot.onScreenText} ${shot.visualDirection}`),
+          ...scene.shots.map(
+            (shot) => `${shot.narration} ${shot.onScreenText} ${shot.visualDirection}`,
+          ),
           scene.direction?.visualApproach ?? "",
         ]
           .join(" ")
@@ -3918,18 +4055,31 @@ function qualityCheckCapability(db: DB): Capability {
               ? "No distinctive topic keywords to match; scene purpose/visual direction present for all scenes."
               : `Every scene's title/purpose/narration/direction references the brief topic keywords (${topicKeywords.slice(0, 6).join(", ")}).`
             : `Scenes with no explicit topic keyword overlap: ${weakScenes.map((scene) => scene.title).join(", ")} — review for relevance; this is a keyword signal, not a semantic judgement.`,
-        ...(weakScenes.length ? { repairHint: "Strengthen each scene's connection to the brief topic or re-plan the storyboard." } : {}),
+        ...(weakScenes.length
+          ? {
+              repairHint:
+                "Strengthen each scene's connection to the brief topic or re-plan the storyboard.",
+            }
+          : {}),
       });
 
-      const techniquesUsed = qaScenes.map((scene) => scene.productionTechnique).filter((value): value is string => Boolean(value));
+      const techniquesUsed = qaScenes
+        .map((scene) => scene.productionTechnique)
+        .filter((value): value is string => Boolean(value));
       const distinctTechniques = [...new Set(techniquesUsed)];
-      const imageTechniqueCount = techniquesUsed.filter((value) => value === "image.generate").length;
+      const imageTechniqueCount = techniquesUsed.filter(
+        (value) => value === "image.generate",
+      ).length;
       const techniqueIssues: string[] = [];
       if (qaScenes.length >= 3 && distinctTechniques.length < 2) {
-        techniqueIssues.push(`all ${qaScenes.length} scenes use ${distinctTechniques[0] ?? "no technique"} instead of a varied visual approach`);
+        techniqueIssues.push(
+          `all ${qaScenes.length} scenes use ${distinctTechniques[0] ?? "no technique"} instead of a varied visual approach`,
+        );
       }
       if (qaScenes.length >= 3 && imageTechniqueCount > Math.floor(qaScenes.length / 2)) {
-        techniqueIssues.push(`${imageTechniqueCount}/${qaScenes.length} scenes rely on generated stills`);
+        techniqueIssues.push(
+          `${imageTechniqueCount}/${qaScenes.length} scenes rely on generated stills`,
+        );
       }
       checks.push({
         name: "technique_variety",
@@ -3940,7 +4090,12 @@ function qualityCheckCapability(db: DB): Capability {
           techniqueIssues.length === 0
             ? `${qaScenes.length} scene(s) across ${distinctTechniques.length} technique(s): ${distinctTechniques.join(", ") || "none"} (${imageTechniqueCount} image scene(s)).`
             : `Repetitive visual plan: ${techniqueIssues.join("; ")}. Distinct techniques: ${distinctTechniques.join(", ") || "none"}.`,
-        ...(techniqueIssues.length ? { repairHint: "Re-plan scene techniques to vary the visual language while serving the story." } : {}),
+        ...(techniqueIssues.length
+          ? {
+              repairHint:
+                "Re-plan scene techniques to vary the visual language while serving the story.",
+            }
+          : {}),
       });
 
       // ── Wave 1.3 final-video visual integrity & Browser Studio inspection ──
@@ -3966,19 +4121,32 @@ function qualityCheckCapability(db: DB): Capability {
           : "No final-video multi-frame visual integrity probe was recorded; visual progression cannot be marked passed (an MP4 stream existing is not visual validation).",
         ...(visualProbeAvailable && visualIntegrityRecord.ok === true
           ? {}
-          : { repairHint: "Re-render the final video with the updated render-worker visual probe; inspect and repair blank/frozen scenes." }),
+          : {
+              repairHint:
+                "Re-render the final video with the updated render-worker visual probe; inspect and repair blank/frozen scenes.",
+            }),
       });
       checks.push({
         name: "animation_progression",
         category: "visual",
-        ok: visualProbeAvailable && visualMotion.progressed === true && visualErrors.every((entry) => String(entry.code ?? "") !== "blank_frame" && String(entry.code ?? "") !== "static_video"),
+        ok:
+          visualProbeAvailable &&
+          visualMotion.progressed === true &&
+          visualErrors.every(
+            (entry) =>
+              String(entry.code ?? "") !== "blank_frame" &&
+              String(entry.code ?? "") !== "static_video",
+          ),
         severity: "error",
         detail: visualProbeAvailable
           ? `Sampled frame diffs: [${(Array.isArray(visualMotion.pairDiffs) ? visualMotion.pairDiffs : []).map((value) => Number(value).toFixed(2)).join(", ")}]; max ${Number(visualMotion.maxDiff ?? 0).toFixed(2)}/255; blank-frame errors ${visualErrors.filter((entry) => String(entry.code ?? "").includes("blank")).length}; static/frozen errors ${visualErrors.filter((entry) => /static|frozen|progress/i.test(String(entry.code ?? ""))).length}.`
           : "Animation progression unverified: no final-video multi-frame probe.",
         ...(visualProbeAvailable && visualMotion.progressed === true
           ? {}
-          : { repairHint: "Regenerate or repair the static scene so motion visibly progresses across opening → midpoint → closing." }),
+          : {
+              repairHint:
+                "Regenerate or repair the static scene so motion visibly progresses across opening → midpoint → closing.",
+            }),
       });
 
       const studioVersionIds = [
@@ -3997,7 +4165,10 @@ function qualityCheckCapability(db: DB): Capability {
           .select("id, diagnostics, preview_status, inspected_at")
           .in("id", studioVersionIds);
         const studioVersionById = new Map(
-          (studioVersionRows ?? []).map((row) => [row.id, row as unknown as Record<string, unknown>]),
+          (studioVersionRows ?? []).map((row) => [
+            row.id,
+            row as unknown as Record<string, unknown>,
+          ]),
         );
         const clipsByVersion = new Map<string, string[]>();
         for (const clip of browserSceneClips) {
@@ -4010,35 +4181,58 @@ function qualityCheckCapability(db: DB): Capability {
           const row = studioVersionById.get(versionId);
           const scenesLabel = (clipsByVersion.get(versionId) ?? [versionId]).join(", ");
           if (!row) {
-            studioInspectionProblems.push(`${scenesLabel}: Browser Studio version ${versionId} not found`);
+            studioInspectionProblems.push(
+              `${scenesLabel}: Browser Studio version ${versionId} not found`,
+            );
             continue;
           }
           const diag = asRecord(row.diagnostics);
           studioInspectionVersions += 1;
           if (diag.kind !== "studio_inspect") {
-            studioInspectionProblems.push(`${scenesLabel}: no Wave 1.3 multi-frame studio inspection (found ${String(diag.kind ?? "legacy single-frame preview")})`);
+            studioInspectionProblems.push(
+              `${scenesLabel}: no Wave 1.3 multi-frame studio inspection (found ${String(diag.kind ?? "legacy single-frame preview")})`,
+            );
             continue;
           }
-          const frames = Array.isArray(diag.frames) ? (diag.frames as Array<Record<string, unknown>>) : [];
+          const frames = Array.isArray(diag.frames)
+            ? (diag.frames as Array<Record<string, unknown>>)
+            : [];
           studioInspectionFrames += frames.length;
-          if (frames.length < 3) studioInspectionProblems.push(`${scenesLabel}: only ${frames.length} sampled frame(s)`);
+          if (frames.length < 3)
+            studioInspectionProblems.push(`${scenesLabel}: only ${frames.length} sampled frame(s)`);
           if (diag.ok !== true) {
             const errorDefects = Array.isArray(diag.defects)
               ? (diag.defects as Array<Record<string, unknown>>)
                   .filter((defect) => defect.severity !== "warning")
                   .map((defect) => String(defect.code ?? "defect"))
               : [];
-            studioInspectionProblems.push(`${scenesLabel}: inspection failed (${errorDefects.join(", ") || "ok=false"})`);
+            studioInspectionProblems.push(
+              `${scenesLabel}: inspection failed (${errorDefects.join(", ") || "ok=false"})`,
+            );
           }
           const motion = asRecord(diag.motion);
           if (frames.length >= 2 && motion.progressed !== true) {
-            studioInspectionProblems.push(`${scenesLabel}: animation does not progress between sampled frames`);
+            studioInspectionProblems.push(
+              `${scenesLabel}: animation does not progress between sampled frames`,
+            );
           }
           const text = asRecord(diag.text);
-          if (Number(text.overflowCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.overflowCount} overflowing text element(s)`);
-          if (Number(text.offscreenCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.offscreenCount} clipped/off-screen text element(s)`);
-          if (Number(text.tinyErrorCount ?? 0) > 0) studioInspectionProblems.push(`${scenesLabel}: ${text.tinyErrorCount} unreadably tiny text element(s)`);
-          if (!row.inspected_at) studioInspectionProblems.push(`${scenesLabel}: inspection was never completed (no inspected_at)`);
+          if (Number(text.overflowCount ?? 0) > 0)
+            studioInspectionProblems.push(
+              `${scenesLabel}: ${text.overflowCount} overflowing text element(s)`,
+            );
+          if (Number(text.offscreenCount ?? 0) > 0)
+            studioInspectionProblems.push(
+              `${scenesLabel}: ${text.offscreenCount} clipped/off-screen text element(s)`,
+            );
+          if (Number(text.tinyErrorCount ?? 0) > 0)
+            studioInspectionProblems.push(
+              `${scenesLabel}: ${text.tinyErrorCount} unreadably tiny text element(s)`,
+            );
+          if (!row.inspected_at)
+            studioInspectionProblems.push(
+              `${scenesLabel}: inspection was never completed (no inspected_at)`,
+            );
         }
       }
       checks.push({
@@ -4053,7 +4247,10 @@ function qualityCheckCapability(db: DB): Capability {
               ? `${studioInspectionVersions} Browser Studio version(s) passed multi-frame inspection across ${studioInspectionFrames} sampled frames (opening/early/mid/late/closing): no blank frames, runtime errors, text overflow/clipping or frozen animation.`
               : `Browser Studio multi-frame inspection failed: ${studioInspectionProblems.join("; ")}.`,
         ...(studioInspectionProblems.length
-          ? { repairHint: "Open the affected scene in Browser Studio, repair the reported defects, re-inspect 5 frames and re-hand off the version." }
+          ? {
+              repairHint:
+                "Open the affected scene in Browser Studio, repair the reported defects, re-inspect 5 frames and re-hand off the version.",
+            }
           : {}),
       });
 
@@ -4093,29 +4290,48 @@ function qualityCheckCapability(db: DB): Capability {
             : "No final-video audio continuity probe was recorded; an AAC audio stream existing does not prove continuous, untruncated audio.",
           ...(audioProbeAvailable && audioIntegrityRecord.ok === true
             ? {}
-            : { repairHint: "Re-render audio/mixed assembly and inspect narration placement; a missing/silent expected narration window must be fixed or re-generated, never passed on stream presence." }),
+            : {
+                repairHint:
+                  "Re-render audio/mixed assembly and inspect narration placement; a missing/silent expected narration window must be fixed or re-generated, never passed on stream presence.",
+              }),
         });
         checks.push({
           name: "audio_duration_alignment",
           category: "audio",
-          ok: audioProbeAvailable && audioIntegrityRecord.ok === true && Math.abs(Number(audioIntegrityRecord.audioDurationSeconds ?? 0) - Number(audioIntegrityRecord.videoDurationSeconds ?? 0)) <= 1.0,
+          ok:
+            audioProbeAvailable &&
+            audioIntegrityRecord.ok === true &&
+            Math.abs(
+              Number(audioIntegrityRecord.audioDurationSeconds ?? 0) -
+                Number(audioIntegrityRecord.videoDurationSeconds ?? 0),
+            ) <= 1.0,
           severity: "error",
           detail: audioProbeAvailable
             ? `Audio ${Number(audioIntegrityRecord.audioDurationSeconds ?? 0).toFixed(2)}s vs video ${Number(audioIntegrityRecord.videoDurationSeconds ?? 0).toFixed(2)}s vs container ${Number(audioIntegrityRecord.formatDurationSeconds ?? 0).toFixed(2)}s; sample rate ${Number(audioIntegrityRecord.sampleRate ?? 0)}Hz, channels ${Number(audioIntegrityRecord.channels ?? 0)}; narration/truncation error codes: ${[...audioErrorCodes].filter((code) => /audio_ends_early|audio_truncated|narration_truncated|duration|alignment/.test(code)).join(", ") || "none"}.`
             : "Audio duration alignment unverified: no audio integrity probe.",
           ...(audioProbeAvailable && audioIntegrityRecord.ok === true
             ? {}
-            : { repairHint: "Check the FFmpeg audio map, `-t` duration and narration track placement; ensure audio spans the video and narration is not clipped." }),
+            : {
+                repairHint:
+                  "Check the FFmpeg audio map, `-t` duration and narration track placement; ensure audio spans the video and narration is not clipped.",
+              }),
         });
         checks.push({
           name: "audio_metadata",
           category: "audio",
-          ok: audioProbeAvailable && Number(audioIntegrityRecord.audioStreams ?? 0) >= 1 && audioIntegrityRecord.sampleRate != null && audioIntegrityRecord.channels != null && ![...audioErrorCodes].some((code) => /metadata|sample_rate|channel|audio_stream_missing|codec/.test(code)),
+          ok:
+            audioProbeAvailable &&
+            Number(audioIntegrityRecord.audioStreams ?? 0) >= 1 &&
+            audioIntegrityRecord.sampleRate != null &&
+            audioIntegrityRecord.channels != null &&
+            ![...audioErrorCodes].some((code) =>
+              /metadata|sample_rate|channel|audio_stream_missing|codec/.test(code),
+            ),
           severity: "error",
           detail: audioProbeAvailable
             ? `${Number(audioIntegrityRecord.audioStreams ?? 0)} audio stream(s), ${String(audioIntegrityRecord.audioCodec ?? "unknown")}, ${Number(audioIntegrityRecord.sampleRate ?? 0)}Hz, ${Number(audioIntegrityRecord.channels ?? 0)} channel(s); stream metadata errors: ${[...audioErrorCodes].filter((code) => /metadata|sample_rate|channel|audio_stream_missing|codec/.test(code)).join(", ") || "none"}.`
             : "Audio stream metadata unverified: no audio integrity probe.",
-      });
+        });
         checks.push({
           name: "audio_balance",
           category: "audio",
@@ -4126,7 +4342,10 @@ function qualityCheckCapability(db: DB): Capability {
             : "Narration/music balance unverified: no audio integrity probe.",
           ...(audioProbeAvailable && !audioErrorCodes.has("music_overpowers_narration")
             ? {}
-            : { repairHint: "Lower the music bus or raise narration; verify the mixed audio balance." }),
+            : {
+                repairHint:
+                  "Lower the music bus or raise narration; verify the mixed audio balance.",
+              }),
         });
       } else {
         checks.push({
@@ -4134,7 +4353,8 @@ function qualityCheckCapability(db: DB): Capability {
           category: "audio",
           ok: true,
           severity: "error",
-          detail: "No narration or audio tracks were requested for this production; audio continuity is not applicable.",
+          detail:
+            "No narration or audio tracks were requested for this production; audio continuity is not applicable.",
         });
       }
 
@@ -4143,16 +4363,22 @@ function qualityCheckCapability(db: DB): Capability {
         ? getSpeechWindows(resolveAudioTracks(compositionForQa))
         : [];
       const qaCues = compositionForQa?.subtitles ?? [];
-      const qaCompositionFrames = compositionForQa ? getCompositionDuration(compositionForQa) : null;
+      const qaCompositionFrames = compositionForQa
+        ? getCompositionDuration(compositionForQa)
+        : null;
       const subtitleStructuralProblems: string[] = [];
       if (qaCues.length === 0 && (narrationRequired || segments.length > 0)) {
         subtitleStructuralProblems.push("narration is present but no subtitle cues were generated");
       }
       for (const [index, cue] of qaCues.entries()) {
-        if (!(cue.endFrame > cue.startFrame)) subtitleStructuralProblems.push(`cue ${index + 1} has non-positive duration`);
-        if (cue.startFrame < 0) subtitleStructuralProblems.push(`cue ${index + 1} starts before the timeline`);
-        if (qaCompositionFrames != null && cue.endFrame > qaCompositionFrames) subtitleStructuralProblems.push(`cue ${index + 1} ends after the composition`);
-        if (!String(cue.text ?? "").trim()) subtitleStructuralProblems.push(`cue ${index + 1} has no text`);
+        if (!(cue.endFrame > cue.startFrame))
+          subtitleStructuralProblems.push(`cue ${index + 1} has non-positive duration`);
+        if (cue.startFrame < 0)
+          subtitleStructuralProblems.push(`cue ${index + 1} starts before the timeline`);
+        if (qaCompositionFrames != null && cue.endFrame > qaCompositionFrames)
+          subtitleStructuralProblems.push(`cue ${index + 1} ends after the composition`);
+        if (!String(cue.text ?? "").trim())
+          subtitleStructuralProblems.push(`cue ${index + 1} has no text`);
       }
       checks.push({
         name: "subtitle_integrity",
@@ -4168,7 +4394,10 @@ function qualityCheckCapability(db: DB): Capability {
               ? `${qaCues.length} subtitle cue(s) valid: positive duration, inside the composition (${qaCompositionFrames} frames), non-empty text; MP4 has ${probeSubtitleStreams} subtitle stream(s).`
               : `Subtitle problems: ${subtitleStructuralProblems.slice(0, 8).join("; ")}.`,
         ...(subtitleStructuralProblems.length
-          ? { repairHint: "Regenerate narration so word-timed cues are placed, and keep cues within the timeline." }
+          ? {
+              repairHint:
+                "Regenerate narration so word-timed cues are placed, and keep cues within the timeline.",
+            }
           : {}),
       });
       let speechCoveredFrames = 0;
@@ -4179,7 +4408,10 @@ function qualityCheckCapability(db: DB): Capability {
         totalSpeechFrames += windowFrames;
         let covered = 0;
         for (const cue of qaCues) {
-          const overlap = Math.max(0, Math.min(window.end, cue.endFrame) - Math.max(window.start, cue.startFrame));
+          const overlap = Math.max(
+            0,
+            Math.min(window.end, cue.endFrame) - Math.max(window.start, cue.startFrame),
+          );
           covered = Math.max(covered, 0);
           const cueOverlap = overlap;
           covered += cueOverlap > 0 ? 0 : 0;
@@ -4199,9 +4431,13 @@ function qualityCheckCapability(db: DB): Capability {
           uncoveredSpeechWindows.push({ start: window.start, end: window.end });
         }
       }
-      const speechCoverageRatio = totalSpeechFrames > 0 ? speechCoveredFrames / totalSpeechFrames : null;
+      const speechCoverageRatio =
+        totalSpeechFrames > 0 ? speechCoveredFrames / totalSpeechFrames : null;
       const strayCues = qaCues.filter(
-        (cue) => !qaSpeechWindows.some((window) => cue.startFrame < window.end && cue.endFrame > window.start),
+        (cue) =>
+          !qaSpeechWindows.some(
+            (window) => cue.startFrame < window.end && cue.endFrame > window.start,
+          ),
       );
       const subtitleTimingProblems: string[] = [];
       if (qaSpeechWindows.length > 0 && qaCues.length === 0) {
@@ -4213,12 +4449,17 @@ function qualityCheckCapability(db: DB): Capability {
         );
       }
       if (speechCoverageRatio != null && speechCoverageRatio < 0.5) {
-        subtitleTimingProblems.push(`overall speech coverage is only ${(speechCoverageRatio * 100).toFixed(0)}%`);
+        subtitleTimingProblems.push(
+          `overall speech coverage is only ${(speechCoverageRatio * 100).toFixed(0)}%`,
+        );
       }
       const subtitleTimingWarnings: string[] = [];
-      if (strayCues.length > 0) subtitleTimingWarnings.push(`${strayCues.length} cue(s) do not overlap narration speech`);
+      if (strayCues.length > 0)
+        subtitleTimingWarnings.push(`${strayCues.length} cue(s) do not overlap narration speech`);
       if (strayCues.length > 0 && qaCues.length > 0 && strayCues.length / qaCues.length > 0.25) {
-        subtitleTimingProblems.push(`${strayCues.length}/${qaCues.length} cues are outside narration`);
+        subtitleTimingProblems.push(
+          `${strayCues.length}/${qaCues.length} cues are outside narration`,
+        );
       }
       checks.push({
         name: "subtitle_timing",
@@ -4234,7 +4475,10 @@ function qualityCheckCapability(db: DB): Capability {
               ? `${qaCues.length} cue(s) cover ${speechCoveredFrames}/${totalSpeechFrames} narration frames (${speechCoverageRatio == null ? "n/a" : (speechCoverageRatio * 100).toFixed(0) + "%"}) across ${qaSpeechWindows.length} speech window(s); ${strayCues.length} stray cue(s)${subtitleTimingWarnings.length ? ` (${subtitleTimingWarnings.join("; ")})` : ""}.`
               : `Subtitle timing defects: ${subtitleTimingProblems.join("; ")}.`,
         ...(subtitleTimingProblems.length
-          ? { repairHint: "Regenerate narration word timings/subtitles and re-render; cues must cover the actual narration speech windows." }
+          ? {
+              repairHint:
+                "Regenerate narration word timings/subtitles and re-render; cues must cover the actual narration speech windows.",
+            }
           : {}),
       });
 
@@ -4251,7 +4495,10 @@ function qualityCheckCapability(db: DB): Capability {
           typeof narrationTimingRecord.actualNarrationSeconds === "number"
             ? narrationTimingRecord.actualNarrationSeconds
             : segments.length > 0
-              ? segments.reduce((sum, segment) => sum + Number(asRecord(segment).durationMs ?? 0) / 1000, 0)
+              ? segments.reduce(
+                  (sum, segment) => sum + Number(asRecord(segment).durationMs ?? 0) / 1000,
+                  0,
+                )
               : null,
         plannedCompositionSeconds: Number(
           storyboard?.timing?.plannedCompositionSeconds ??
@@ -4271,19 +4518,30 @@ function qualityCheckCapability(db: DB): Capability {
           : "No rendered duration available for the timing budget report.",
         ...(targetEvaluation?.withinTolerance === true
           ? {}
-          : { repairHint: "Reconcile narration/script timing with the target duration or re-plan with an appropriate target/tolerance; never silently retime after rendering." }),
+          : {
+              repairHint:
+                "Reconcile narration/script timing with the target duration or re-plan with an appropriate target/tolerance; never silently retime after rendering.",
+            }),
       });
       checks.push({
         name: "visual_consistency",
         category: "visual",
-        ok: visualProbeAvailable && visualIntegrityRecord.ok === true && studioInspectionProblems.length === 0,
+        ok:
+          visualProbeAvailable &&
+          visualIntegrityRecord.ok === true &&
+          studioInspectionProblems.length === 0,
         severity: "error",
         detail: visualProbeAvailable
           ? `Frame-level consistency validated across ${visualFrames.length} sampled final-video frames (${visualFrames.filter((frame) => frame.nonBlank !== false).length} non-blank)${studioVersionIds.length ? ` and ${studioInspectionFrames} Browser Studio sampled frame(s)` : ""}; no blank/frozen/overflow defects detected; ${studioInspectionProblems.length} Browser Studio inspection problem(s). Aesthetic cross-scene style consistency is a Director-level judgement and is not automatically scored.`
           : "Visual consistency unverified: no final-video multi-frame probe.",
-        ...(visualProbeAvailable && visualIntegrityRecord.ok === true && studioInspectionProblems.length === 0
+        ...(visualProbeAvailable &&
+        visualIntegrityRecord.ok === true &&
+        studioInspectionProblems.length === 0
           ? {}
-          : { repairHint: "Repair the failing scene(s) and re-inspect; ensure all sampled frames are non-blank and stylistically coherent." }),
+          : {
+              repairHint:
+                "Repair the failing scene(s) and re-inspect; ensure all sampled frames are non-blank and stylistically coherent.",
+            }),
       });
 
       // Readable text: measured for Browser Studio projects and composition type;
@@ -4291,34 +4549,51 @@ function qualityCheckCapability(db: DB): Capability {
       // a warning rather than being marked passed.
       const textIssues: string[] = [];
       const studioTextVersionIds = studioVersionIds.length;
-      if (studioTextVersionIds === 0 && qaScenes.some((scene) => scene.productionTechnique === "browser.studio")) {
-        textIssues.push("Browser Studio scenes were expected but no studio inspection diagnostics were available");
+      if (
+        studioTextVersionIds === 0 &&
+        qaScenes.some((scene) => scene.productionTechnique === "browser.studio")
+      ) {
+        textIssues.push(
+          "Browser Studio scenes were expected but no studio inspection diagnostics were available",
+        );
       }
       const compositionTextSizes: number[] = [];
       if (compositionForQa) {
-        if (compositionForQa.subtitleStyle.fontSize < 24) textIssues.push(`subtitle font size ${compositionForQa.subtitleStyle.fontSize}px is below 24px`);
+        if (compositionForQa.subtitleStyle.fontSize < 24)
+          textIssues.push(
+            `subtitle font size ${compositionForQa.subtitleStyle.fontSize}px is below 24px`,
+          );
         for (const scene of compositionForQa.scenes) {
           for (const layer of scene.layers ?? []) {
             if (layer.type === "text") {
               compositionTextSizes.push(Number(layer.fontSize ?? 0));
-              if (Number(layer.fontSize ?? 0) < 16) textIssues.push(`scene ${scene.id} text layer "${String(layer.name ?? layer.id)}" is ${Number(layer.fontSize ?? 0)}px`);
+              if (Number(layer.fontSize ?? 0) < 16)
+                textIssues.push(
+                  `scene ${scene.id} text layer "${String(layer.name ?? layer.id)}" is ${Number(layer.fontSize ?? 0)}px`,
+                );
             }
           }
         }
       }
-      const nonStudioEngineClips = browserSceneClips.filter((clip) => clip.engine && clip.engine !== "browser.studio");
+      const nonStudioEngineClips = browserSceneClips.filter(
+        (clip) => clip.engine && clip.engine !== "browser.studio",
+      );
       checks.push({
         name: "readable_text",
         category: "creative",
         ok: textIssues.length === 0 && nonStudioEngineClips.length === 0,
         severity: "warning",
-        detail: textIssues.length > 0
-          ? `Text readability defects: ${textIssues.join("; ")}.`
-          : nonStudioEngineClips.length > 0
-            ? `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds checked; readability inside ${nonStudioEngineClips.length} non-Browser-Studio engine clip(s) (${[...new Set(nonStudioEngineClips.map((clip) => clip.engine))].join(", ")}) is not automatically OCR-verified.`
-            : `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds inspected for overflow, clipping and tiny type.`,
+        detail:
+          textIssues.length > 0
+            ? `Text readability defects: ${textIssues.join("; ")}.`
+            : nonStudioEngineClips.length > 0
+              ? `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds checked; readability inside ${nonStudioEngineClips.length} non-Browser-Studio engine clip(s) (${[...new Set(nonStudioEngineClips.map((clip) => clip.engine))].join(", ")}) is not automatically OCR-verified.`
+              : `Composition text sizes validated (min ${compositionTextSizes.length ? Math.min(...compositionTextSizes) : "n/a"}px; subtitle ${compositionForQa?.subtitleStyle.fontSize ?? "n/a"}px) and Browser Studio multi-frame text bounds inspected for overflow, clipping and tiny type.`,
         ...(textIssues.length
-          ? { repairHint: "Repair overflowing/clipped/tiny text in Browser Studio or increase composition/subtitle font sizes." }
+          ? {
+              repairHint:
+                "Repair overflowing/clipped/tiny text in Browser Studio or increase composition/subtitle font sizes.",
+            }
           : {}),
       });
 
@@ -4330,7 +4605,9 @@ function qualityCheckCapability(db: DB): Capability {
           const transition = scene.transitionIn;
           if (index === 0) continue;
           if (transition && transition.durationInFrames > scene.durationInFrames) {
-            transitionProblems.push(`${scene.id}: transition ${transition.durationInFrames}f exceeds scene duration ${scene.durationInFrames}f`);
+            transitionProblems.push(
+              `${scene.id}: transition ${transition.durationInFrames}f exceeds scene duration ${scene.durationInFrames}f`,
+            );
           }
         }
         const browserCoveredIds = new Set(browserSceneClips.map((clip) => clip.sceneId));
@@ -4338,7 +4615,8 @@ function qualityCheckCapability(db: DB): Capability {
           (scene, index) =>
             index > 0 &&
             Boolean(scene.transitionIn) &&
-            (browserCoveredIds.has(scene.id) || browserCoveredIds.has(compositionForQa.scenes[index - 1]!.id)),
+            (browserCoveredIds.has(scene.id) ||
+              browserCoveredIds.has(compositionForQa.scenes[index - 1]!.id)),
         );
         // Wave 1.4: mixed-engine transitions are applied by the FFmpeg xfade
         // chain. Verify the render job's assembly manifest carried them; a
@@ -4359,13 +4637,19 @@ function qualityCheckCapability(db: DB): Capability {
           );
         });
         if (browserSceneClips.length > 0 && assemblyScenes.length === 0) {
-          transitionWarnings.push("mixed assembly manifest is unavailable; cross-engine transitions could not be verified");
+          transitionWarnings.push(
+            "mixed assembly manifest is unavailable; cross-engine transitions could not be verified",
+          );
         } else if (missingMixedTransitions.length > 0) {
           transitionWarnings.push(
             `${missingMixedTransitions.length} cross-engine transition(s) were not carried by the mixed assembly manifest and rendered as hard cuts (${missingMixedTransitions.map((scene) => scene.id).join(", ")}); base-to-base transitions stay baked in the composition render`,
           );
         }
-        if (mixedBoundaries.length > 0 && missingMixedTransitions.length === 0 && assemblyScenes.length > 0) {
+        if (
+          mixedBoundaries.length > 0 &&
+          missingMixedTransitions.length === 0 &&
+          assemblyScenes.length > 0
+        ) {
           transitionInfo.push(
             `verified ${mixedBoundaries.length} cross-engine transition(s) (${[...new Set(mixedBoundaries.map((scene) => scene.transitionIn?.type))].join("/")}) applied by the mixed-assembly FFmpeg xfade chain with scene timing held; base-to-base transitions remain baked in the composition render`,
           );
@@ -4377,7 +4661,9 @@ function qualityCheckCapability(db: DB): Capability {
         (scene, index) => index < qaScenes.length - 1 && !scene.direction?.transitionOut?.trim(),
       );
       if (transitionDirectionMissing.length > 0) {
-        transitionWarnings.push(`${transitionDirectionMissing.length} scene(s) have no explicit transitionOut direction`);
+        transitionWarnings.push(
+          `${transitionDirectionMissing.length} scene(s) have no explicit transitionOut direction`,
+        );
       }
       checks.push({
         name: "transitions",
@@ -4391,7 +4677,10 @@ function qualityCheckCapability(db: DB): Capability {
               ? `Transition review: ${transitionWarnings.join("; ")}.${transitionInfo.length ? ` ${transitionInfo.join("; ")}.` : ""}`
               : `${compositionForQa?.scenes.length ?? 0} scene(s) have valid transition metadata and every non-final scene declares a transitionOut intent; transitions overlap their incoming scene by design.${transitionInfo.length ? ` ${transitionInfo.join("; ")}.` : ""}`,
         ...(transitionProblems.length || transitionWarnings.length
-          ? { repairHint: "Carry non-cut transitions through the mixed assembly manifest (xfade chain) or choose cut transitions; declare transitionOut for every non-final scene." }
+          ? {
+              repairHint:
+                "Carry non-cut transitions through the mixed assembly manifest (xfade chain) or choose cut transitions; declare transitionOut for every non-final scene.",
+            }
           : {}),
       });
 
@@ -4401,7 +4690,9 @@ function qualityCheckCapability(db: DB): Capability {
       const executionByScene: Record<string, Record<string, unknown>> = {};
       for (const [key, output] of Object.entries(context.stageOutputs)) {
         if (!key.startsWith("scene_production")) continue;
-        for (const [sceneIndex, value] of Object.entries(asRecord(asRecord(output).studioExecution))) {
+        for (const [sceneIndex, value] of Object.entries(
+          asRecord(asRecord(output).studioExecution),
+        )) {
           executionByScene[sceneIndex] = asRecord(value);
         }
       }
@@ -4488,7 +4779,9 @@ function qualityCheckCapability(db: DB): Capability {
         const execution = executionByScene[String(index)] ?? derivedExecutionForScene(scene.id);
         if (!execution) {
           if (requestedKind === "cinematic") {
-            fidelityProblems.push(`scene ${index + 1}: requested cinematic Browser Studio scene has no recorded execution (cannot confirm camera movement)`);
+            fidelityProblems.push(
+              `scene ${index + 1}: requested cinematic Browser Studio scene has no recorded execution (cannot confirm camera movement)`,
+            );
           }
           continue;
         }
@@ -4502,14 +4795,24 @@ function qualityCheckCapability(db: DB): Capability {
             execution.motionProgressed === undefined || execution.motionProgressed === null
               ? null
               : execution.motionProgressed === true;
-          if (actualExecution !== "browser.studio.cinematic-template" || execution.templateId !== "cinematic") {
-            fidelityProblems.push(`scene ${index + 1}: requested cinematic scene was executed as ${actualExecution} instead of the camera-motion Cinematic Sunrise template`);
+          if (
+            actualExecution !== "browser.studio.cinematic-template" ||
+            execution.templateId !== "cinematic"
+          ) {
+            fidelityProblems.push(
+              `scene ${index + 1}: requested cinematic scene was executed as ${actualExecution} instead of the camera-motion Cinematic Sunrise template`,
+            );
           } else if (diagnosticsOk === false || motionProgressed === false) {
-            fidelityProblems.push(`scene ${index + 1}: cinematic template execution did not pass its motion/diagnostics verification`);
+            fidelityProblems.push(
+              `scene ${index + 1}: cinematic template execution did not pass its motion/diagnostics verification`,
+            );
           } else {
             cinematicTemplateScenes += 1;
           }
-        } else if (actualExecution === "browser.studio.ai-agent" || actualExecution === "browser.studio.handoff") {
+        } else if (
+          actualExecution === "browser.studio.ai-agent" ||
+          actualExecution === "browser.studio.handoff"
+        ) {
           aiBrowserScenes += 1;
         }
       }
@@ -4522,8 +4825,12 @@ function qualityCheckCapability(db: DB): Capability {
       );
       const fidelityDetail = [
         `${qaScenes.length} scene(s) checked against requested techniques`,
-        cinematicTemplateScenes > 0 ? `${cinematicTemplateScenes} cinematic Browser Studio scene(s) executed with the Cinematic Sunrise camera-motion template` : "",
-        aiBrowserScenes > 0 ? `${aiBrowserScenes} other Browser Studio scene(s) executed by the inspected AI agent/hand-off` : "",
+        cinematicTemplateScenes > 0
+          ? `${cinematicTemplateScenes} cinematic Browser Studio scene(s) executed with the Cinematic Sunrise camera-motion template`
+          : "",
+        aiBrowserScenes > 0
+          ? `${aiBrowserScenes} other Browser Studio scene(s) executed by the inspected AI agent/hand-off`
+          : "",
         fallbackNotes.length > 0 ? `fallback decisions: ${fallbackNotes.join("; ")}` : "",
       ]
         .filter(Boolean)
@@ -4538,7 +4845,10 @@ function qualityCheckCapability(db: DB): Capability {
             ? `Creative execution fidelity defects: ${fidelityProblems.join("; ")}.`
             : `${fidelityDetail}.`,
         ...(fidelityProblems.length
-          ? { repairHint: "Use the cinematic-fidelity template execution for requested cinematic scenes or re-plan the technique explicitly; never claim a technique that was not executed." }
+          ? {
+              repairHint:
+                "Use the cinematic-fidelity template execution for requested cinematic scenes or re-plan the technique explicitly; never claim a technique that was not executed.",
+            }
           : {}),
       });
 
@@ -4568,7 +4878,10 @@ function qualityCheckCapability(db: DB): Capability {
                 ? `${diagramScenes.length} native diagram scene(s) render numbered-step diagram layers in the composition (${diagramScenes.map(({ index }) => `scene ${index + 1}`).join(", ")}).`
                 : `${missingDiagramLayers.length}/${diagramScenes.length} native scene(s) with storyboard diagram steps have no diagram layers in the composition (${missingDiagramLayers.map(({ index }) => `scene ${index + 1}`).join(", ")}); they would render as plain headline cards.`,
             ...(missingDiagramLayers.length > 0
-              ? { repairHint: "Rebuild the composition with per-scene diagram layers (motion.2d diagram scenes) before rendering; do not rely on headline-only cards for diagram chapters." }
+              ? {
+                  repairHint:
+                    "Rebuild the composition with per-scene diagram layers (motion.2d diagram scenes) before rendering; do not rely on headline-only cards for diagram chapters.",
+                }
               : {}),
           });
         }
@@ -4593,7 +4906,9 @@ function qualityCheckCapability(db: DB): Capability {
           storageBucket: textOf(frame.storageBucket) ?? "browser-renders",
           storagePath: textOf(frame.storagePath),
         }))
-        .filter((frame): frame is typeof frame & { storagePath: string } => Boolean(frame.storagePath))
+        .filter((frame): frame is typeof frame & { storagePath: string } =>
+          Boolean(frame.storagePath),
+        )
         .slice(0, 5);
       if (visionStills.length === 0) {
         visionSummary = {
@@ -4601,17 +4916,20 @@ function qualityCheckCapability(db: DB): Capability {
           reason:
             "No rendered QA stills were attached to the render job (storagePath missing); vision critique skipped rather than examining unverified samples.",
         };
-      } else if (
-        run.budget.maxCostUsd != null &&
-        run.budget.allowUnknownCosts !== true
-      ) {
+      } else if (run.budget.maxCostUsd != null && run.budget.allowUnknownCosts !== true) {
         visionSummary = {
           available: false,
           reason:
             "Vision critique skipped: the selected vision model's API pricing is not configured and the run's cost cap does not allow unknown costs (set allowUnknownCosts or configure pricing).",
         };
       } else {
-        const frames: Array<{ index: number; ratio: number; frame: number; mimeType: "image/png"; base64: string }> = [];
+        const frames: Array<{
+          index: number;
+          ratio: number;
+          frame: number;
+          mimeType: "image/png";
+          base64: string;
+        }> = [];
         for (const still of visionStills) {
           try {
             const { data: blob, error: downloadError } = await db.storage
@@ -4656,7 +4974,10 @@ function qualityCheckCapability(db: DB): Capability {
                       id: scene.id,
                       title: scene.title,
                       purpose: scene.purpose,
-                      narration: scene.shots.map((shot) => shot.narration).join(" ").slice(0, 800),
+                      narration: scene.shots
+                        .map((shot) => shot.narration)
+                        .join(" ")
+                        .slice(0, 800),
                       onScreenText: scene.shots[0]?.onScreenText,
                       technique: scene.productionTechnique,
                       direction: scene.direction
@@ -4682,7 +5003,9 @@ function qualityCheckCapability(db: DB): Capability {
           }
           if (critique.available) {
             visionUsage = critique.usageRecords;
-            const checkSummary = (Object.entries(critique.checks) as Array<[string, { status: string; note: string }]>)
+            const checkSummary = (
+              Object.entries(critique.checks) as Array<[string, { status: string; note: string }]>
+            )
               .map(([key, value]) => `${key}=${value.status} (${value.note})`)
               .join("; ");
             visionSummary = {
@@ -4707,9 +5030,16 @@ function qualityCheckCapability(db: DB): Capability {
               category: "creative",
               ok: critique.overall === "pass",
               severity: "warning",
-              detail: `Vision critique (${critique.provider} / ${critique.model}) over ${frames.length} final-video frame(s): ${critique.overall}. ${checkSummary}. Issues: ${critique.issues.length ? critique.issues.join("; ") : "none"}. Summary: ${critique.summary}`.slice(0, 4000),
+              detail:
+                `Vision critique (${critique.provider} / ${critique.model}) over ${frames.length} final-video frame(s): ${critique.overall}. ${checkSummary}. Issues: ${critique.issues.length ? critique.issues.join("; ") : "none"}. Summary: ${critique.summary}`.slice(
+                  0,
+                  4000,
+                ),
               ...(critique.overall !== "pass"
-                ? { repairHint: "Review the vision-critique issues (meaning, readability, consistency, motion/composition) and refine the affected scene(s) before approval." }
+                ? {
+                    repairHint:
+                      "Review the vision-critique issues (meaning, readability, consistency, motion/composition) and refine the affected scene(s) before approval.",
+                  }
                 : {}),
             });
           } else {
@@ -4729,7 +5059,11 @@ function qualityCheckCapability(db: DB): Capability {
 
       const normalizedChecks = checks.map((check) => ({
         ...check,
-        status: check.ok ? ("pass" as const) : check.severity === "error" ? ("failure" as const) : ("warning" as const),
+        status: check.ok
+          ? ("pass" as const)
+          : check.severity === "error"
+            ? ("failure" as const)
+            : ("warning" as const),
       }));
       const failed = checks.filter((check) => !check.ok && check.severity === "error");
       const repairHints = [
@@ -4775,11 +5109,15 @@ function qualityCheckCapability(db: DB): Capability {
           timing: {
             ...timingSummary,
             toleranceSource: durationPolicy.source,
-            acceptedDeviationSeconds: targetEvaluation?.accepted ? targetEvaluation.deviationSeconds : null,
+            acceptedDeviationSeconds: targetEvaluation?.accepted
+              ? targetEvaluation.deviationSeconds
+              : null,
           },
           audio: {
             ok: audioProbeAvailable ? audioIntegrityRecord.ok === true : null,
-            errors: audioErrors.map((entry) => `${String(entry.code ?? "error")}: ${String(entry.message ?? "")}`),
+            errors: audioErrors.map(
+              (entry) => `${String(entry.code ?? "error")}: ${String(entry.message ?? "")}`,
+            ),
             warnings: audioWarningMessages,
             sampleRate: audioIntegrityRecord.sampleRate ?? null,
             channels: audioIntegrityRecord.channels ?? null,
@@ -4893,9 +5231,7 @@ function deliveryCapability(db: DB): Capability {
       const studioExecution = Object.fromEntries(
         Object.entries(context.stageOutputs)
           .filter(([key]) => key.startsWith("scene_production"))
-          .flatMap(([, output]) =>
-            Object.entries(asRecord(asRecord(output).studioExecution)),
-          ),
+          .flatMap(([, output]) => Object.entries(asRecord(asRecord(output).studioExecution))),
       );
       const editingOutput = asRecord(context.stageOutputs.editing);
 
@@ -4953,7 +5289,8 @@ function deliveryCapability(db: DB): Capability {
             music: {
               musicBed: editingOutput.musicBed === true,
               musicNotes: Number(editingOutput.musicNotes ?? 0),
-              source: editingOutput.musicBed === true ? "procedural synth engine (original score)" : null,
+              source:
+                editingOutput.musicBed === true ? "procedural synth engine (original score)" : null,
             },
             studioExecution,
             recovery: run.plan?.recovery ?? [],
@@ -5048,6 +5385,915 @@ function assetDiscoverCapability(db: DB): Capability {
   });
 }
 
+// ─── Batch 1 external backends: Hermes Agent, CLI-Anything, Baku ───────────
+//
+// These capabilities run on the trusted production-worker host (never in the
+// browser or on serverless Vercel). Hermes routes LLM calls through API Hub
+// credentials; CLI-Anything drives installed application harnesses; Baku drives
+// an externally installed headless Blender. They are auxiliary "agent_task"
+// stages: a failure is recorded in stage output/logs but does not abort the
+// core video pipeline (do not force every production through them).
+
+function usableLlmOptions(
+  options: Awaited<ReturnType<typeof listModelOptions>>,
+): Array<{ connectionId: string; defaultModel: string; providerName: string; label: string }> {
+  return options.filter(
+    (option) =>
+      option.status === "healthy" &&
+      Boolean(option.defaultModel) &&
+      option.connectionId !== "mock" &&
+      Boolean(option.defaultModel),
+  ) as Array<{ connectionId: string; defaultModel: string; providerName: string; label: string }>;
+}
+
+function productionAgentPrompt(context: CapabilityContext): string {
+  const run = context.run;
+  const brief = asRecord(run.brief) as Record<string, unknown>;
+  const plan = asRecord(run.plan);
+  const format = asRecord(plan.format);
+  const direction = asRecord(brief.creativeDirection);
+  const scenes = (Array.isArray(run.storyboard?.scenes) ? run.storyboard!.scenes : []).slice(0, 12);
+  const sceneSummary = scenes.map((scene, index) => {
+    const item = asRecord(scene);
+    const narration = textOf(item.narration) ?? textOf(item.voiceover) ?? "";
+    const visual = textOf(item.visual) ?? textOf(item.visualPrompt) ?? textOf(item.title) ?? "";
+    return `${index + 1}. ${visual}${narration ? ` — ${narration.slice(0, 220)}` : ""}`;
+  });
+  return [
+    "You are Hermes Agent, the autonomous production executor for Imagineer Labs.",
+    "Execute the production task below. Prefer concrete, production-ready output; if you create files, keep them inside your current workspace (they are persisted automatically). You may call approved MCP tools exposed to you (for example CLI-Anything Blender commands or Baku commands) when useful. Do not ask for or print secrets.",
+    "",
+    `PRODUCTION: ${run.title}`,
+    `TOPIC: ${run.topic}`,
+    `FORMAT: ${String(format.width ?? "")}x${String(format.height ?? "")} @ ${String(format.fps ?? "")}fps, ${String(format.durationSeconds ?? "")}s`,
+    `CREATIVE DIRECTION: ${textOf(direction.motionProfile) ?? ""} / ${textOf(direction.layout) ?? ""} / ${textOf(direction.narrationMode) ?? ""} — ${textOf(direction.styleNotes) ?? ""}`,
+    sceneSummary.length > 0
+      ? `STORYBOARD:\n${sceneSummary.join("\n")}`
+      : "STORYBOARD: (not yet generated)",
+    "",
+    "TASK:",
+    "Review the production context and deliver a concise result the production team can act on. If the production benefits from a concrete 3D preview (Blender via CLI-Anything or Baku), generate it inside your workspace and report its path. Otherwise return clear, structured notes and any code or copy you produced.",
+  ].join("\n");
+}
+
+function agentScratchDir(context: CapabilityContext, label: string): string {
+  return join(
+    defaultAgentWorkspaceRoot(),
+    "production",
+    context.run.id,
+    `${context.stage.key}-${context.stage.attempt}-${label}-${Date.now()}`,
+  );
+}
+
+async function cleanupAgentDir(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+}
+
+function persistedArtifactInputs(
+  artifacts: ReadonlyArray<{
+    path: string;
+    name: string;
+    absolutePath: string;
+    sizeBytes: number;
+    mimeType: string;
+    dataBase64?: string;
+  }>,
+) {
+  return artifacts.map((artifact) => ({
+    path: artifact.path,
+    name: artifact.name,
+    absolutePath: artifact.absolutePath,
+    sizeBytes: artifact.sizeBytes,
+    mimeType: artifact.mimeType,
+    ...(artifact.dataBase64 !== undefined ? { dataBase64: artifact.dataBase64 } : {}),
+  }));
+}
+
+function productionMcpServers():
+  Record<string, { command: string; args: string[]; env: Record<string, string> }> | undefined {
+  const command = process.env.BATCH1_BRIDGE_COMMAND;
+  const script = process.env.BATCH1_BRIDGE_SCRIPT;
+  if (!command || !script) return undefined;
+  return {
+    imagineer: {
+      command,
+      args: [script],
+      env: {
+        IMAGINEER_REPO_ROOT: process.env.IMAGINEER_REPO_ROOT ?? "",
+        BATCH1_BRIDGE_COMMAND: command,
+        BATCH1_BRIDGE_SCRIPT: script,
+      },
+    },
+  };
+}
+
+function workerBackendEnabled(...names: string[]): boolean {
+  return names.some((name) => ["1", "true"].includes((process.env[name] ?? "").toLowerCase()));
+}
+
+function hermesExecuteCapability(db: DB): Capability {
+  return capability({
+    id: "hermes.execute",
+    name: "Hermes Agent",
+    description:
+      "Optional autonomous agent backend (Hermes Agent, MIT): executes multi-step coding, research, creative-production and automation tasks with skills, memory, subagents and MCP tools in an isolated workspace. LLM calls are routed through an existing API Hub credential.",
+    kind: "agent",
+    availability: async (workspaceId) => {
+      const status = await hermesStatus();
+      if (!status.available) {
+        return {
+          available: false,
+          reason: status.reason || "Hermes Agent is not installed on the worker host.",
+          providers: [],
+        };
+      }
+      if (!isCredentialEncryptionConfigured()) {
+        return {
+          available: false,
+          reason:
+            "API Hub credential encryption (CREDENTIALS_ENCRYPTION_KEYS) is not configured on the worker host.",
+          providers: [],
+        };
+      }
+      try {
+        const options = usableLlmOptions(await listModelOptions(db, workspaceId));
+        if (options.length === 0) {
+          return {
+            available: false,
+            reason: "No healthy API Hub LLM connection is available to route Hermes.",
+            providers: [],
+          };
+        }
+        return { available: true, providers: options.map((option) => option.providerName) };
+      } catch {
+        return {
+          available: false,
+          reason: "Could not read API Hub LLM connections.",
+          providers: [],
+        };
+      }
+    },
+    execute: async (context) => {
+      const input = asRecord(context.input);
+      const options = usableLlmOptions(await listModelOptions(db, context.workspaceId));
+      const wanted = textOf(input.connectionId);
+      const option =
+        (wanted ? options.find((item) => item.connectionId === wanted) : undefined) ?? options[0];
+      if (!option || !option.defaultModel) {
+        await context.log(
+          "No healthy API Hub LLM connection is available; Hermes task skipped.",
+          {},
+          "warn",
+        );
+        return {
+          status: "succeeded",
+          output: { status: "skipped", reason: "No healthy API Hub LLM connection." },
+        };
+      }
+      const model = textOf(input.model) ?? option.defaultModel;
+      let unlocked;
+      try {
+        unlocked = await unlockConnection(db, option.connectionId, {});
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "Hermes task skipped: API Hub credential could not be unlocked.",
+          { error: message },
+          "warn",
+        );
+        return { status: "succeeded", output: { status: "failed", error: message } };
+      }
+      const modeRaw = textOf(input.mode);
+      const mode =
+        modeRaw === "research" ||
+        modeRaw === "coding" ||
+        modeRaw === "creative" ||
+        modeRaw === "automation"
+          ? modeRaw
+          : "creative";
+      const task = textOf(input.task) ?? productionAgentPrompt(context);
+      const workDir = agentScratchDir(context, "hermes");
+      const timeoutMs = Number.isFinite(Number(input.timeoutMs))
+        ? Math.max(5_000, Math.min(Number(input.timeoutMs), 60 * 60 * 1000))
+        : Number(process.env.IMAGINEER_HERMES_TIMEOUT_MS) || 150_000;
+      const result = await runHermesTask({
+        task,
+        mode,
+        credentials: {
+          provider: unlocked.provider,
+          baseUrl: unlocked.baseUrl,
+          apiKey: unlocked.apiKey,
+          model,
+        },
+        timeoutMs,
+        maxTurns: Number.isFinite(Number(input.maxTurns)) ? Number(input.maxTurns) : undefined,
+        toolsets: Array.isArray(input.toolsets)
+          ? input.toolsets.filter((item): item is string => typeof item === "string")
+          : undefined,
+        sessionId: textOf(input.sessionId) ?? undefined,
+        workDir,
+        mcpServers: productionMcpServers(),
+      });
+      let artifacts: Awaited<ReturnType<typeof persistAgentArtifacts>> = [];
+      let persistenceError: string | undefined;
+      try {
+        artifacts = await persistAgentArtifacts(db, {
+          workspaceId: context.workspaceId,
+          projectId: context.projectId,
+          runId: context.run.id,
+          stageKey: context.stage.key,
+          source: "hermes.execute",
+          artifacts: persistedArtifactInputs(result.artifacts),
+        });
+      } catch (error) {
+        persistenceError = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "Hermes artifacts could not be persisted.",
+          { error: persistenceError },
+          "warn",
+        );
+      }
+      await cleanupAgentDir(workDir);
+      try {
+        await recordUsage(db, {
+          workspaceId: context.workspaceId,
+          credentialId: option.connectionId,
+          provider: unlocked.provider,
+          model,
+          operation: "agent.hermes",
+          succeeded: result.status === "succeeded",
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+          latencyMs: Math.round(result.durationMs),
+          unit: "tokens",
+        });
+      } catch (error) {
+        await context.log(
+          "Hermes usage could not be recorded in the API Hub ledger.",
+          {
+            error: error instanceof Error ? error.message : String(error),
+          },
+          "warn",
+        );
+      }
+      if (result.status !== "succeeded") {
+        await context.log(
+          "Optional Hermes task did not complete; production continues.",
+          {
+            status: result.status,
+            error: result.error,
+          },
+          "warn",
+        );
+      }
+      return {
+        status: "succeeded",
+        provider: unlocked.provider,
+        model,
+        output: {
+          status: result.status,
+          mocked: result.mocked,
+          text: result.text,
+          sessionId: result.sessionId,
+          toolCalls: result.toolCalls,
+          usage: result.usage,
+          model,
+          provider: unlocked.provider,
+          durationMs: result.durationMs,
+          artifacts,
+          ...(persistenceError ? { persistenceError } : {}),
+          ...(result.error ? { error: result.error } : {}),
+        },
+      };
+    },
+  });
+}
+
+function cliAnythingExecuteCapability(db: DB): Capability {
+  return capability({
+    id: "cli-anything.execute",
+    name: "CLI-Anything application automation",
+    description:
+      "Runs approved CLI-Anything harness commands (Blender installed: scene, objects, materials, modifiers, cameras, lights, animation and headless preview/render). Structured CLI operations with isolated workspace, timeouts and persisted artifacts.",
+    kind: "automation",
+    availability: async () => {
+      const status = await cliAnythingStatus("blender");
+      return {
+        available: status.available,
+        reason: status.available
+          ? ""
+          : status.reason || "CLI-Anything Blender harness is unavailable.",
+        providers: status.available ? [status.label] : [],
+      };
+    },
+    execute: async (context) => {
+      const input = asRecord(context.input);
+      const timeoutMs = Number.isFinite(Number(input.timeoutMs))
+        ? Math.max(5_000, Math.min(Number(input.timeoutMs), 60 * 60 * 1000))
+        : 180_000;
+      const customCommands = Array.isArray(input.commands)
+        ? input.commands
+            .filter((item): item is unknown[] => Array.isArray(item))
+            .map((item) => item.filter((arg): arg is string => typeof arg === "string"))
+            .filter((item) => item.length > 0)
+        : [];
+      const width = Number.isFinite(Number(input.width))
+        ? Math.max(64, Math.min(Number(input.width), 2048))
+        : 640;
+      const height = Number.isFinite(Number(input.height))
+        ? Math.max(64, Math.min(Number(input.height), 2048))
+        : 360;
+      const title =
+        context.run.title.replace(/[^A-Za-z0-9 ._-]+/g, " ").slice(0, 60) || "Imagineer Scene";
+      const workDir = agentScratchDir(context, "cli-anything");
+      let result;
+      if (customCommands.length > 0) {
+        // Explicit command sequences are executed through the isolated harness
+        // runner (no Blender invocation beyond the harness itself).
+        const { runCliAnythingSequence } = await import("@imagineer/agent-tools");
+        const sequence = await runCliAnythingSequence({
+          harness: "blender",
+          commands: customCommands,
+          timeoutMsPerCommand: timeoutMs,
+          workDir,
+        });
+        result = {
+          status: sequence.status,
+          harness: "blender",
+          app: "blender",
+          exitCode: sequence.exitCode,
+          steps: sequence.steps,
+          render: {
+            exitCode: null,
+            timedOut: false,
+            cancelled: false,
+            stdout: "",
+            stderr: "",
+            durationMs: 0,
+          },
+          stdout: sequence.stdout,
+          stderr: sequence.stderr,
+          durationMs: sequence.durationMs,
+          workspace: workDir,
+          artifacts: sequence.artifacts,
+          ...(sequence.error ? { error: sequence.error } : {}),
+        };
+      } else {
+        // Working portable path on headless hosts: harness builds the scene and
+        // generates the bpy script, then headless Blender renders it with CYCLES
+        // (the harness's EEVEE/Workbench preview path is broken on macOS Intel).
+        result = await runCliAnythingBlenderPreview({
+          workDir,
+          width,
+          height,
+          samples: 8,
+          name: title,
+          timeoutMs,
+        });
+      }
+      let artifacts: Awaited<ReturnType<typeof persistAgentArtifacts>> = [];
+      let persistenceError: string | undefined;
+      try {
+        artifacts = await persistAgentArtifacts(db, {
+          workspaceId: context.workspaceId,
+          projectId: context.projectId,
+          runId: context.run.id,
+          stageKey: context.stage.key,
+          source: "cli-anything.execute",
+          artifacts: persistedArtifactInputs(result.artifacts),
+        });
+      } catch (error) {
+        persistenceError = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "CLI-Anything artifacts could not be persisted.",
+          { error: persistenceError },
+          "warn",
+        );
+      }
+      await cleanupAgentDir(workDir);
+      if (result.status !== "succeeded") {
+        await context.log(
+          "Optional CLI-Anything task did not complete; production continues.",
+          {
+            status: result.status,
+            error: result.error,
+          },
+          "warn",
+        );
+      }
+      return {
+        status: "succeeded",
+        output: {
+          status: result.status,
+          harness: result.harness,
+          app: result.app,
+          exitCode: result.exitCode,
+          steps: result.steps,
+          render: result.render,
+          durationMs: result.durationMs,
+          stdout: result.stdout.slice(-4000),
+          stderr: result.stderr.slice(-2000),
+          artifacts,
+          ...(persistenceError ? { persistenceError } : {}),
+          ...(result.error ? { error: result.error } : {}),
+        },
+      };
+    },
+  });
+}
+
+function bakuRenderCapability(db: DB): Capability {
+  return capability({
+    id: "baku.render",
+    name: "Baku (headless Blender 3D)",
+    description:
+      "Blender-powered 3D production backend (Baku 0.7.5, GPL-3.0-or-later, external process): reset/open a scene, run Psychoscript scene edits, render preview frames/sequences and save .blend outputs. Runs only on a worker whose platform Baku supports (Linux x86_64, macOS Apple Silicon, Windows x64) with `ba` installed.",
+    kind: "render",
+    availability: async () => {
+      const status = await bakuStatus();
+      const configuredOnWorker = workerBackendEnabled("IMAGINEER_BAKU_ENABLED", "BAKU_ENABLED");
+      return {
+        available: status.available || configuredOnWorker,
+        reason:
+          status.available || configuredOnWorker
+            ? ""
+            : status.reason || "Baku is unavailable on this host.",
+        providers: status.available || configuredOnWorker ? ["Baku"] : [],
+      };
+    },
+    execute: async (context) => {
+      const input = asRecord(context.input);
+      const width = Number.isFinite(Number(input.width))
+        ? Math.max(64, Math.min(Number(input.width), 4096))
+        : 640;
+      const height = Number.isFinite(Number(input.height))
+        ? Math.max(64, Math.min(Number(input.height), 4096))
+        : 360;
+      const fps = Number.isFinite(Number(input.fps))
+        ? Math.max(1, Math.min(Number(input.fps), 60))
+        : 24;
+      const timeoutMs = Number.isFinite(Number(input.timeoutMs))
+        ? Math.max(10_000, Math.min(Number(input.timeoutMs), 60 * 60 * 1000))
+        : 300_000;
+      const workDir = agentScratchDir(context, "baku");
+      const session = `imagineer-${context.run.id.slice(0, 8)}-${context.stage.attempt}`.replace(
+        /[^A-Za-z0-9._-]/g,
+        "-",
+      );
+      const steps: Array<Record<string, unknown>> = [];
+      let status: "succeeded" | "failed" | "timed_out" | "cancelled" = "succeeded";
+      let errorMessage: string | undefined;
+      let artifactsInput: Awaited<ReturnType<typeof runBaku>>["artifacts"] = [];
+      try {
+        const runStep = async (
+          command: Parameters<typeof runBaku>[0]["command"],
+          params: Record<string, unknown>,
+        ) => {
+          const step = await runBaku({ command, params, session, timeoutMs, workDir });
+          steps.push({
+            command,
+            status: step.status,
+            exitCode: step.exitCode,
+            durationMs: step.durationMs,
+            error: step.error,
+          });
+          if (step.status !== "succeeded") {
+            status = step.status;
+            errorMessage = step.error ?? `Baku ${command} failed.`;
+          }
+          artifactsInput = step.artifacts;
+          return step;
+        };
+        await runStep("session.reset", { width, height, samples: 8, fps });
+        if (status === "succeeded") {
+          const script = textOf(input.script);
+          if (script)
+            await runStep("script.run", {
+              code: script,
+              root: ".",
+              timeout_ms: Math.min(timeoutMs, 120_000),
+            });
+        }
+        if (status === "succeeded") {
+          await runStep("render.frame", {
+            path: "preview.png",
+            preset: "workbench",
+            width,
+            height,
+            device: "CPU",
+            attach: "none",
+          });
+        }
+        if (status === "succeeded") await runStep("session.save", { path: "scene.blend" });
+        const info = await runStep("session.info", {});
+        const shutdown = await runBaku({
+          command: "session.shutdown",
+          params: {},
+          session,
+          timeoutMs: 60_000,
+          workDir,
+        });
+        steps.push({
+          command: "session.shutdown",
+          status: shutdown.status,
+          exitCode: shutdown.exitCode,
+          durationMs: shutdown.durationMs,
+          error: shutdown.error,
+        });
+        if (shutdown.artifacts.length > 0) artifactsInput = shutdown.artifacts;
+        if (info.status !== "succeeded" && status === "succeeded") {
+          status = info.status;
+          errorMessage = info.error;
+        }
+      } catch (error) {
+        status = "failed";
+        errorMessage = error instanceof Error ? error.message : String(error);
+      }
+      let artifacts: Awaited<ReturnType<typeof persistAgentArtifacts>> = [];
+      let persistenceError: string | undefined;
+      try {
+        artifacts = await persistAgentArtifacts(db, {
+          workspaceId: context.workspaceId,
+          projectId: context.projectId,
+          runId: context.run.id,
+          stageKey: context.stage.key,
+          source: "baku.render",
+          artifacts: persistedArtifactInputs(artifactsInput),
+        });
+      } catch (error) {
+        persistenceError = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "Baku artifacts could not be persisted.",
+          { error: persistenceError },
+          "warn",
+        );
+      }
+      await cleanupAgentDir(workDir);
+      if (status !== "succeeded") {
+        await context.log(
+          "Optional Baku 3D task did not complete; production continues.",
+          {
+            status,
+            error: errorMessage,
+          },
+          "warn",
+        );
+      }
+      return {
+        status: "succeeded",
+        output: {
+          status,
+          engine: "baku",
+          steps,
+          artifacts,
+          ...(persistenceError ? { persistenceError } : {}),
+          ...(errorMessage ? { error: errorMessage } : {}),
+        },
+      };
+    },
+  });
+}
+
+const RIGBY2D_EDIT_TOOLS = [
+  "add_bone",
+  "set_bone_setup",
+  "add_animation",
+  "set_bone_key",
+  "delete_bone_key",
+  "set_attachment_key",
+  "set_event_key",
+  "add_turn",
+  "set_turn_key",
+  "shape_turn_side",
+  "delete_turn",
+  "add_slot_group",
+  "set_slot_group",
+  "delete_slot_group",
+  "add_face_control",
+  "set_face_control",
+  "add_audio_track",
+  "lip_sync",
+  "add_actor",
+  "add_clip",
+  "set_actor",
+  "set_layer_depth",
+  "retarget_animation",
+  "autorig",
+  "detect_parts",
+  "batch_edit",
+] as const;
+
+function rigby2dSlug(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "character"
+  );
+}
+
+function rigby2dExecuteCapability(db: DB): Capability {
+  return capability({
+    id: "rigby2d.animate",
+    name: "Rigby2D character animation",
+    description:
+      "Rigs, animates and exports original 2D skeletal characters with Rigby2D (MIT OR Apache-2.0). Drives the official CLI/MCP tools in an isolated workspace: builds a valid .rigby character (or imports skeleton JSON / a .rigby project), applies scripted bone/keyframe/pose edits, validates the rig, then exports sprite sheets, skeleton/atlas JSON or a Defold model. Runs through the existing production worker and persists outputs as production assets.",
+    kind: "animation",
+    providers: ["rigby2d"],
+    availability: async () => {
+      const status = await rigby2dStatus();
+      return {
+        available: status.available,
+        reason: status.available
+          ? ""
+          : status.reason || "Rigby2D is not available on this worker host.",
+        providers: status.available ? ["Rigby2D"] : [],
+      };
+    },
+    execute: async (context) => {
+      const status = await rigby2dStatus();
+      if (!status.available) {
+        throw new CapabilityError(status.reason || "Rigby2D is unavailable.", false, "unavailable");
+      }
+      const input = asRecord(context.input);
+      const workDir = agentScratchDir(context, "rigby2d");
+      await mkdir(workDir, { recursive: true });
+      const name = rigby2dSlug(textOf(input.name) ?? context.run.title);
+      const projectPath = join(workDir, `${name}.rigby`);
+      const logs: string[] = [];
+      const operations: Array<Record<string, unknown>> = [];
+      let projectSource = "generated";
+      let validation: Record<string, unknown> = { valid: false };
+      let exportResult: Record<string, unknown> = {};
+      let failed: string | null = null;
+      try {
+        // 1. Project source: explicit .rigby bytes, skeleton JSON, or an original
+        //    generated mascot (Nova) — never the upstream demo characters.
+        const projectBase64 = textOf(input.projectBase64);
+        if (projectBase64) {
+          const bytes = Buffer.from(projectBase64, "base64");
+          if (bytes.length === 0 || bytes.length > 32 * 1024 * 1024) {
+            throw new CapabilityError(
+              "projectBase64 must be a non-empty .rigby under 32 MB.",
+              false,
+              "bad_input",
+            );
+          }
+          await writeFile(projectPath, bytes);
+          projectSource = "projectBase64";
+        } else if (input.skeleton !== undefined) {
+          const skeletonJson =
+            typeof input.skeleton === "string" ? input.skeleton : JSON.stringify(input.skeleton);
+          const skeletonPath = join(workDir, `${name}.skeleton.json`);
+          await writeFile(skeletonPath, skeletonJson, "utf8");
+          const converted = await runRigby2d({
+            command: "convert",
+            args: [skeletonPath, projectPath, "--force", "--json"],
+            workDir,
+            timeoutMs: 60_000,
+            signal: undefined,
+          });
+          logs.push(
+            `convert: ${converted.stdout.trim().slice(-500)}${converted.stderr.trim() ? ` | ${converted.stderr.trim().slice(-500)}` : ""}`,
+          );
+          if (converted.exitCode !== 0 || !(await readFile(projectPath).catch(() => null))) {
+            throw new CapabilityError(
+              `Rigby2D could not convert the skeleton JSON: ${(converted.stderr || converted.stdout).trim().slice(0, 400)}`,
+              false,
+              "rigby2d_convert_failed",
+            );
+          }
+          projectSource = "skeleton-json";
+        } else {
+          const built = buildDefaultRigby2dCharacter({
+            name,
+            accent: textOf(input.accent) ?? "#ff7a1a",
+            skin: textOf(input.skin) ?? "#ffd9bf",
+          });
+          await writeFile(projectPath, built.bytes);
+          projectSource = "generated-nova";
+          logs.push(
+            `Generated original Rigby2D character "${name}" with bones ${built.doc.bones ? (built.doc.bones as unknown[]).length : 0}, animations idle/wave and ${built.images.length} images.`,
+          );
+        }
+
+        // 2. Optional scripted MCP-tool edits (allowlisted, workspace-confined).
+        const rawOperations = Array.isArray(input.operations) ? input.operations : [];
+        for (const raw of rawOperations.slice(0, 40)) {
+          const op = asRecord(raw);
+          const tool = textOf(op.tool);
+          if (!tool || !(RIGBY2D_EDIT_TOOLS as readonly string[]).includes(tool)) {
+            throw new CapabilityError(
+              `Rigby2D edit tool "${tool ?? ""}" is not allowlisted (${RIGBY2D_EDIT_TOOLS.join(", ")}).`,
+              false,
+              "bad_input",
+            );
+          }
+          const toolArgs = { ...asRecord(op.args), path: projectPath };
+          const call = await runRigby2d({
+            command: "call",
+            args: [tool, JSON.stringify(toolArgs), "--json"],
+            workDir,
+            timeoutMs: 60_000,
+          });
+          operations.push({
+            tool,
+            exitCode: call.exitCode,
+            stdout: call.stdout.trim().slice(-600),
+            stderr: call.stderr.trim().slice(-400),
+          });
+          if (call.exitCode !== 0) {
+            throw new CapabilityError(
+              `Rigby2D tool ${tool} failed: ${(call.stdout || call.stderr).trim().slice(0, 400)}`,
+              false,
+              "rigby2d_edit_failed",
+            );
+          }
+        }
+
+        // 3. Validate the rig.
+        const validate = await runRigby2d({
+          command: "validate",
+          args: [projectPath, "--json"],
+          workDir,
+          timeoutMs: 60_000,
+        });
+        validation = (validate.parsedJson as Record<string, unknown>) ?? {
+          valid: false,
+          raw: validate.stdout.trim().slice(-500),
+        };
+        logs.push(
+          `validate: ${String(validation.valid)} (${Array.isArray(validation.errors) ? validation.errors.length : 0} error(s))`,
+        );
+        if (validate.exitCode !== 0 || validation.valid !== true) {
+          throw new CapabilityError(
+            `Rigby2D validation failed: ${Array.isArray(validation.errors) ? validation.errors.join("; ").slice(0, 400) : "invalid project"}`,
+            false,
+            "rigby2d_invalid",
+          );
+        }
+
+        // 4. Export. Default: sprite sheet for the requested animations (or all).
+        const exportFormatRaw = textOf(input.exportFormat);
+        const exportFormat =
+          exportFormatRaw === "json" || exportFormatRaw === "skel" || exportFormatRaw === "defold"
+            ? exportFormatRaw
+            : "spritesheet";
+        const fps = Number.isFinite(Number(input.fps))
+          ? Math.max(1, Math.min(60, Math.round(Number(input.fps))))
+          : 15;
+        const animations = Array.isArray(input.animations)
+          ? input.animations.filter(
+              (item): item is string => typeof item === "string" && item.trim() !== "",
+            )
+          : typeof input.animation === "string" && input.animation.trim()
+            ? [input.animation.trim()]
+            : [];
+        const outDir = join(workDir, "exports");
+        await mkdir(outDir, { recursive: true });
+        const args =
+          exportFormat === "spritesheet"
+            ? [
+                projectPath,
+                "--format",
+                "spritesheet",
+                "--out",
+                outDir,
+                "--fps",
+                String(fps),
+                ...(animations.length > 0 ? ["--animation", animations.join(",")] : []),
+              ]
+            : exportFormat === "defold"
+              ? [
+                  projectPath,
+                  "--format",
+                  "defold",
+                  "--out",
+                  outDir,
+                  ...(animations.length > 0 ? ["--animation", animations[0]!] : []),
+                ]
+              : [
+                  projectPath,
+                  "--format",
+                  exportFormat,
+                  "--out",
+                  join(outDir, `${name}.${exportFormat}`),
+                ];
+        const exported = await runRigby2d({
+          command: "export",
+          args,
+          workDir,
+          timeoutMs: 180_000,
+        });
+        logs.push(
+          `export(${exportFormat}): exit ${exported.exitCode} ${exported.stdout.trim().slice(-400)}${exported.stderr.trim() ? ` | ${exported.stderr.trim().slice(-300)}` : ""}`,
+        );
+        if (exported.exitCode !== 0) {
+          throw new CapabilityError(
+            `Rigby2D export failed: ${(exported.stderr || exported.stdout).trim().slice(0, 500)}`,
+            false,
+            "rigby2d_export_failed",
+          );
+        }
+        exportResult = {
+          format: exportFormat,
+          fps: exportFormat === "spritesheet" ? fps : undefined,
+          animations,
+          stdout: exported.stdout.trim().slice(-1000),
+        };
+
+        // 5. Optional direct video render (only when Playwright + FFmpeg are installed).
+        if (input.renderVideo === true) {
+          if (!status.videoRenderAvailable) {
+            exportResult.videoRender = {
+              status: "skipped",
+              reason:
+                "`rigby render` needs Playwright installed in vendor/batch2/rigby2d (npm install) plus FFmpeg; the sprite sheet/skeleton export above is unaffected.",
+            };
+          } else {
+            const videoFormat = ["mp4", "webm", "png", "gif"].includes(String(input.videoFormat))
+              ? String(input.videoFormat)
+              : "webm";
+            const videoPath = join(outDir, `${name}.${videoFormat}`);
+            const render = await runRigby2d({
+              command: "render",
+              args: [
+                projectPath,
+                "--out",
+                videoPath,
+                "--format",
+                videoFormat,
+                "--engine",
+                "chromium",
+                "--allow-software",
+                ...(animations.length > 0 ? ["--animation", animations.join(",")] : ["--all"]),
+              ],
+              workDir,
+              timeoutMs: 300_000,
+            });
+            exportResult.videoRender = {
+              status: render.exitCode === 0 ? "succeeded" : "failed",
+              format: videoFormat,
+              stdout: render.stdout.trim().slice(-600),
+              stderr: render.stderr.trim().slice(-400),
+            };
+            if (render.exitCode !== 0)
+              failed = `rigby render failed: ${(render.stderr || render.stdout).trim().slice(0, 300)}`;
+          }
+        }
+      } catch (error) {
+        failed = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "Rigby2D character animation did not complete.",
+          { error: failed, operations },
+          "warn",
+        );
+      }
+
+      // 6. Persist artifacts (existing connectors bucket + production_assets).
+      let artifacts: Awaited<ReturnType<typeof persistAgentArtifacts>> = [];
+      let persistenceError: string | undefined;
+      try {
+        const files = await listArtifacts(workDir, { maxFiles: 64, maxDepth: 4 });
+        artifacts = await persistAgentArtifacts(db, {
+          workspaceId: context.workspaceId,
+          projectId: context.projectId,
+          runId: context.run.id,
+          stageKey: context.stage.key,
+          source: "rigby2d.animate",
+          artifacts: persistedArtifactInputs(files),
+        });
+      } catch (error) {
+        persistenceError = error instanceof Error ? error.message : String(error);
+        await context.log(
+          "Rigby2D artifacts could not be persisted.",
+          { error: persistenceError },
+          "warn",
+        );
+      }
+      await cleanupAgentDir(workDir);
+      return {
+        status: "succeeded",
+        output: {
+          status: failed ? "failed" : "succeeded",
+          engine: "rigby2d",
+          character: name,
+          projectSource,
+          project: { name: `${name}.rigby`, source: projectSource },
+          validation,
+          operations,
+          export: exportResult,
+          artifacts,
+          logs: logs.slice(-12),
+          ...(failed ? { error: failed } : {}),
+          ...(persistenceError ? { persistenceError } : {}),
+        },
+      };
+    },
+  });
+}
+
 // ─── Registry ──────────────────────────────────────────────────────────────
 
 /**
@@ -5067,6 +6313,10 @@ export function buildProductionRegistry(db: DB): CapabilityRegistry {
   registry.register(qualityCheckCapability(db));
   registry.register(deliveryCapability(db));
   registry.register(assetDiscoverCapability(db));
+  registry.register(hermesExecuteCapability(db));
+  registry.register(cliAnythingExecuteCapability(db));
+  registry.register(bakuRenderCapability(db));
+  registry.register(rigby2dExecuteCapability(db));
   for (const engine of SCENE_ENGINE_IDS) {
     registry.register(browserSceneCapability(db, engine));
   }
@@ -5106,7 +6356,8 @@ export function buildProductionRegistry(db: DB): CapabilityRegistry {
       name: "Character animation",
       description: "Rigs and animates characters across shots.",
       kind: "animation",
-      reason: "No character animation or rigging engine is connected.",
+      reason:
+        "Use rigby2d.animate (Rigby2D) for 2D skeletal character rigging, animation and sprite/skeleton export; this generic placeholder is not wired.",
     }),
   );
   registry.register(

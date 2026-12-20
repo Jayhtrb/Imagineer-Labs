@@ -11,3 +11,12 @@ apps/web/public/monaco
 .agents
 .claude/skills
 .venv-cinetic
+
+# Batch 1 local installs / test scratch (gitignored)
+.tools
+.venv-agent
+.venv-batch1
+
+# Vendored third-party engines (kept byte-for-byte)
+vendor
+/explainer-video

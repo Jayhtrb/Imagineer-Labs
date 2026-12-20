@@ -18,7 +18,10 @@ for (const file of [".secrets/supabase.env", ".secrets/app.env"]) {
     if (!t || t.startsWith("#") || !t.includes("=")) continue;
     const i = t.indexOf("=");
     const k = t.slice(0, i).trim();
-    const v = t.slice(i + 1).trim().replace(/^["']|["']$/g, "");
+    const v = t
+      .slice(i + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
     if (!(k in process.env)) process.env[k] = v;
   }
 }
@@ -69,12 +72,25 @@ async function main() {
     notes: b.notes,
     missing: b.missingRequirements.map((m) => m.entryId),
     browserEnginesAvailable: catalogue.entries
-      .filter((e) => e.id.endsWith(".motion") || e.id.endsWith(".scene") || e.id.endsWith(".animation") || e.id === "hyperframes.render")
-      .map((e) => ({ id: e.id, available: e.availability.available, reason: e.availability.reason ?? "" })),
+      .filter(
+        (e) =>
+          e.id.endsWith(".motion") ||
+          e.id.endsWith(".scene") ||
+          e.id.endsWith(".animation") ||
+          e.id === "hyperframes.render",
+      )
+      .map((e) => ({
+        id: e.id,
+        available: e.availability.available,
+        reason: e.availability.reason ?? "",
+      })),
   };
   console.log(JSON.stringify(summary, null, 2));
   if (outArg) {
     writeFileSync(outArg, JSON.stringify({ summary, blueprint: b }, null, 2));
   }
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

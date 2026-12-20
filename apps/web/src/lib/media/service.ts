@@ -146,45 +146,54 @@ export async function listMediaCleanupItems(
   db: DB,
   workspaceId: string,
 ): Promise<MediaCleanupItem[]> {
-  const [renderQuery, browserQuery, assetQuery, projectQuery, versionQuery, renderSizes, browserSizes] =
-    await Promise.all([
-      db
-        .from("render_jobs")
-        .select(
-          "id, composition_name, status, output_path, output_bytes, width, height, fps, duration_in_frames, created_at, finished_at",
-        )
-        .eq("workspace_id", workspaceId)
-        .eq("status", "succeeded")
-        .not("output_path", "is", null)
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      // browser_render_jobs is intentionally queried through the same loose
-      // shape used by lib/browser-render/service.ts (the generated DB types do
-      // not yet include the worker-owned table).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (db as any)
-        .from("browser_render_jobs")
-        .select(
-          "id, engine, status, storage_path, width, height, fps, duration_in_frames, created_at, production_run_id",
-        )
-        .eq("workspace_id", workspaceId)
-        .eq("status", "done")
-        .not("storage_path", "is", null)
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      db
-        .from("production_assets")
-        .select("id, run_id, name, storage_bucket, storage_path")
-        .eq("workspace_id", workspaceId)
-        .not("storage_path", "is", null),
-      db.from("browser_studio_projects").select("id, name, kind").eq("workspace_id", workspaceId),
-      db
-        .from("browser_studio_versions")
-        .select("id, project_id, render_job_id, preview_job_id, clip_storage_path, preview_storage_path")
-        .eq("workspace_id", workspaceId),
-      listBucketSizes(db, RENDERS_BUCKET, workspaceId),
-      listBucketSizes(db, BROWSER_BUCKET, workspaceId),
-    ]);
+  const [
+    renderQuery,
+    browserQuery,
+    assetQuery,
+    projectQuery,
+    versionQuery,
+    renderSizes,
+    browserSizes,
+  ] = await Promise.all([
+    db
+      .from("render_jobs")
+      .select(
+        "id, composition_name, status, output_path, output_bytes, width, height, fps, duration_in_frames, created_at, finished_at",
+      )
+      .eq("workspace_id", workspaceId)
+      .eq("status", "succeeded")
+      .not("output_path", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    // browser_render_jobs is intentionally queried through the same loose
+    // shape used by lib/browser-render/service.ts (the generated DB types do
+    // not yet include the worker-owned table).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (db as any)
+      .from("browser_render_jobs")
+      .select(
+        "id, engine, status, storage_path, width, height, fps, duration_in_frames, created_at, production_run_id",
+      )
+      .eq("workspace_id", workspaceId)
+      .eq("status", "done")
+      .not("storage_path", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    db
+      .from("production_assets")
+      .select("id, run_id, name, storage_bucket, storage_path")
+      .eq("workspace_id", workspaceId)
+      .not("storage_path", "is", null),
+    db.from("browser_studio_projects").select("id, name, kind").eq("workspace_id", workspaceId),
+    db
+      .from("browser_studio_versions")
+      .select(
+        "id, project_id, render_job_id, preview_job_id, clip_storage_path, preview_storage_path",
+      )
+      .eq("workspace_id", workspaceId),
+    listBucketSizes(db, RENDERS_BUCKET, workspaceId),
+    listBucketSizes(db, BROWSER_BUCKET, workspaceId),
+  ]);
 
   for (const [label, result] of [
     ["renders", renderQuery],
@@ -235,7 +244,8 @@ export async function listMediaCleanupItems(
       versionByJobId.set(version.preview_job_id, version);
     }
     if (version.clip_storage_path) versionByClipPath.set(version.clip_storage_path, version);
-    if (version.preview_storage_path) versionByPreviewPath.set(version.preview_storage_path, version);
+    if (version.preview_storage_path)
+      versionByPreviewPath.set(version.preview_storage_path, version);
   }
 
   const items: MediaCleanupItem[] = [];
@@ -276,7 +286,8 @@ export async function listMediaCleanupItems(
     const bytes = browserSizes.get(path) ?? 0;
     const asset = assetsByPath.get(assetKey(BROWSER_BUCKET, path));
     const run = asset?.run_id ? runTitles.get(asset.run_id) : null;
-    const version = versionByJobId.get(job.id) ?? versionByClipPath.get(path) ?? versionByPreviewPath.get(path);
+    const version =
+      versionByJobId.get(job.id) ?? versionByClipPath.get(path) ?? versionByPreviewPath.get(path);
     const project = version ? projectById.get(version.project_id) : null;
     const seconds = job.duration_in_frames / Math.max(1, job.fps);
 
@@ -390,8 +401,12 @@ export async function deleteMediaItems(
 
   // Byte sizes are advisory (used for the "freed" summary); deletion still
   // proceeds if listing fails.
-  const renderSizes = await listBucketSizes(db, RENDERS_BUCKET, workspaceId).catch(() => new Map<string, number>());
-  const browserSizes = await listBucketSizes(db, BROWSER_BUCKET, workspaceId).catch(() => new Map<string, number>());
+  const renderSizes = await listBucketSizes(db, RENDERS_BUCKET, workspaceId).catch(
+    () => new Map<string, number>(),
+  );
+  const browserSizes = await listBucketSizes(db, BROWSER_BUCKET, workspaceId).catch(
+    () => new Map<string, number>(),
+  );
 
   for (const target of targets) {
     try {
@@ -402,18 +417,23 @@ export async function deleteMediaItems(
           throw new Error("Cancel the active render before deleting it.");
         }
         const paths = job.output_path ? renderOutputPaths(job.output_path) : [];
-        const bytes = paths.reduce((sum, path) => sum + (renderSizes.get(path) ?? 0), 0) || job.output_bytes || 0;
+        const bytes =
+          paths.reduce((sum, path) => sum + (renderSizes.get(path) ?? 0), 0) ||
+          job.output_bytes ||
+          0;
 
         if (paths.length > 0) {
           const { error: removeError } = await db.storage.from(RENDERS_BUCKET).remove(paths);
-          if (removeError) throw new Error(`Could not remove the stored file(s): ${removeError.message}`);
+          if (removeError)
+            throw new Error(`Could not remove the stored file(s): ${removeError.message}`);
           const { error: assetError } = await db
             .from("production_assets")
             .delete()
             .eq("workspace_id", workspaceId)
             .eq("storage_bucket", RENDERS_BUCKET)
             .in("storage_path", paths);
-          if (assetError) throw new Error(`Could not detach production asset rows: ${assetError.message}`);
+          if (assetError)
+            throw new Error(`Could not detach production asset rows: ${assetError.message}`);
         }
         const { error: jobError } = await db
           .from("render_jobs")
@@ -449,7 +469,8 @@ export async function deleteMediaItems(
           .update(clipPatch)
           .eq("workspace_id", workspaceId)
           .eq("clip_storage_path", path);
-        if (clipError) throw new Error(`Could not clear studio clip references: ${clipError.message}`);
+        if (clipError)
+          throw new Error(`Could not clear studio clip references: ${clipError.message}`);
 
         const previewPatch = {
           preview_status: "none",
@@ -461,33 +482,47 @@ export async function deleteMediaItems(
           .update(previewPatch)
           .eq("workspace_id", workspaceId)
           .eq("preview_storage_path", path);
-        if (previewError) throw new Error(`Could not clear studio preview references: ${previewError.message}`);
+        if (previewError)
+          throw new Error(`Could not clear studio preview references: ${previewError.message}`);
       }
 
       // Jobs can be referenced directly even if clip_storage_path was already cleared.
       const { error: jobClipError } = await db
         .from("browser_studio_versions")
-        .update({ clip_status: "none", clip_storage_path: null, clip_media_probe: null, render_job_id: null } as never)
+        .update({
+          clip_status: "none",
+          clip_storage_path: null,
+          clip_media_probe: null,
+          render_job_id: null,
+        } as never)
         .eq("workspace_id", workspaceId)
         .eq("render_job_id", job.id);
-      if (jobClipError) throw new Error(`Could not clear studio clip references: ${jobClipError.message}`);
+      if (jobClipError)
+        throw new Error(`Could not clear studio clip references: ${jobClipError.message}`);
       const { error: jobPreviewError } = await db
         .from("browser_studio_versions")
-        .update({ preview_status: "none", preview_storage_path: null, preview_job_id: null } as never)
+        .update({
+          preview_status: "none",
+          preview_storage_path: null,
+          preview_job_id: null,
+        } as never)
         .eq("workspace_id", workspaceId)
         .eq("preview_job_id", job.id);
-      if (jobPreviewError) throw new Error(`Could not clear studio preview references: ${jobPreviewError.message}`);
+      if (jobPreviewError)
+        throw new Error(`Could not clear studio preview references: ${jobPreviewError.message}`);
 
       if (path) {
         const { error: removeError } = await db.storage.from(BROWSER_BUCKET).remove([path]);
-        if (removeError) throw new Error(`Could not remove the stored file: ${removeError.message}`);
+        if (removeError)
+          throw new Error(`Could not remove the stored file: ${removeError.message}`);
         const { error: assetError } = await db
           .from("production_assets")
           .delete()
           .eq("workspace_id", workspaceId)
           .eq("storage_bucket", BROWSER_BUCKET)
           .eq("storage_path", path);
-        if (assetError) throw new Error(`Could not detach production asset rows: ${assetError.message}`);
+        if (assetError)
+          throw new Error(`Could not detach production asset rows: ${assetError.message}`);
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

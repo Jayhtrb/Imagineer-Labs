@@ -154,7 +154,13 @@ export function parseAssemblySpec(value: unknown): AssemblySpec {
   const fps = Number(raw.fps);
   const width = Number(raw.width);
   const height = Number(raw.height);
-  if (!Number.isInteger(totalFrames) || totalFrames <= 0 || !(fps > 0) || !(width > 0) || !(height > 0)) {
+  if (
+    !Number.isInteger(totalFrames) ||
+    totalFrames <= 0 ||
+    !(fps > 0) ||
+    !(width > 0) ||
+    !(height > 0)
+  ) {
     throw new MixedAssemblyError("Assembly manifest has invalid frame/format dimensions.");
   }
   if (!Array.isArray(raw.scenes) || raw.scenes.length === 0) {
@@ -186,7 +192,9 @@ export function parseAssemblySpec(value: unknown): AssemblySpec {
       const bucket = String(c.bucket ?? "browser-renders");
       const path = String(c.path ?? "");
       if (!ASSEMBLY_BUCKETS.has(bucket) || !path || path.includes("..") || path.startsWith("/")) {
-        throw new MixedAssemblyError(`Assembly clip for "${sceneId}" has an invalid bucket or path.`);
+        throw new MixedAssemblyError(
+          `Assembly clip for "${sceneId}" has an invalid bucket or path.`,
+        );
       }
       clip = {
         bucket,
@@ -202,9 +210,7 @@ export function parseAssemblySpec(value: unknown): AssemblySpec {
     let transitionIn: AssemblyTransition | undefined;
     if (index > 0 && s.transitionIn !== undefined && s.transitionIn !== null) {
       if (typeof s.transitionIn !== "object") {
-        throw new MixedAssemblyError(
-          `Assembly transition for "${sceneId}" is not an object.`,
-        );
+        throw new MixedAssemblyError(`Assembly transition for "${sceneId}" is not an object.`);
       }
       const t = s.transitionIn as Record<string, unknown>;
       const type = typeof t.type === "string" ? t.type.trim().toLowerCase() : "";
@@ -241,11 +247,7 @@ export function parseAssemblySpec(value: unknown): AssemblySpec {
   return { version: 1, totalFrames, fps, width, height, scenes };
 }
 
-function runFfmpeg(
-  ffmpegPath: string,
-  args: string[],
-  signal?: AbortSignal,
-): Promise<number> {
+function runFfmpeg(ffmpegPath: string, args: string[], signal?: AbortSignal): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";

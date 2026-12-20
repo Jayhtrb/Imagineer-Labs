@@ -5,8 +5,12 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "How it works";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "How it works";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
 
   var k = Math.min((S.width || 1920) / 1920, (S.height || 1080) / 1080);
   document.documentElement.style.setProperty("--k", String(k));
@@ -44,7 +48,11 @@
 
   // ── Copy ──────────────────────────────────────────────────────────────────
   var stepDefaults = ["Ask", "Imagine", "Make it"];
-  var noteDefaults = ["Start with a real question.", "Sketch the simplest idea.", "Ship it, then learn."];
+  var noteDefaults = [
+    "Start with a real question.",
+    "Sketch the simplest idea.",
+    "Ship it, then learn.",
+  ];
   var srcSteps = Array.isArray(DATA.steps) && DATA.steps.length ? DATA.steps : stepDefaults;
   var srcNotes = Array.isArray(DATA.notes) && DATA.notes.length ? DATA.notes : noteDefaults;
   var steps = [];
@@ -68,7 +76,8 @@
         span.textContent = ch;
         var rot = (hash(c + 11) - 0.5) * 5.2;
         var dy = (hash(c + 47) - 0.5) * 7;
-        span.style.transform = "rotate(" + rot.toFixed(2) + "deg) translateY(" + dy.toFixed(2) + "px)";
+        span.style.transform =
+          "rotate(" + rot.toFixed(2) + "deg) translateY(" + dy.toFixed(2) + "px)";
       }
       titleEl.appendChild(span);
     }
@@ -96,7 +105,15 @@
     var up = true;
     while (cx < x1 - 2) {
       var nx = Math.min(cx + 46, x1);
-      d += " Q " + ((cx + nx) / 2).toFixed(1) + " " + (y + (up ? -11 : 9)) + " " + nx.toFixed(1) + " " + y;
+      d +=
+        " Q " +
+        ((cx + nx) / 2).toFixed(1) +
+        " " +
+        (y + (up ? -11 : 9)) +
+        " " +
+        nx.toFixed(1) +
+        " " +
+        y;
       cx = nx;
       up = !up;
     }
@@ -150,7 +167,25 @@
     hl.setAttribute("class", "wb-highlight");
     hl.setAttribute("pathLength", "1");
     hl.setAttribute("stroke", hlColors[s]);
-    hl.setAttribute("d", "M " + x0.toFixed(1) + " " + (y + 4).toFixed(1) + " C " + (x0 + w * 0.3).toFixed(1) + " " + (y - 10).toFixed(1) + ", " + (x0 + w * 0.62).toFixed(1) + " " + (y + 12).toFixed(1) + ", " + x1.toFixed(1) + " " + (y - 2).toFixed(1));
+    hl.setAttribute(
+      "d",
+      "M " +
+        x0.toFixed(1) +
+        " " +
+        (y + 4).toFixed(1) +
+        " C " +
+        (x0 + w * 0.3).toFixed(1) +
+        " " +
+        (y - 10).toFixed(1) +
+        ", " +
+        (x0 + w * 0.62).toFixed(1) +
+        " " +
+        (y + 12).toFixed(1) +
+        ", " +
+        x1.toFixed(1) +
+        " " +
+        (y - 2).toFixed(1),
+    );
     hl.style.strokeDasharray = "1";
     hl.style.strokeDashoffset = "1";
     hlGroup.appendChild(hl);
@@ -272,7 +307,12 @@
     // Header.
     var eTitle = easeOutCubic(seg(p, 0.004, 0.08));
     titleEl.style.opacity = String(eTitle);
-    titleEl.style.transform = "translateY(" + ((1 - eTitle) * 18).toFixed(2) + "px) rotate(" + (-1.1 * eTitle).toFixed(2) + "deg)";
+    titleEl.style.transform =
+      "translateY(" +
+      ((1 - eTitle) * 18).toFixed(2) +
+      "px) rotate(" +
+      (-1.1 * eTitle).toFixed(2) +
+      "deg)";
     var eTag = easeOutCubic(seg(p, 0.0, 0.07));
     tagEl.style.opacity = String(eTag);
     if (SUBTITLE) {
@@ -311,7 +351,10 @@
     marker.setAttribute("opacity", markerOpacity.toFixed(3));
     if (markerOpacity > 0.001) {
       var pos = markerPosition(p);
-      marker.setAttribute("transform", "translate(" + pos.x.toFixed(2) + " " + pos.y.toFixed(2) + ") rotate(-42)");
+      marker.setAttribute(
+        "transform",
+        "translate(" + pos.x.toFixed(2) + " " + pos.y.toFixed(2) + ") rotate(-42)",
+      );
     }
 
     // Footer note.

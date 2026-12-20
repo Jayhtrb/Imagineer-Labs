@@ -143,24 +143,32 @@ describe("render worker", () => {
     expect(uploads).toHaveLength(0);
   });
 
-  it.skipIf(!hasFfmpeg)("stops when the job is canceled mid-render", async () => {
-    const { db, rpc, uploads } = fakeDb({ heartbeat: false });
-    const outcome = await processNextJob(db, config);
-    expect(outcome).toEqual({ status: "canceled", jobId: JOB });
-    expect(uploads).toHaveLength(0);
-    expect(call(rpc, "complete_render_job")).toBeUndefined();
-    expect(call(rpc, "fail_render_job")).toBeUndefined();
-  }, 20_000);
+  it.skipIf(!hasFfmpeg)(
+    "stops when the job is canceled mid-render",
+    async () => {
+      const { db, rpc, uploads } = fakeDb({ heartbeat: false });
+      const outcome = await processNextJob(db, config);
+      expect(outcome).toEqual({ status: "canceled", jobId: JOB });
+      expect(uploads).toHaveLength(0);
+      expect(call(rpc, "complete_render_job")).toBeUndefined();
+      expect(call(rpc, "fail_render_job")).toBeUndefined();
+    },
+    20_000,
+  );
 
-  it.skipIf(!hasFfmpeg)("retries transient failures such as uploads", async () => {
-    const { db, rpc } = fakeDb({ uploadError: { message: "storage unavailable" } });
-    const outcome = await processNextJob(db, config);
-    expect(outcome).toMatchObject({ status: "failed", retried: true });
-    expect(call(rpc, "fail_render_job")).toMatchObject({
-      p_retry: true,
-      p_error: expect.stringMatching(/storage unavailable/),
-    });
-  }, 20_000);
+  it.skipIf(!hasFfmpeg)(
+    "retries transient failures such as uploads",
+    async () => {
+      const { db, rpc } = fakeDb({ uploadError: { message: "storage unavailable" } });
+      const outcome = await processNextJob(db, config);
+      expect(outcome).toMatchObject({ status: "failed", retried: true });
+      expect(call(rpc, "fail_render_job")).toMatchObject({
+        p_retry: true,
+        p_error: expect.stringMatching(/storage unavailable/),
+      });
+    },
+    20_000,
+  );
 
   it.skipIf(!hasFfmpeg)(
     "renders compositions with voice takes from the job's workspace",

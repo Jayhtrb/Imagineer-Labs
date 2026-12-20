@@ -11,6 +11,7 @@ export const SCENE_ENGINE_IDS = [
   "lineart.animation",
   "hyperframes.render",
   "browser.studio",
+  "explainer.video",
 ] as const;
 
 export type SceneEngineId = (typeof SCENE_ENGINE_IDS)[number];
@@ -21,6 +22,7 @@ export const SCENE_ENGINE_LABELS: Record<SceneEngineId, string> = {
   "lineart.animation": "Line Art ink animation",
   "hyperframes.render": "HyperFrames HTML composition",
   "browser.studio": "AI Browser Studio",
+  "explainer.video": "Explainer Video (132 styles)",
 };
 
 export function isSceneEngineId(value: unknown): value is SceneEngineId {

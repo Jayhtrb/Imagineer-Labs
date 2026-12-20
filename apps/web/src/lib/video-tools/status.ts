@@ -75,7 +75,12 @@ function findOnPath(binary: string): string | null {
 
 function ffmpegProbe(): { installed: boolean; version: string | null; detail: string } {
   const path = findOnPath("ffmpeg");
-  if (!path) return { installed: false, version: null, detail: "ffmpeg was not found on PATH for this app host." };
+  if (!path)
+    return {
+      installed: false,
+      version: null,
+      detail: "ffmpeg was not found on PATH for this app host.",
+    };
   const output = run("ffmpeg", ["-version"]);
   const match = output ? /ffmpeg version (\S+)/.exec(output) : null;
   const version = match?.[1] ?? null;
@@ -89,17 +94,31 @@ function ffmpegProbe(): { installed: boolean; version: string | null; detail: st
 function chromiumProbe(): { installed: boolean; detail: string } {
   const configured = process.env.CHROMIUM_PATH || process.env.STUDIO_CHROME;
   if (configured && existsSync(configured)) return { installed: true, detail: configured };
-  const cacheRoots = [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright"), "/opt/pw-browsers"];
+  const cacheRoots = [
+    join(homedir(), "Library/Caches/ms-playwright"),
+    join(homedir(), ".cache/ms-playwright"),
+    "/opt/pw-browsers",
+  ];
   for (const root of cacheRoots) {
     if (!existsSync(root)) continue;
     try {
-      const entries = readdirSync(root).filter((entry) => entry.startsWith("chromium") || entry.startsWith("chromium_headless_shell"));
-      if (entries.length > 0) return { installed: true, detail: `${join(root, entries[0]!)} (${entries.length} browser bundle${entries.length === 1 ? "" : "s"})` };
+      const entries = readdirSync(root).filter(
+        (entry) => entry.startsWith("chromium") || entry.startsWith("chromium_headless_shell"),
+      );
+      if (entries.length > 0)
+        return {
+          installed: true,
+          detail: `${join(root, entries[0]!)} (${entries.length} browser bundle${entries.length === 1 ? "" : "s"})`,
+        };
     } catch {
       // ignore unreadable cache dirs
     }
   }
-  return { installed: false, detail: "No Playwright Chromium bundle found in the usual cache locations. Set CHROMIUM_PATH for the browser worker." };
+  return {
+    installed: false,
+    detail:
+      "No Playwright Chromium bundle found in the usual cache locations. Set CHROMIUM_PATH for the browser worker.",
+  };
 }
 
 function blenderProbe(): { installed: boolean; version: string | null; detail: string } {
@@ -110,7 +129,9 @@ function blenderProbe(): { installed: boolean; version: string | null; detail: s
   try {
     const caskRoot = "/usr/local/Caskroom/blender";
     if (existsSync(caskRoot)) {
-      const versions = readdirSync(caskRoot).filter((entry) => /^\d/.test(entry)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const versions = readdirSync(caskRoot)
+        .filter((entry) => /^\d/.test(entry))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
       if (versions.length > 0) version = versions[versions.length - 1]!;
     }
   } catch {
@@ -123,11 +144,20 @@ function blenderProbe(): { installed: boolean; version: string | null; detail: s
       detail: `${binary ?? appPath}${version ? ` · Blender ${version}` : ""} (installed; not started by the web app)`,
     };
   }
-  return { installed: false, version: null, detail: "Blender was not found on this host. Install it from blender.org or Homebrew (`brew install --cask blender`)." };
+  return {
+    installed: false,
+    version: null,
+    detail:
+      "Blender was not found on this host. Install it from blender.org or Homebrew (`brew install --cask blender`).",
+  };
 }
 
 function packagePresent(names: string[]): string | null {
-  const roots = [join(ROOT, "node_modules"), join(ROOT, "apps/web/node_modules"), join(ROOT, "services/browser-renderer/node_modules")];
+  const roots = [
+    join(ROOT, "node_modules"),
+    join(ROOT, "apps/web/node_modules"),
+    join(ROOT, "services/browser-renderer/node_modules"),
+  ];
   for (const root of roots) {
     for (const name of names) {
       if (existsSync(join(root, name, "package.json"))) return join(root, name, "package.json");
@@ -145,19 +175,43 @@ cd services/render-worker && pnpm start         # needs .env with SUPABASE_SERVI
 export async function getVideoTools(): Promise<VideoTool[]> {
   const ffmpeg = ffmpegProbe();
   const chromium = chromiumProbe();
-  const playwrightVersion = readPackageVersion("services/browser-renderer/node_modules/playwright/package.json") ?? readPackageVersion("node_modules/.pnpm/playwright@1.49.0/node_modules/playwright/package.json");
+  const playwrightVersion =
+    readPackageVersion("services/browser-renderer/node_modules/playwright/package.json") ??
+    readPackageVersion("node_modules/.pnpm/playwright@1.49.0/node_modules/playwright/package.json");
   const blink = blenderProbe();
   const remotionPath = packagePresent(["remotion", "@remotion/cli"]);
   const motionCanvasPath = packagePresent(["@motion-canvas/core", "@motion-canvas/2d"]);
-  const remotionVersion = remotionPath ? (() => { try { return (JSON.parse(readFileSync(remotionPath, "utf8")) as { version?: string }).version ?? null; } catch { return null; } })() : null;
-  const motionCanvasVersion = motionCanvasPath ? (() => { try { return (JSON.parse(readFileSync(motionCanvasPath, "utf8")) as { version?: string }).version ?? null; } catch { return null; } })() : null;
+  const remotionVersion = remotionPath
+    ? (() => {
+        try {
+          return (
+            (JSON.parse(readFileSync(remotionPath, "utf8")) as { version?: string }).version ?? null
+          );
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+  const motionCanvasVersion = motionCanvasPath
+    ? (() => {
+        try {
+          return (
+            (JSON.parse(readFileSync(motionCanvasPath, "utf8")) as { version?: string }).version ??
+            null
+          );
+        } catch {
+          return null;
+        }
+      })()
+    : null;
 
   const threeVersion = readPackageVersion("vendor/studio/three/package.json") ?? "0.160.0";
   const gsapVersion = readPackageVersion("vendor/wave1/gsap/package.json") ?? "3.15.0";
   const pixiVersion = readPackageVersion("vendor/studio/pixi/package.json");
   const animeVersion = readPackageVersion("vendor/studio/anime/package.json");
 
-  const browserRuntimePresent = (file: string) => existsSync(join(ROOT, "apps/web/src/lib/browser-studio/vendor", file));
+  const browserRuntimePresent = (file: string) =>
+    existsSync(join(ROOT, "apps/web/src/lib/browser-studio/vendor", file));
 
   const tools: VideoTool[] = [
     // ── Browser animation runtimes (inlined into Browser Studio scenes) ──
@@ -170,17 +224,25 @@ export async function getVideoTools(): Promise<VideoTool[]> {
         "WebGL 3D engine for procedural worlds, product shots and camera-driven scenes. It also powers the four Cinematic Scene Studio environments.",
       license: "MIT",
       version: threeVersion,
-      installed: browserRuntimePresent("three-runtime.ts") && existsSync(join(ROOT, "vendor/studio/three/three.module.min.js")),
+      installed:
+        browserRuntimePresent("three-runtime.ts") &&
+        existsSync(join(ROOT, "vendor/studio/three/three.module.min.js")),
       installedDetail: `Vendored at vendor/studio/three (three@${threeVersion}); inlined into Browser Studio documents as window.THREE.`,
       wired: true,
-      wiring: "Browser Studio package `three` → window.THREE. Cinematic Scene Studio runs its own vendored Three.js runtime for the four 3D worlds, post-processing and deterministic frames.",
+      wiring:
+        "Browser Studio package `three` → window.THREE. Cinematic Scene Studio runs its own vendored Three.js runtime for the four 3D worlds, post-processing and deterministic frames.",
       state: "ready",
       stateLabel: "Ready",
       packageToken: "three",
-      usedBy: ["AI Browser Studio", "Cinematic Scene Studio", "Quick 2D Cinematic templates", "Production scene clips"],
+      usedBy: [
+        "AI Browser Studio",
+        "Cinematic Scene Studio",
+        "Quick 2D Cinematic templates",
+        "Production scene clips",
+      ],
       steps: [
         "Open AI Browser Studio (/studio/browser) and create a project (or open a template).",
-        "Describe a 3D idea, or edit the JS tab and use window.THREE directly. A scene that needs Three.js declares packages: [\"three\"].",
+        'Describe a 3D idea, or edit the JS tab and use window.THREE directly. A scene that needs Three.js declares packages: ["three"].',
         "Create one WebGLRenderer, update the scene as a pure function of seconds/progress inside STUDIO.onFrame, and call renderer.render(scene, camera) there — no own rAF loop.",
         "Preview, save a version, capture a preview, then render a clip. For a reference-driven 3D world, use Cinematic Studio (/cinematic) instead.",
       ],
@@ -204,26 +266,34 @@ S.onFrame((seconds, progress) => {
         { label: "Open AI Browser Studio", href: "/studio/browser" },
         { label: "Open Cinematic Studio", href: "/cinematic" },
       ],
-      notes: ["WebGL in headless Chromium uses SwiftShader; keep geometry counts modest. Probe WebGL or fall back to Canvas2D/SVG if a host lacks it.", "Cinematic Scene Studio is the fastest path to a filmic 3D scene from a reference image or idea."],
+      notes: [
+        "WebGL in headless Chromium uses SwiftShader; keep geometry counts modest. Probe WebGL or fall back to Canvas2D/SVG if a host lacks it.",
+        "Cinematic Scene Studio is the fastest path to a filmic 3D scene from a reference image or idea.",
+      ],
     },
     {
       id: "gsap",
       name: "GSAP",
       group: "browser",
       tagline: "Timeline-grade motion and easing",
-      description: "GreenSock animation platform for precise timelines, staggers and easing. The Browser Studio runtime seeks GSAP timelines automatically every frame.",
-      license: "GreenSock standard license (no-charge; review the terms for competing visual builders)",
+      description:
+        "GreenSock animation platform for precise timelines, staggers and easing. The Browser Studio runtime seeks GSAP timelines automatically every frame.",
+      license:
+        "GreenSock standard license (no-charge; review the terms for competing visual builders)",
       version: gsapVersion,
-      installed: existsSync(join(ROOT, "apps/web/src/lib/production/creative-engines/vendor/gsap-runtime.ts")),
+      installed: existsSync(
+        join(ROOT, "apps/web/src/lib/production/creative-engines/vendor/gsap-runtime.ts"),
+      ),
       installedDetail: `Vendored GSAP ${gsapVersion} (vendor/wave1/gsap/gsap.min.js); inlined into Browser Studio documents as window.gsap.`,
       wired: true,
-      wiring: "Browser Studio package `gsap` → window.gsap. Every window.__timelines entry is sought to the frame's seconds before onFrame runs; Quick 2D cinematic templates and Browser Studio templates use it.",
+      wiring:
+        "Browser Studio package `gsap` → window.gsap. Every window.__timelines entry is sought to the frame's seconds before onFrame runs; Quick 2D cinematic templates and Browser Studio templates use it.",
       state: "ready",
       stateLabel: "Ready",
       packageToken: "gsap",
       usedBy: ["AI Browser Studio", "Quick 2D Cinematic templates", "Browser Studio templates"],
       steps: [
-        "In AI Browser Studio, ask for GSAP motion (or edit a template that already uses it); include \"gsap\" in packages.",
+        'In AI Browser Studio, ask for GSAP motion (or edit a template that already uses it); include "gsap" in packages.',
         "Create paused timelines with gsap.timeline({ paused: true }), register them on window.__timelines, and set the t=0 state explicitly.",
         "Do not call play(), ticker or ScrollTrigger — the runtime seeks timelines on every preview frame and every render frame.",
         "Preview, capture and render the clip on the browser worker.",
@@ -240,26 +310,32 @@ window.__timelines.main = tl;
 // Studio seeks every registered timeline to seconds on each frame.`,
       },
       links: [{ label: "Open AI Browser Studio", href: "/studio/browser" }],
-      notes: ["GSAP's licence is not MIT; the repo already vendors 3.15.0 and the existing evaluation notes a legal review for competing visual builders. Keep that in mind for commercial redistribution."],
+      notes: [
+        "GSAP's licence is not MIT; the repo already vendors 3.15.0 and the existing evaluation notes a legal review for competing visual builders. Keep that in mind for commercial redistribution.",
+      ],
     },
     {
       id: "pixi",
       name: "PixiJS",
       group: "browser",
       tagline: "Fast 2D/WebGL scene graphs",
-      description: "WebGL 2D renderer for sprites, particles, graphics and text — a strong fit for polished 2D motion and stylised worlds. Newly wired into Browser Studio.",
+      description:
+        "WebGL 2D renderer for sprites, particles, graphics and text — a strong fit for polished 2D motion and stylised worlds. Newly wired into Browser Studio.",
       license: "MIT",
       version: pixiVersion,
-      installed: browserRuntimePresent("pixi-runtime.ts") && existsSync(join(ROOT, "vendor/studio/pixi/pixi.min.js")),
+      installed:
+        browserRuntimePresent("pixi-runtime.ts") &&
+        existsSync(join(ROOT, "vendor/studio/pixi/pixi.min.js")),
       installedDetail: `Vendored pixi.js@${pixiVersion} (vendor/studio/pixi); inlined into Browser Studio documents as window.PIXI when the scene requests the pixi package.`,
       wired: true,
-      wiring: "Browser Studio package `pixi` → window.PIXI (browser UMD build). Declared in the builder allowlist, the AI agent's package schema/prompt and the HTML runtime injection; verified rendering deterministically in headless Chromium.",
+      wiring:
+        "Browser Studio package `pixi` → window.PIXI (browser UMD build). Declared in the builder allowlist, the AI agent's package schema/prompt and the HTML runtime injection; verified rendering deterministically in headless Chromium.",
       state: "ready",
       stateLabel: "Ready",
       packageToken: "pixi",
       usedBy: ["AI Browser Studio (package `pixi`)"],
       steps: [
-        "Open AI Browser Studio → create a project. Describe the 2D idea and mention PixiJS/WebGL particles, or edit the JS tab yourself; declare \"pixi\" in packages.",
+        'Open AI Browser Studio → create a project. Describe the 2D idea and mention PixiJS/WebGL particles, or edit the JS tab yourself; declare "pixi" in packages.',
         "Create one PIXI.Application on a canvas sized STUDIO.width × STUDIO.height with autoStart:false, sharedTicker:false and preserveDrawingBuffer:true; stop/ignore its ticker.",
         "Update positions/graphics as a pure function of seconds/progress inside STUDIO.onFrame and call app.renderer.render(app.stage).",
         "Preview the project and render a clip; frames are deterministic and the runtime stays inline/CSP-safe. Fall back to Canvas2D/SVG if WebGL is unavailable.",
@@ -282,26 +358,33 @@ S.onFrame((seconds, progress) => {
 });`,
       },
       links: [{ label: "Open AI Browser Studio", href: "/studio/browser" }],
-      notes: ["PixiJS v7 is vendored deliberately: its synchronous Application and browser UMD build fit the deterministic frame protocol. No CDN request is made.", "Rebuild embedded runtime: node scripts/studio/build-runtimes.mjs (vendor sources live in vendor/studio/pixi)."],
+      notes: [
+        "PixiJS v7 is vendored deliberately: its synchronous Application and browser UMD build fit the deterministic frame protocol. No CDN request is made.",
+        "Rebuild embedded runtime: node scripts/studio/build-runtimes.mjs (vendor sources live in vendor/studio/pixi).",
+      ],
     },
     {
       id: "anime",
       name: "Anime.js",
       group: "browser",
       tagline: "Lightweight timeline animation",
-      description: "Small, expressive animation engine for DOM, SVG, Canvas and plain objects. Newly wired into Browser Studio as a deterministic, seekable timeline runtime.",
+      description:
+        "Small, expressive animation engine for DOM, SVG, Canvas and plain objects. Newly wired into Browser Studio as a deterministic, seekable timeline runtime.",
       license: "MIT",
       version: animeVersion,
-      installed: browserRuntimePresent("anime-runtime.ts") && existsSync(join(ROOT, "vendor/studio/anime/anime.umd.min.js")),
+      installed:
+        browserRuntimePresent("anime-runtime.ts") &&
+        existsSync(join(ROOT, "vendor/studio/anime/anime.umd.min.js")),
       installedDetail: `Vendored animejs@${animeVersion} (vendor/studio/anime); inlined into Browser Studio documents as window.anime when the scene requests the anime package.`,
       wired: true,
-      wiring: "Browser Studio package `anime` → window.anime (v5 UMD). Declared in the builder allowlist, AI agent schema/prompt and runtime injection; verified with paused timelines sought inside STUDIO.onFrame in headless Chromium.",
+      wiring:
+        "Browser Studio package `anime` → window.anime (v5 UMD). Declared in the builder allowlist, AI agent schema/prompt and runtime injection; verified with paused timelines sought inside STUDIO.onFrame in headless Chromium.",
       state: "ready",
       stateLabel: "Ready",
       packageToken: "anime",
       usedBy: ["AI Browser Studio (package `anime`)"],
       steps: [
-        "Open AI Browser Studio → new project. Ask for Anime.js animation (staggered type, SVG draw, counters, kinetic layout) or edit the JS tab; declare \"anime\" in packages.",
+        'Open AI Browser Studio → new project. Ask for Anime.js animation (staggered type, SVG draw, counters, kinetic layout) or edit the JS tab; declare "anime" in packages.',
         "Create timelines with autoplay:false: const tl = anime.createTimeline({ autoplay: false }); tl.add(target, { x: [0, 80], opacity: [0, 1], duration: 800 }, 0).",
         "Inside STUDIO.onFrame call tl.seek(seconds * 1000). Do not call play() or rely on wall-clock time; use seeded/fixed values instead of Math.random.",
         "Preview and render the clip on the browser worker.",
@@ -315,7 +398,10 @@ tl.add("#bar", { scaleX: [0.1, 1], duration: 1400 }, 200);
 S.onFrame((seconds) => tl.seek(seconds * 1000));`,
       },
       links: [{ label: "Open AI Browser Studio", href: "/studio/browser" }],
-      notes: ["Anime.js v5 API differs from v3 (createTimeline/animate instead of anime.timeline). The vendored global is window.anime.", "Rebuild embedded runtime: node scripts/studio/build-runtimes.mjs (vendor sources live in vendor/studio/anime)."],
+      notes: [
+        "Anime.js v5 API differs from v3 (createTimeline/animate instead of anime.timeline). The vendored global is window.anime.",
+        "Rebuild embedded runtime: node scripts/studio/build-runtimes.mjs (vendor sources live in vendor/studio/anime).",
+      ],
     },
     // ── Render + capture stack ──
     {
@@ -323,16 +409,25 @@ S.onFrame((seconds) => tl.seek(seconds * 1000));`,
       name: "FFmpeg",
       group: "render",
       tagline: "Encoding, muxing, mixing and probing",
-      description: "Turns rendered frames and audio into MP4 deliverables, mixes narration/music, burns or muxes subtitles, probes media and assembles production finals.",
+      description:
+        "Turns rendered frames and audio into MP4 deliverables, mixes narration/music, burns or muxes subtitles, probes media and assembles production finals.",
       license: "LGPL/GPL (depends on the build)",
       version: ffmpeg.version,
       installed: ffmpeg.installed,
       installedDetail: ffmpeg.detail,
       wired: true,
-      wiring: "Used by services/render-worker (native composition renders + production final/mixed assembly), services/browser-renderer (frame sequence → H.264 MP4), packages/video-renderer (SVG/resvg → ffmpeg), and audio/video probing + keyframe extraction.",
+      wiring:
+        "Used by services/render-worker (native composition renders + production final/mixed assembly), services/browser-renderer (frame sequence → H.264 MP4), packages/video-renderer (SVG/resvg → ffmpeg), and audio/video probing + keyframe extraction.",
       state: ffmpeg.installed ? "ready" : "wired-not-detected",
       stateLabel: ffmpeg.installed ? "Ready" : "Wired · not detected on this host",
-      usedBy: ["Renders", "Cinematic Scene Studio final clips", "AI Browser Studio clips", "Quick 2D Cinematic renders", "Productions / Autopilot final videos", "Video Analyzer"],
+      usedBy: [
+        "Renders",
+        "Cinematic Scene Studio final clips",
+        "AI Browser Studio clips",
+        "Quick 2D Cinematic renders",
+        "Productions / Autopilot final videos",
+        "Video Analyzer",
+      ],
       steps: [
         "No direct FFmpeg UI is needed: every video surface (Renders, Cinematic Studio, AI Browser Studio, Quick Reel, Productions) ends in an FFmpeg encode.",
         "Run the workers that own FFmpeg on their host: services/render-worker for compositions/productions and services/browser-renderer for browser scenes.",
@@ -345,23 +440,34 @@ S.onFrame((seconds) => tl.seek(seconds * 1000));`,
         { label: "Open Productions", href: "/productions" },
         { label: "Storage cleanup", href: "/renders?tab=storage" },
       ],
-      notes: ["FFmpeg is detected on the app server host; in a deployed split setup it must be installed on the render/browser worker hosts instead. Worker .env files need SUPABASE_SERVICE_ROLE_KEY and the paths in docs/SETUP.md."],
+      notes: [
+        "FFmpeg is detected on the app server host; in a deployed split setup it must be installed on the render/browser worker hosts instead. Worker .env files need SUPABASE_SERVICE_ROLE_KEY and the paths in docs/SETUP.md.",
+      ],
     },
     {
       id: "playwright",
       name: "Playwright",
       group: "render",
       tagline: "Headless Chromium capture for browser scenes",
-      description: "Drives an isolated headless Chromium to load self-contained HTML scenes, dispatch deterministic imagineer:frame events, capture PNG frames and inspect pages.",
+      description:
+        "Drives an isolated headless Chromium to load self-contained HTML scenes, dispatch deterministic imagineer:frame events, capture PNG frames and inspect pages.",
       license: "Apache-2.0",
       version: playwrightVersion,
       installed: Boolean(playwrightVersion) && chromium.installed,
       installedDetail: `${playwrightVersion ? `playwright@${playwrightVersion}` : "Playwright not found"} · Chromium: ${chromium.detail}`,
       wired: true,
-      wiring: "Used by services/browser-renderer (openScenePage/renderBrowserScene) that powers AI Browser Studio previews/clips, Cinematic Studio quick templates, Cinematic Scene Studio, HyperFrames scenes, production browser scene clips and studio inspection screenshots.",
+      wiring:
+        "Used by services/browser-renderer (openScenePage/renderBrowserScene) that powers AI Browser Studio previews/clips, Cinematic Studio quick templates, Cinematic Scene Studio, HyperFrames scenes, production browser scene clips and studio inspection screenshots.",
       state: playwrightVersion && chromium.installed ? "ready" : "wired-not-detected",
-      stateLabel: playwrightVersion && chromium.installed ? "Ready" : "Wired · not detected on this host",
-      usedBy: ["AI Browser Studio previews/clips", "Cinematic Scene Studio", "Quick 2D Cinematic renders", "HyperFrames scenes", "Production browser clips"],
+      stateLabel:
+        playwrightVersion && chromium.installed ? "Ready" : "Wired · not detected on this host",
+      usedBy: [
+        "AI Browser Studio previews/clips",
+        "Cinematic Scene Studio",
+        "Quick 2D Cinematic renders",
+        "HyperFrames scenes",
+        "Production browser clips",
+      ],
       steps: [
         "Run the browser worker on a host with Playwright + Chromium + FFmpeg (services/browser-renderer, pnpm start).",
         "Preview scenes in the app (live rAF mode) or render deterministic clips — the worker captures frames via Playwright screenshots in the same sandboxed pipeline.",
@@ -380,7 +486,9 @@ cd services/browser-renderer && pnpm start`,
         { label: "Open AI Browser Studio", href: "/studio/browser" },
         { label: "Open Cinematic Studio", href: "/cinematic" },
       ],
-      notes: ["WebGL in headless Chromium runs through SwiftShader (software); 3D clips render slowly at 1080p. Preview first, then render at the needed quality."],
+      notes: [
+        "WebGL in headless Chromium runs through SwiftShader (software); 3D clips render slowly at 1080p. Preview first, then render at the needed quality.",
+      ],
     },
     // ── Installed external tool with an existing connector path ──
     {
@@ -388,16 +496,23 @@ cd services/browser-renderer && pnpm start`,
       name: "Blender",
       group: "external",
       tagline: "3D modelling and offline rendering",
-      description: "Full 3D creation suite for modelling, animation and rendering. Installed on this machine, but it is not embedded in the video renderer; it plugs in through the existing MCP Connectors path.",
+      description:
+        "Full 3D creation suite for modelling, animation and rendering. Installed on this machine, but it is not embedded in the video renderer; it plugs in through the existing MCP Connectors path.",
       license: "GPL-3.0-or-later (Blender); Blender MCP server GPL-3.0+ from v2.4.0",
       version: blink.version,
       installed: blink.installed,
       installedDetail: blink.detail,
       wired: false,
-      wiring: "No embedded engine. Connectors (/connectors) can register an MCP server such as `blender-mcp`; connector tool calls execute on the worker host and can save image outputs to the Asset Library. Blender is not called for direct MP4 rendering.",
+      wiring:
+        "No embedded engine. Connectors (/connectors) can register an MCP server such as `blender-mcp`; connector tool calls execute on the worker host and can save image outputs to the Asset Library. Blender is not called for direct MP4 rendering.",
       state: blink.installed ? "installed-setup" : "not-integrated",
-      stateLabel: blink.installed ? "Installed · connector setup" : "Not installed · connector setup",
-      usedBy: ["Connectors (MCP) — when you register blender-mcp", "Asset Library (save rendered stills)"],
+      stateLabel: blink.installed
+        ? "Installed · connector setup"
+        : "Not installed · connector setup",
+      usedBy: [
+        "Connectors (MCP) — when you register blender-mcp",
+        "Asset Library (save rendered stills)",
+      ],
       steps: [
         "In Blender (GUI), install/enable the BlenderMCP add-on and start its local server (default 127.0.0.1:9876). Blender must run on the same host as the worker that executes connectors.",
         "In Imagineer open Connectors → Add MCP server: transport stdio, command `uvx` (or your installed Python/CLI), args `blender-mcp`, and env BLENDER_HOST=127.0.0.1 / BLENDER_PORT=9876.",
@@ -419,7 +534,11 @@ Env:       BLENDER_HOST=127.0.0.1
         { label: "Open Connectors", href: "/connectors" },
         { label: "Open Assets", href: "/assets" },
       ],
-      notes: ["Blender MCP is GPL-3.0+ and exposes `execute_blender_code` — arbitrary Python inside Blender with an unauthenticated local socket. Use only on a trusted local worker.", "The Blender binary is installed, but launching it from this non-interactive server context hung; the web app never starts Blender itself.", "True GLB/3D geometry layers in compositions are not a current renderer capability; use rendered stills/sequences or browser WebGL scenes."],
+      notes: [
+        "Blender MCP is GPL-3.0+ and exposes `execute_blender_code` — arbitrary Python inside Blender with an unauthenticated local socket. Use only on a trusted local worker.",
+        "The Blender binary is installed, but launching it from this non-interactive server context hung; the web app never starts Blender itself.",
+        "True GLB/3D geometry layers in compositions are not a current renderer capability; use rendered stills/sequences or browser WebGL scenes.",
+      ],
     },
     // ── Evaluated but deliberately not integrated ──
     {
@@ -427,13 +546,18 @@ Env:       BLENDER_HOST=127.0.0.1
       name: "Remotion",
       group: "not-integrated",
       tagline: "React-based programmatic video",
-      description: "A React framework for making videos with code and a Node renderer. It is not installed or wired into Imagineer: the repo's engine evaluation rejected adding it as a second pipeline and its licence requires a paid company licence for larger commercial teams.",
-      license: "Remotion License (free for individuals/non-profits/companies ≤3 employees; other commercial use needs a company licence)",
+      description:
+        "A React framework for making videos with code and a Node renderer. It is not installed or wired into Imagineer: the repo's engine evaluation rejected adding it as a second pipeline and its licence requires a paid company licence for larger commercial teams.",
+      license:
+        "Remotion License (free for individuals/non-profits/companies ≤3 employees; other commercial use needs a company licence)",
       version: remotionVersion,
       installed: Boolean(remotionPath),
-      installedDetail: remotionPath ? `Found at ${remotionPath}` : "Not installed in this repository. Not added deliberately (licence + duplicate pipeline).",
+      installedDetail: remotionPath
+        ? `Found at ${remotionPath}`
+        : "Not installed in this repository. Not added deliberately (licence + duplicate pipeline).",
       wired: false,
-      wiring: "Not wired to the app or workers. The native SVG→resvg→FFmpeg renderer and the Browser Studio (Chromium→FFmpeg) are the two supported in-app pipelines.",
+      wiring:
+        "Not wired to the app or workers. The native SVG→resvg→FFmpeg renderer and the Browser Studio (Chromium→FFmpeg) are the two supported in-app pipelines.",
       state: "not-integrated",
       stateLabel: "Not integrated",
       usedBy: [],
@@ -449,20 +573,26 @@ cd my-remotion-video
 npx remotion render src/index.ts MyComposition out/video.mp4`,
       },
       links: [{ label: "Open AI Browser Studio (supported alternative)", href: "/studio/browser" }],
-      notes: ["Existing evaluation: docs/MOTION_ENGINE_EVALUATION.md and docs/ENGINE_INTEGRATION.md. Licence: remotion.pro/license. Not installed by this task."],
+      notes: [
+        "Existing evaluation: docs/MOTION_ENGINE_EVALUATION.md and docs/ENGINE_INTEGRATION.md. Licence: remotion.pro/license. Not installed by this task.",
+      ],
     },
     {
       id: "motion-canvas",
       name: "Motion Canvas",
       group: "not-integrated",
       tagline: "TypeScript animation with a browser editor",
-      description: "A TypeScript-first animation framework with a Vite dev-server editor. It has no Node renderer; the existing engine seam registers it as unavailable, so it is not installed or wired into the app.",
+      description:
+        "A TypeScript-first animation framework with a Vite dev-server editor. It has no Node renderer; the existing engine seam registers it as unavailable, so it is not installed or wired into the app.",
       license: "MIT core; @motion-canvas/ffmpeg exporter is GPLv3 and bundles GPL ffmpeg-static",
       version: motionCanvasVersion,
       installed: Boolean(motionCanvasPath),
-      installedDetail: motionCanvasPath ? `Found at ${motionCanvasPath}` : "Not installed in this repository. Not added deliberately (no Node renderer; GPLv3 exporter; Vite + browser requirement).",
+      installedDetail: motionCanvasPath
+        ? `Found at ${motionCanvasPath}`
+        : "Not installed in this repository. Not added deliberately (no Node renderer; GPLv3 exporter; Vite + browser requirement).",
       wired: false,
-      wiring: "Registered as an unavailable RenderEngine in packages/video-renderer/src/engines.ts (`motion-canvas`, available:false). No worker, package or UI path is enabled.",
+      wiring:
+        "Registered as an unavailable RenderEngine in packages/video-renderer/src/engines.ts (`motion-canvas`, available:false). No worker, package or UI path is enabled.",
       state: "not-integrated",
       stateLabel: "Not integrated",
       usedBy: [],
@@ -479,7 +609,9 @@ npm install
 npm start    # opens the Vite editor; export video from the editor`,
       },
       links: [{ label: "Open AI Browser Studio (supported alternative)", href: "/studio/browser" }],
-      notes: ["Existing evaluation: docs/ENGINE_INTEGRATION.md §2.B and packages/video-renderer/src/engines.ts. Not installed by this task."],
+      notes: [
+        "Existing evaluation: docs/ENGINE_INTEGRATION.md §2.B and packages/video-renderer/src/engines.ts. Not installed by this task.",
+      ],
     },
   ];
 
@@ -496,7 +628,8 @@ export interface VideoToolSummary {
 export function summarizeVideoTools(tools: VideoTool[]): VideoToolSummary {
   return {
     total: tools.length,
-    ready: tools.filter((tool) => tool.state === "ready" || tool.state === "wired-not-detected").length,
+    ready: tools.filter((tool) => tool.state === "ready" || tool.state === "wired-not-detected")
+      .length,
     setup: tools.filter((tool) => tool.state === "installed-setup").length,
     notIntegrated: tools.filter((tool) => tool.state === "not-integrated").length,
   };

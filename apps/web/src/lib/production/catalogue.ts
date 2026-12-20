@@ -402,12 +402,19 @@ const TOOL_META: Record<string, ToolMeta> = {
   "character.animate": {
     type: "tool",
     purpose:
-      "Rig and animate characters across shots (not available — no character animation or rigging engine is connected).",
+      "Generic character-animation request (placeholder). Use rigby2d.animate for real 2D skeletal character rigging/animation; consistent character stills can be generated with image.generate.",
     description:
-      "No lip-sync or character rigging exists. Consistent character stills can be generated with image.generate.",
-    compatibility: ["Requires a character animation/rigging engine (none connected)"],
-    hosting: { requirement: "provider-api", notes: "No character engine is wired." },
-    licensing: { license: "Unknown", notes: "No engine connected.", requiresReview: true },
+      "This generic placeholder stays unavailable; the concrete 2D character-animation engine is rigby2d.animate (Rigby2D), which rigs, animates and exports original characters.",
+    compatibility: ["Use rigby2d.animate instead"],
+    hosting: {
+      requirement: "provider-api",
+      notes: "No generic character engine; see rigby2d.animate.",
+    },
+    licensing: {
+      license: "Unknown",
+      notes: "Placeholder; see rigby2d.animate.",
+      requiresReview: true,
+    },
     pricing: {
       status: "unknown",
       unit: null,
@@ -415,7 +422,7 @@ const TOOL_META: Record<string, ToolMeta> = {
       outputPerMillionUsd: null,
       notes: "Unavailable.",
     },
-    alternatives: ["image.generate", "audio.narration"],
+    alternatives: ["rigby2d.animate", "image.generate", "audio.narration"],
   },
   "render.browser": {
     type: "tool",
@@ -458,19 +465,34 @@ const TOOL_META: Record<string, ToolMeta> = {
       "Selected Huashu grammars (t3_finance_chart, y5_kinetic_type, y3_whiteboard, t1_3b1b) run from a vendored, self-contained runtime; a deterministic HTML clip is queued to browser-renderer for each assigned scene and validated before use in a mixed render.",
     inputs: [
       { name: "scene_indexes", type: "number[]", required: true },
-      { name: "grammar", type: "text", description: "Optional override; auto-selected from the scene when omitted." },
+      {
+        name: "grammar",
+        type: "text",
+        description: "Optional override; auto-selected from the scene when omitted.",
+      },
       { name: "theme", type: "text", description: "Optional Huashu palette name." },
     ],
-    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description: "Validated H.264 scene clips in browser-renders storage.",
+      },
+    ],
     dependencies: ["composition.assemble", "video.render"],
-    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg",
+      "Requires BROWSER_RENDER_ENABLED=true",
+    ],
     hosting: {
       requirement: "browser-worker",
-      notes: "Runs in the isolated browser-renderer worker; vendored MIT runtime (no remote code or network).",
+      notes:
+        "Runs in the isolated browser-renderer worker; vendored MIT runtime (no remote code or network).",
     },
     licensing: {
       license: "MIT (Huashu Art Motion © 2026 alchaincyf); vendored fonts OFL 1.1",
-      notes: "Selected runtime, grammars and fonts vendored under vendor/wave1/huashu; see third-party notices.",
+      notes:
+        "Selected runtime, grammars and fonts vendored under vendor/wave1/huashu; see third-party notices.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,
@@ -483,16 +505,26 @@ const TOOL_META: Record<string, ToolMeta> = {
     description:
       "A reusable papercraft scene generator emits a self-contained HTML scene using the vendored Papercraft 2D kit; browser-renderer steps the harness deterministically and validates each clip before mixed rendering.",
     inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
-    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description: "Validated H.264 scene clips in browser-renders storage.",
+      },
+    ],
     dependencies: ["composition.assemble", "video.render"],
-    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg",
+      "Requires BROWSER_RENDER_ENABLED=true",
+    ],
     hosting: {
       requirement: "browser-worker",
       notes: "Canvas 2D harness; no WebGL needed. Runs in the isolated browser-renderer worker.",
     },
     licensing: {
       license: "MIT (Papercraft © 2026 Shikhar)",
-      notes: "Selected 2D kit and harness vendored under vendor/wave1/papercraft; see third-party notices.",
+      notes:
+        "Selected 2D kit and harness vendored under vendor/wave1/papercraft; see third-party notices.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,
@@ -505,16 +537,26 @@ const TOOL_META: Record<string, ToolMeta> = {
     description:
       "The Line Art Animation kit's TypeScript library is vendored into a deterministic SVG scene driven frame-by-frame by browser-renderer; validated clips are used by the mixed render.",
     inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
-    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description: "Validated H.264 scene clips in browser-renders storage.",
+      },
+    ],
     dependencies: ["composition.assemble", "video.render"],
-    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg",
+      "Requires BROWSER_RENDER_ENABLED=true",
+    ],
     hosting: {
       requirement: "browser-worker",
       notes: "Runs in the isolated browser-renderer worker; no external assets or network.",
     },
     licensing: {
       license: "MIT (Line Art Animation © 2026 JDhruv14)",
-      notes: "The four dependency-free lib modules and an original scene adapter are under vendor/wave1/lineart and scripts/wave1.",
+      notes:
+        "The four dependency-free lib modules and an original scene adapter are under vendor/wave1/lineart and scripts/wave1.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,
@@ -527,20 +569,79 @@ const TOOL_META: Record<string, ToolMeta> = {
     description:
       "Generates a HyperFrames composition (data-composition-id, timed .clip elements, paused GSAP timeline registered on window.__timelines) and renders it via the official HyperFrames CLI subprocess in the browser-renderer worker; requires the pinned CLI and headless Chromium.",
     inputs: [{ name: "scene_indexes", type: "number[]", required: true }],
-    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage." }],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description: "Validated H.264 scene clips in browser-renders storage.",
+      },
+    ],
     dependencies: ["composition.assemble", "video.render"],
-    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "hyperframes CLI pinned", "Requires BROWSER_RENDER_ENABLED=true"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg",
+      "hyperframes CLI pinned",
+      "Requires BROWSER_RENDER_ENABLED=true",
+    ],
     hosting: {
       requirement: "browser-worker",
-      notes: "Official hyperframes CLI runs as an isolated subprocess with a sanitized environment; no service-role credentials reach it.",
+      notes:
+        "Official hyperframes CLI runs as an isolated subprocess with a sanitized environment; no service-role credentials reach it.",
     },
     licensing: {
       license: "Apache-2.0 (HyperFrames © HeyGen); GSAP 3.15 under its standard license",
-      notes: "hyperframes npm CLI pinned; GSAP dist vendored under vendor/wave1/gsap; self-contained compositions only.",
+      notes:
+        "hyperframes npm CLI pinned; GSAP dist vendored under vendor/wave1/gsap; self-contained compositions only.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,
     alternatives: ["huashu.motion", "render.browser"],
+  },
+  "explainer.video": {
+    type: "tool",
+    purpose:
+      "Render explainer scenes from the Explainer Video style library (132 deterministic Three.js/Canvas/WebGL templates across 8 editorial categories).",
+    description:
+      "Selects a vendored Explainer Video style (or lets the planner choose one per scene), queues a capture document to the existing browser-renderer worker, and the worker serves the style demo + runtime over loopback HTTP and drives its deterministic window.seekTo(seconds) protocol to produce a validated H.264 scene clip. Supports 16:9 and 9:16; no new queue, worker or storage bucket.",
+    inputs: [
+      { name: "scene_indexes", type: "number[]", required: true },
+      {
+        name: "style_id",
+        type: "text",
+        description:
+          "Optional Explainer Video style id (e.g. vox-halftone, kurzgesagt-cosmos). When omitted a style is chosen deterministically for the scene.",
+      },
+      {
+        name: "scene_styles",
+        type: "json",
+        description: "Optional map of scene index to style id for per-scene art direction.",
+      },
+    ],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description: "Validated H.264 scene clips in browser-renders storage.",
+      },
+    ],
+    dependencies: ["composition.assemble", "video.render"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg (WebGL via SwiftShader supported)",
+      "Requires BROWSER_RENDER_ENABLED=true",
+      "Vendored Explainer Video runtime at vendor/batch2/explainer-video (EXPLAINER_VIDEO_ROOT override)",
+    ],
+    hosting: {
+      requirement: "browser-worker",
+      notes:
+        "Runs inside the existing browser-renderer worker. The worker serves the vendored runtime and style demo from a loopback HTTP server for the duration of one job; no CDN, GitHub Pages or external network access.",
+    },
+    licensing: {
+      license: "MIT — Explainer Video © 2026 Crazy Mei; three.js 0.170 MIT",
+      notes:
+        "Runtime, 132 style templates and the minimal three.js subset are vendored under vendor/batch2/explainer-video; see vendor/batch2/NOTICE.md.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["huashu.motion", "hyperframes.render", "browser.studio"],
   },
   "browser.studio": {
     type: "tool",
@@ -549,20 +650,46 @@ const TOOL_META: Record<string, ToolMeta> = {
     description:
       "Autopilot writes a versioned browser project from a scene brief (or renders a saved Studio version handed off from Interactive Studio), inspects a deterministic screenshot + runtime diagnostics in the isolated browser worker, repairs defects and renders a validated H.264 scene clip. Videos are mixed with images, narration and subtitles by the existing render worker. Requires the browser-renderer worker, BROWSER_RENDER_ENABLED=true and a healthy chat model for AI generation.",
     inputs: [
-      { name: "scene_indexes", type: "number[]", description: "Optional explicit scene index assignment; omitted means resolver allocation." },
-      { name: "studio_project_id", type: "text", description: "Optional saved Browser Studio project handed off from Interactive Studio." },
-      { name: "studio_version_id", type: "text", description: "Optional exact immutable version to render for the hand-off." },
+      {
+        name: "scene_indexes",
+        type: "number[]",
+        description: "Optional explicit scene index assignment; omitted means resolver allocation.",
+      },
+      {
+        name: "studio_project_id",
+        type: "text",
+        description: "Optional saved Browser Studio project handed off from Interactive Studio.",
+      },
+      {
+        name: "studio_version_id",
+        type: "text",
+        description: "Optional exact immutable version to render for the hand-off.",
+      },
     ],
-    outputs: [{ name: "scene_clips", type: "video[]", description: "Validated H.264 scene clips in browser-renders storage plus Studio project/version provenance." }],
+    outputs: [
+      {
+        name: "scene_clips",
+        type: "video[]",
+        description:
+          "Validated H.264 scene clips in browser-renders storage plus Studio project/version provenance.",
+      },
+    ],
     dependencies: ["composition.assemble", "video.render"],
-    compatibility: ["services/browser-renderer with headless Chromium + FFmpeg", "Requires BROWSER_RENDER_ENABLED=true", "AI autopilot generation requires a healthy chat model in API Hub"],
+    compatibility: [
+      "services/browser-renderer with headless Chromium + FFmpeg",
+      "Requires BROWSER_RENDER_ENABLED=true",
+      "AI autopilot generation requires a healthy chat model in API Hub",
+    ],
     hosting: {
       requirement: "browser-worker",
-      notes: "Runs in the isolated browser-renderer worker; AI code generation only writes validated project files (no shell/filesystem/network tools).",
+      notes:
+        "Runs in the isolated browser-renderer worker; AI code generation only writes validated project files (no shell/filesystem/network tools).",
     },
     licensing: {
-      license: "In-repo — original Imagineer Labs adapters; GSAP 3.15, Three.js and React under their respective licenses",
-      notes: "Vendored/runtime packages are allowlisted; external URLs and network access are blocked by the Studio builder and browser worker.",
+      license:
+        "In-repo — original Imagineer Labs adapters; GSAP 3.15, Three.js and React under their respective licenses",
+      notes:
+        "Vendored/runtime packages are allowlisted; external URLs and network access are blocked by the Studio builder and browser worker.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,
@@ -585,6 +712,238 @@ const TOOL_META: Record<string, ToolMeta> = {
       notes: "Unavailable.",
     },
     alternatives: [],
+  },
+  "hermes.execute": {
+    type: "engine",
+    purpose:
+      "Optional autonomous agent backend (Hermes Agent, MIT) for multi-step coding, research, creative-production and automation tasks.",
+    description:
+      "Runs the MIT-licensed Hermes Agent (NousResearch/hermes-agent) as an isolated production-worker subprocess in a fresh workspace and HERMES_HOME. It can use its own tools, skills, memory, subagents and MCP servers, and routes model calls through an existing API Hub LLM credential (no duplicated provider keys). Results, tool calls, token usage and generated files are persisted as production assets; it is an optional enrichment stage whose failure does not block the core video pipeline. Install with scripts/setup-batch1.sh; requires CREDENTIALS_ENCRYPTION_KEYS and a healthy API Hub LLM connection on the worker host.",
+    inputs: [
+      {
+        name: "task",
+        type: "text",
+        description: "Optional explicit task; defaults to a production-context prompt.",
+      },
+      { name: "mode", type: "enum(research|coding|creative|automation)" },
+      {
+        name: "connectionId",
+        type: "uuid",
+        description: "Optional API Hub LLM connection override.",
+      },
+      { name: "model", type: "text" },
+    ],
+    outputs: [
+      { name: "text", type: "text", description: "Final Hermes response." },
+      { name: "toolCalls", type: "json", description: "Bounded tool_use/tool_result trace." },
+      {
+        name: "usage",
+        type: "json",
+        description: "Token counts, also recorded in the API Hub ledger as agent.hermes.",
+      },
+      {
+        name: "artifacts",
+        type: "files",
+        description: "Generated files persisted to the connectors bucket + production_assets.",
+      },
+    ],
+    compatibility: [
+      "Production-worker host with the Hermes environment from scripts/setup-batch1.sh",
+      "CREDENTIALS_ENCRYPTION_KEYS plus SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY on the worker",
+      "A healthy API Hub LLM connection in the workspace",
+    ],
+    hosting: {
+      requirement: "render-worker",
+      notes:
+        "Trusted worker subprocess only. Child env is an allowlist (PATH, isolated HOME/HERMES_HOME, TMPDIR plus the selected provider key); credentials are never written to config, logs or the workspace.",
+    },
+    licensing: {
+      license: "MIT — Hermes Agent © 2025 Nous Research",
+      notes:
+        "Installed from the pinned upstream commit by scripts/setup-batch1.sh; not vendored in this repository. Model usage is billed by the selected API Hub provider.",
+      requiresReview: false,
+    },
+    pricing: PROVIDER_PRICING_UNKNOWN,
+    alternatives: ["workflow.native-production"],
+  },
+  "cli-anything.execute": {
+    type: "tool",
+    purpose:
+      "Run approved CLI-Anything creative-application commands (Blender: scene, objects, materials, modifiers, cameras, lights, animation, headless preview/render) as structured CLI automation.",
+    description:
+      "Wraps installed CLI-Anything harnesses in an isolated workspace with allowlisted commands, no shell, argument path validation, wall-clock timeouts and artifact persistence. With the Blender harness it creates a scene JSON and a headless preview bundle (PNG) linked to production assets; the same tools are discoverable by agents/MCP clients through the Batch 1 bridge. Prefer Baku for deep Blender scene production and browser scene engines for browser-native motion; this bridge covers structured application operations.",
+    inputs: [
+      {
+        name: "commands",
+        type: "json",
+        description:
+          "Optional explicit array of CLI argument arrays; defaults to a small Blender scene + preview.",
+      },
+      { name: "width", type: "number", description: "Preview width (default 640)." },
+      { name: "height", type: "number", description: "Preview height (default 360)." },
+    ],
+    outputs: [
+      { name: "steps", type: "json", description: "Per-command exit codes and durations." },
+      {
+        name: "artifacts",
+        type: "files",
+        description:
+          "Scene JSON and preview PNG persisted to the connectors bucket + production_assets.",
+      },
+    ],
+    dependencies: ["composition.assemble"],
+    compatibility: [
+      "CLI-Anything blender harness installed in .venv-agent (scripts/setup-batch1.sh)",
+      "Blender >= 4.2 on the worker host (4.5.17 LTS present here)",
+      "Batch 1 bridge registered as an MCP connector for agent use",
+    ],
+    hosting: {
+      requirement: "render-worker",
+      notes:
+        "Trusted worker subprocess; harness invoked without a shell in a fresh HOME/workspace with a sanitized environment. Only the Blender harness is installed on this host.",
+    },
+    licensing: {
+      license:
+        "Apache-2.0 — CLI-Anything (HKUDS); harness setup.py declares MIT; Blender is a separate GPL application",
+      notes:
+        "Upstream metadata conflict on the harness licence flagged for review. No CLI-Anything or Blender code is vendored in the app; the harness is installed from the pinned commit and invoked as a separate process.",
+      requiresReview: true,
+    },
+    pricing: {
+      status: "free",
+      unit: null,
+      inputPerMillionUsd: null,
+      outputPerMillionUsd: null,
+      notes: "Local CPU compute; no provider charge. Blender is free/open source.",
+    },
+    alternatives: ["baku.render", "browser.studio"],
+  },
+  "baku.render": {
+    type: "engine",
+    purpose:
+      "Blender-powered 3D production backend (Baku 0.7.5): reset/open scenes, Psychoscript scene edits, preview renders, frame sequences and .blend export.",
+    description:
+      "Runs the externally installed GPL-3.0-or-later Baku CLI (`ba`) as a separate process with an isolated runtime/session, producing Blender 5.3 preview PNGs and .blend project files persisted as production assets. Supports CPU previews and optional isolated GPU render workers. It is a specialised 3D backend — it does not replace Cinematic Studio, Three.js or the browser scene engines — and is only available where Baku ships a build (Linux x86_64, macOS Apple Silicon, Windows x64). This host is macOS Intel, so the live capability is UNAVAILABLE here.",
+    inputs: [
+      {
+        name: "script",
+        type: "text",
+        description: "Optional Psychoscript code for scene edits before rendering.",
+      },
+      { name: "width", type: "number" },
+      { name: "height", type: "number" },
+      { name: "fps", type: "number" },
+    ],
+    outputs: [
+      { name: "steps", type: "json", description: "Per-command Baku exit codes and durations." },
+      {
+        name: "artifacts",
+        type: "files",
+        description:
+          "Preview PNG and .blend persisted to the connectors bucket + production_assets.",
+      },
+    ],
+    compatibility: [
+      "Linux x86_64, macOS Apple Silicon or Windows x64 worker (NOT macOS Intel)",
+      "Baku v0.7.5 installed from the signed release (ba on PATH or IMAGINEER_BAKU_BIN)",
+      "BAKU_RUNTIME_DIR isolated per job; CPU previews use device CPU",
+      "For MCP access: register `ba mcp --session <name>` in Connectors on a supported worker",
+    ],
+    hosting: {
+      requirement: "render-worker",
+      notes:
+        "External ba/ba mcp subprocess invoked by the trusted worker; never vendored, linked or redistributed with Imagineer. Per-job isolated runtime and workspace; GPU work uses Baku's own isolated render workers.",
+    },
+    licensing: {
+      license: "GPL-3.0-or-later — Baku (anomalyco/baku); © Baku contributors",
+      notes:
+        "GPL applies to Baku itself (it links Blender 5.3 in-process). Imagineer invokes the user-installed binary across a process boundary and does not distribute Baku. Review obligations before distributing a worker image that bundles Baku.",
+      requiresReview: true,
+    },
+    pricing: {
+      status: "free",
+      unit: null,
+      inputPerMillionUsd: null,
+      outputPerMillionUsd: null,
+      notes:
+        "Local compute only; CPU previews are free. Optional GPU worker capacity is infrastructure cost and not metered in the API Hub.",
+    },
+    alternatives: ["browser.studio", "huashu.motion", "cinematic-scene"],
+  },
+  "rigby2d.animate": {
+    type: "engine",
+    purpose:
+      "Rig and animate original 2D skeletal characters with Rigby2D, then export sprite sheets, skeleton/atlas data or Defold models.",
+    description:
+      "Runs the official Rigby2D CLI/MCP tools (inspect, validate, add_bone/set_bone_key, add_animation, autorig, retarget, lip_sync, batch_edit) in an isolated production-worker workspace. Accepts a .rigby project, a Spine-compatible skeleton JSON, or generates an original geometric mascot; validates the rig and exports sprite sheets / skeleton+atlas / Defold. Outputs are persisted to the connectors bucket and production_assets. A dedicated 2D character-animation engine — not a rebuild of the Rigby2D editor.",
+    inputs: [
+      {
+        name: "project_base64",
+        type: "text",
+        description:
+          "Optional .rigby work file (base64) to import; otherwise skeleton or generated character.",
+      },
+      {
+        name: "skeleton",
+        type: "json",
+        description:
+          "Optional Spine-compatible skeleton JSON (bones/slots/animations) converted to a .rigby work file by Rigby2D.",
+      },
+      {
+        name: "operations",
+        type: "json",
+        description:
+          "Optional allowlisted Rigby2D MCP-tool edits: [{tool, args}] (add_bone, set_bone_key, add_animation, retarget_animation, batch_edit, …).",
+      },
+      {
+        name: "export_format",
+        type: "enum(spritesheet|json|skel|defold)",
+        description: "Export format (default spritesheet).",
+      },
+      {
+        name: "animations",
+        type: "text[]",
+        description: "Animation names to export (default all).",
+      },
+      { name: "fps", type: "number", description: "Sprite-sheet frame rate (default 15)." },
+      {
+        name: "render_video",
+        type: "boolean",
+        description:
+          "Also run `rigby render` (needs optional Playwright in the Rigby2D folder + FFmpeg).",
+      },
+    ],
+    outputs: [
+      {
+        name: "validation",
+        type: "json",
+        description: "Rigby2D project validation result.",
+      },
+      {
+        name: "artifacts",
+        type: "files",
+        description:
+          "Sprite sheet(s)+JSON or skeleton/atlas/Defold files, .rigby work file, persisted to the connectors bucket + production_assets.",
+      },
+    ],
+    compatibility: [
+      "Production-worker host with Node >= 20 (Rigby2D CLI runs from vendored source, no npm install needed for editing/export)",
+      "Rigby2D vendored at vendor/batch2/rigby2d (or IMAGINEER_RIGBY2D_ROOT)",
+      "Optional `rigby render` video path needs Playwright in the Rigby2D folder + FFmpeg",
+    ],
+    hosting: {
+      requirement: "render-worker",
+      notes:
+        "Trusted worker subprocess only, with an isolated HOME/TMPDIR workspace, allowlisted commands/tools and workspace-confined paths. No Rigby2D GUI/Tauri app is launched.",
+    },
+    licensing: {
+      license: "MIT OR Apache-2.0 — Rigby2D © 2026 jaisurya-dev-art",
+      notes:
+        "CLI/core/MCP source vendored under vendor/batch2/rigby2d. Upstream demo content (NILA/Rigbytron etc.) is under a separate demo licence and is NOT vendored or used; generated characters are original.",
+      requiresReview: false,
+    },
+    pricing: BROWSER_ENGINE_PRICING,
+    alternatives: ["browser.studio", "huashu.motion", "lineart.animation"],
   },
 };
 

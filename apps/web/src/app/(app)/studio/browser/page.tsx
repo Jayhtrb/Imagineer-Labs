@@ -20,7 +20,10 @@ export default async function BrowserStudioPage() {
   if (!viewer.user || !workspace) {
     return (
       <>
-        <PageHeader title="AI Browser Studio" description="Create, preview, edit and render browser-native animations." />
+        <PageHeader
+          title="AI Browser Studio"
+          description="Create, preview, edit and render browser-native animations."
+        />
         <p className="text-sm text-muted">Sign in to open your Browser Studio workspace.</p>
       </>
     );
@@ -40,8 +43,18 @@ export default async function BrowserStudioPage() {
         status: project.status,
         versionCount: bundle?.versions.length ?? 0,
         versionNumber: version?.version_number ?? 0,
-        previewUrl: await getStudioSignedUrl(db, "browser-renders", version?.preview_storage_path ?? null, 3600),
-        clipUrl: await getStudioSignedUrl(db, "browser-renders", version?.clip_storage_path ?? null, 3600),
+        previewUrl: await getStudioSignedUrl(
+          db,
+          "browser-renders",
+          version?.preview_storage_path ?? null,
+          3600,
+        ),
+        clipUrl: await getStudioSignedUrl(
+          db,
+          "browser-renders",
+          version?.clip_storage_path ?? null,
+          3600,
+        ),
         updatedAt: project.updated_at,
       };
     }),
@@ -64,15 +77,18 @@ export default async function BrowserStudioPage() {
         description="Autopilot creates, inspects, repairs and renders browser animations; Interactive Studio lets you preview, edit and hand scenes back to production. Both modes share the same isolated browser-renderer, versioned projects and mixed FFmpeg pipeline."
         actions={
           <Link href="/productions">
-            <Button variant="secondary" size="sm">Productions</Button>
+            <Button variant="secondary" size="sm">
+              Productions
+            </Button>
           </Link>
         }
       />
 
       {!browserEnabled && (
         <div className="mb-6 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
-          Browser rendering is disabled on this deployment. Set <code>BROWSER_RENDER_ENABLED=true</code> and run the
-          browser-renderer worker to enable autopilot, preview and clip rendering.
+          Browser rendering is disabled on this deployment. Set{" "}
+          <code>BROWSER_RENDER_ENABLED=true</code> and run the browser-renderer worker to enable
+          autopilot, preview and clip rendering.
         </div>
       )}
 

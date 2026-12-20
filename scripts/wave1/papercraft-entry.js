@@ -43,7 +43,7 @@ Hh.printGround(({ x, W: GW, GQ, X, Z, washes, drifts }) => {
   washes([C.wash, C.wash, C.wash, C.washWarm, C.washWarm]);
   for (let k = 0; k < 260; k++) {
     const px = X(-Hh.halfAt(0) - 8 + (k / 260) * (Hh.halfAt(0) + 8) * 2);
-    const py = Z(Hh.zTop + ((k * 37) % 100) / 100 * (Hh.zBot - Hh.zTop));
+    const py = Z(Hh.zTop + (((k * 37) % 100) / 100) * (Hh.zBot - Hh.zTop));
     x.strokeStyle = P2.rgba(C.ink, 0.06 + (k % 3) * 0.02);
     x.lineWidth = 0.07 * GQ;
     x.beginPath();
@@ -78,10 +78,30 @@ const hill = (palette) =>
   P2.drawnPiece(
     (gg, ink) => {
       gg.fillStyle = ink(palette[0]);
-      D.poly(gg, [[-2.2, 0], [-1.5, 0.9], [-0.7, 0.5], [0, 1.15], [1.1, 0.45], [2.2, 0], [2.2, -0.1], [-2.2, -0.1]]);
+      D.poly(gg, [
+        [-2.2, 0],
+        [-1.5, 0.9],
+        [-0.7, 0.5],
+        [0, 1.15],
+        [1.1, 0.45],
+        [2.2, 0],
+        [2.2, -0.1],
+        [-2.2, -0.1],
+      ]);
       gg.fillStyle = ink(palette[1], "print");
-      D.poly(gg, [[-1.9, 0.05], [-1.4, 0.55], [-0.8, 0.3], [-0.3, 0.62], [-0.55, 0.12]]);
-      D.poly(gg, [[0.5, 0.08], [0.9, 0.42], [1.5, 0.2], [1.7, 0.08]]);
+      D.poly(gg, [
+        [-1.9, 0.05],
+        [-1.4, 0.55],
+        [-0.8, 0.3],
+        [-0.3, 0.62],
+        [-0.55, 0.12],
+      ]);
+      D.poly(gg, [
+        [0.5, 0.08],
+        [0.9, 0.42],
+        [1.5, 0.2],
+        [1.7, 0.08],
+      ]);
     },
     { w: 4.6, h: 1.5, name: "hill" },
   );
@@ -91,9 +111,17 @@ const tree = () =>
       gg.fillStyle = ink(C.trunk);
       D.rect(gg, -0.11, 0, 0.22, 0.9, 0.06);
       gg.fillStyle = ink(C.pine);
-      D.poly(gg, [[0, 2.0], [-0.65, 0.85], [0.65, 0.85]]);
+      D.poly(gg, [
+        [0, 2.0],
+        [-0.65, 0.85],
+        [0.65, 0.85],
+      ]);
       gg.fillStyle = ink(C.leaf[0]);
-      D.poly(gg, [[0, 1.55], [-0.48, 0.55], [0.48, 0.55]]);
+      D.poly(gg, [
+        [0, 1.55],
+        [-0.48, 0.55],
+        [0.48, 0.55],
+      ]);
       gg.fillStyle = ink(C.leaf[2], "print");
       D.ell(gg, -0.18, 1.25, 0.11, 0.13);
       D.ell(gg, 0.2, 0.95, 0.1, 0.12);

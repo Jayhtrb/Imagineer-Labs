@@ -5,6 +5,7 @@ import { assertBrowserScene } from "@imagineer/scene-core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Config } from "./config";
 import { renderBrowserScene, BrowserRenderError } from "./render";
+import { parseExplainerSpec, renderExplainerScene } from "./explainer";
 import { renderHyperframes, HyperframesRenderError } from "./hyperframes";
 import { captureStudioPreview } from "./preview";
 import {
@@ -18,15 +19,10 @@ import { probeMedia } from "./probe";
 export const BROWSER_RENDERS_BUCKET = "browser-renders";
 
 export type BrowserRenderEngine =
-  | "browser_scene"
-  | "hyperframes"
-  | "studio_preview"
-  | "studio_inspect";
+  "browser_scene" | "hyperframes" | "studio_preview" | "studio_inspect";
 
 /** Primary (middle) frame: the sampled frame whose ratio is nearest ~35%. */
-function primaryInspectionFrame(
-  frames: StudioInspectionFrame[],
-): StudioInspectionFrame {
+function primaryInspectionFrame(frames: StudioInspectionFrame[]): StudioInspectionFrame {
   const first = frames[0];
   if (!first) throw new BrowserRenderError("Studio inspection produced no frames.");
   let primary = first;
@@ -74,11 +70,7 @@ async function markDone(
   if (error) throw new Error(`Failed to mark job done: ${error.message}`);
 }
 
-async function markFailed(
-  db: SupabaseClient,
-  jobId: string,
-  errorMessage: string,
-): Promise<void> {
+async function markFailed(db: SupabaseClient, jobId: string, errorMessage: string): Promise<void> {
   await db
     .from("browser_render_jobs")
     .update({
@@ -250,18 +242,19 @@ export async function processJob(
       }
       const diagnostics: StudioInspectionDiagnostics = inspection.diagnostics;
       await markDone(db, job.id, primaryPath, { ...diagnostics });
-      const errorCount = diagnostics.defects.filter(
-        (defect) => defect.severity === "error",
-      ).length;
+      const errorCount = diagnostics.defects.filter((defect) => defect.severity === "error").length;
       console.log(
         `[job:${job.id}] studio_inspect done — ${scene.width}x${scene.height}, ${diagnostics.frames.length} frame(s) [${diagnostics.frames
           .map((frame) => `f${frame.frame}@${Math.round(frame.ratio * 100)}%`)
-          .join(", ")}], primary ${primaryPath}, ok=${diagnostics.ok}, defects=${diagnostics.defects.length} (${errorCount} errors), ${uploadedPaths.length} PNG(s)`,
+          .join(
+            ", ",
+          )}], primary ${primaryPath}, ok=${diagnostics.ok}, defects=${diagnostics.defects.length} (${errorCount} errors), ${uploadedPaths.length} PNG(s)`,
       );
       return;
     }
 
     let renderMs: number;
+    const explainerSpec = parseExplainerSpec(scene.html);
     if (engine === "hyperframes") {
       const result = await renderHyperframes({
         html: scene.html,
@@ -271,6 +264,26 @@ export async function processJob(
         config,
         signal: controller.signal,
         onProgress: reportProgress,
+      });
+      renderMs = result.renderMs;
+    } else if (explainerSpec) {
+      const result = await renderExplainerScene({
+        spec: explainerSpec,
+        width: scene.width,
+        height: scene.height,
+        fps: scene.fps,
+        durationInFrames: scene.durationInFrames,
+        output: outputPath,
+        ffmpegPath: config.FFMPEG_PATH,
+        chromiumPath: config.CHROMIUM_PATH,
+        signal: controller.signal,
+        singleProcess: config.BROWSER_RENDER_SINGLE_PROCESS,
+        onProgress: ({ frame, totalFrames }) => {
+          if (frame % 10 === 0 || frame === totalFrames) {
+            console.log(`[job:${job.id}] explainer frame ${frame}/${totalFrames}`);
+          }
+          reportProgress(frame / totalFrames);
+        },
       });
       renderMs = result.renderMs;
     } else {
@@ -338,9 +351,7 @@ export async function processJob(
       canceled ||
       timedOut ||
       /validation failed/i.test(message);
-    console.error(
-      `[job:${job.id}] ${permanent ? "failed" : "error"}: ${finalMessage}`,
-    );
+    console.error(`[job:${job.id}] ${permanent ? "failed" : "error"}: ${finalMessage}`);
     await markFailed(db, job.id, finalMessage);
   } finally {
     clearTimeout(timer);

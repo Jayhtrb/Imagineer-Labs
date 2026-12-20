@@ -5,8 +5,12 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "Small changes, big momentum";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "Small changes, big momentum";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
 
   var stage = document.querySelector(".ig-stage");
   var k = Math.min((S.width || 1920) / 1920, (S.height || 1080) / 1080);
@@ -56,7 +60,8 @@
   function svgEl(NS, name, attrs, text) {
     var node = document.createElementNS(NS, name);
     for (var key in attrs) {
-      if (Object.prototype.hasOwnProperty.call(attrs, key)) node.setAttribute(key, String(attrs[key]));
+      if (Object.prototype.hasOwnProperty.call(attrs, key))
+        node.setAttribute(key, String(attrs[key]));
     }
     if (text !== undefined) node.textContent = text;
     return node;
@@ -87,7 +92,12 @@
     stats.push({
       label: clean(rawStat.label, clean(defStat.label, "Metric " + (i + 1))),
       value: num(rawStat.value, num(defStat.value, 0)),
-      suffix: typeof rawStat.suffix === "string" ? rawStat.suffix : typeof defStat.suffix === "string" ? defStat.suffix : "",
+      suffix:
+        typeof rawStat.suffix === "string"
+          ? rawStat.suffix
+          : typeof defStat.suffix === "string"
+            ? defStat.suffix
+            : "",
       decimals: int(rawStat.decimals, int(defStat.decimals, 0, 0, 2), 0, 2),
       delta: clean(rawStat.delta, clean(defStat.delta, "")),
     });
@@ -109,7 +119,13 @@
       var arrow = delta.querySelector(".ig-delta-arrow");
       if (arrow) arrow.textContent = "▼";
     }
-    return { card: card, number: card.querySelector('[data-el="number"]'), delta: delta, st: st, last: "" };
+    return {
+      card: card,
+      number: card.querySelector('[data-el="number"]'),
+      delta: delta,
+      st: st,
+      last: "",
+    };
   });
 
   // ── Bar chart ─────────────────────────────────────────────────────────────
@@ -174,7 +190,14 @@
       svgEl(
         NS,
         "text",
-        { x: M.left - 12, y: ty + 6, "text-anchor": "end", "font-size": 16, "font-weight": 600, fill: "rgba(22,26,29,0.45)" },
+        {
+          x: M.left - 12,
+          y: ty + 6,
+          "text-anchor": "end",
+          "font-size": 16,
+          "font-weight": 600,
+          fill: "rgba(22,26,29,0.45)",
+        },
         formatNumber(niceMax * frac, tickDecimals) + (ti === 4 ? barUnit : barUnit),
       ),
     );
@@ -183,12 +206,39 @@
   function barPath(x, y, w, h, r) {
     var rr = Math.min(r, w / 2, h);
     return (
-      "M" + x + "," + (y + h) +
-      " L" + x + "," + (y + rr) +
-      " Q" + x + "," + y + " " + (x + rr) + "," + y +
-      " L" + (x + w - rr) + "," + y +
-      " Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + rr) +
-      " L" + (x + w) + "," + (y + h) + " Z"
+      "M" +
+      x +
+      "," +
+      (y + h) +
+      " L" +
+      x +
+      "," +
+      (y + rr) +
+      " Q" +
+      x +
+      "," +
+      y +
+      " " +
+      (x + rr) +
+      "," +
+      y +
+      " L" +
+      (x + w - rr) +
+      "," +
+      y +
+      " Q" +
+      (x + w) +
+      "," +
+      y +
+      " " +
+      (x + w) +
+      "," +
+      (y + rr) +
+      " L" +
+      (x + w) +
+      "," +
+      (y + h) +
+      " Z"
     );
   }
 
@@ -201,7 +251,14 @@
     var valueText = svgEl(
       NS,
       "text",
-      { x: x + barW / 2, y: baseY - 12, "text-anchor": "middle", "font-size": 22, "font-weight": 800, fill: "#161a1d" },
+      {
+        x: x + barW / 2,
+        y: baseY - 12,
+        "text-anchor": "middle",
+        "font-size": 22,
+        "font-weight": 800,
+        fill: "#161a1d",
+      },
       formatNumber(0, barDecimals) + barUnit,
     );
     gLabels.appendChild(valueText);
@@ -209,7 +266,14 @@
     var catText = svgEl(
       NS,
       "text",
-      { x: x + barW / 2, y: baseY + 32, "text-anchor": "middle", "font-size": 19, "font-weight": 700, fill: "rgba(22,26,29,0.64)" },
+      {
+        x: x + barW / 2,
+        y: baseY + 32,
+        "text-anchor": "middle",
+        "font-size": 19,
+        "font-weight": 700,
+        fill: "rgba(22,26,29,0.64)",
+      },
       catLabel,
     );
     gLabels.appendChild(catText);
@@ -220,16 +284,20 @@
   var donutData = DATA.donut && typeof DATA.donut === "object" ? DATA.donut : {};
   var defDonut = DEF.donut && typeof DEF.donut === "object" ? DEF.donut : {};
   var segPalette = ["#ff6b35", "#0e7c7b", "#f2b705", "#3a5ccc", "#e05780"];
-  var segSource = Array.isArray(donutData.segments) && donutData.segments.length
-    ? donutData.segments
-    : Array.isArray(defDonut.segments)
-      ? defDonut.segments
-      : [];
+  var segSource =
+    Array.isArray(donutData.segments) && donutData.segments.length
+      ? donutData.segments
+      : Array.isArray(defDonut.segments)
+        ? defDonut.segments
+        : [];
   var segs = [];
   for (var si = 0; si < Math.min(5, segSource.length); si++) {
     var sg = segSource[si] && typeof segSource[si] === "object" ? segSource[si] : {};
     var sv = Math.max(0, num(sg.value, 0));
-    var sc = typeof sg.color === "string" && /^#[0-9a-fA-F]{6}$/.test(sg.color) ? sg.color : segPalette[si % segPalette.length];
+    var sc =
+      typeof sg.color === "string" && /^#[0-9a-fA-F]{6}$/.test(sg.color)
+        ? sg.color
+        : segPalette[si % segPalette.length];
     segs.push({ label: clean(sg.label, "Segment " + (si + 1)), value: sv, color: sc });
   }
   if (!segs.length) {
@@ -242,11 +310,19 @@
   var segTotal = 0;
   for (var sj = 0; sj < segs.length; sj++) segTotal += segs[sj].value;
   if (!(segTotal > 0)) segTotal = 1;
-  var donutValue = Math.max(0, num(donutData.value, num(defDonut.value, (segs[0].value / segTotal) * 100)));
+  var donutValue = Math.max(
+    0,
+    num(donutData.value, num(defDonut.value, (segs[0].value / segTotal) * 100)),
+  );
   var donutDecimals = Math.abs(donutValue - Math.round(donutValue)) > 0.001 ? 1 : 0;
   var donutLabel = clean(donutData.label, clean(defDonut.label, "on track"));
-  document.getElementById("ig-donut-title").textContent = clean(DATA.donutTitle, "Projects on track");
-  document.getElementById("ig-donut-note").textContent = clean(DATA.donutNote, "SHARE OF PORTFOLIO").toUpperCase().slice(0, 30);
+  document.getElementById("ig-donut-title").textContent = clean(
+    DATA.donutTitle,
+    "Projects on track",
+  );
+  document.getElementById("ig-donut-note").textContent = clean(DATA.donutNote, "SHARE OF PORTFOLIO")
+    .toUpperCase()
+    .slice(0, 30);
   document.getElementById("ig-donut-cap").textContent = donutLabel;
   var donutNumEl = document.getElementById("ig-donut-num");
   var donutSvg = document.querySelector(".ig-donut");
@@ -307,7 +383,10 @@
   ];
   var connLens = [0, 0];
   var finalState = document.getElementById("ig-foot");
-  document.getElementById("ig-source").textContent = clean(DATA.source, "Source: Imagineer Labs internal study, n=1,240 · Illustrative data");
+  document.getElementById("ig-source").textContent = clean(
+    DATA.source,
+    "Source: Imagineer Labs internal study, n=1,240 · Illustrative data",
+  );
   (function setupConnectors() {
     if (cardEls.length < 3) {
       for (var c = 0; c < connPaths.length; c++) connPaths[c].style.display = "none";
@@ -322,8 +401,40 @@
     var pTop = panelsEl.offsetTop;
     var end1x = panelsEl.offsetLeft + barsCard.offsetLeft + barsCard.offsetWidth / 2 - 18;
     var end2x = panelsEl.offsetLeft + donutCard.offsetLeft + donutCard.offsetWidth / 2;
-    var d1 = "M " + x1 + " " + yTop + " C " + x1 + " " + (yTop + 30) + ", " + (end1x - 120) + " " + (pTop - 16) + ", " + end1x + " " + (pTop - 4);
-    var d2 = "M " + x3 + " " + yTop + " C " + x3 + " " + (yTop + 30) + ", " + (end2x + 80) + " " + (pTop - 16) + ", " + end2x + " " + (pTop - 4);
+    var d1 =
+      "M " +
+      x1 +
+      " " +
+      yTop +
+      " C " +
+      x1 +
+      " " +
+      (yTop + 30) +
+      ", " +
+      (end1x - 120) +
+      " " +
+      (pTop - 16) +
+      ", " +
+      end1x +
+      " " +
+      (pTop - 4);
+    var d2 =
+      "M " +
+      x3 +
+      " " +
+      yTop +
+      " C " +
+      x3 +
+      " " +
+      (yTop + 30) +
+      ", " +
+      (end2x + 80) +
+      " " +
+      (pTop - 16) +
+      ", " +
+      end2x +
+      " " +
+      (pTop - 4);
     connPaths[0].setAttribute("d", d1);
     connPaths[1].setAttribute("d", d2);
     connDots[0].setAttribute("cx", x1);
@@ -356,8 +467,20 @@
     var p = Math.max(0, Math.min(1, Number(progress) || 0));
 
     // Ambient background drift.
-    if (blobA) blobA.style.transform = "translate3d(" + (Math.sin(t * 0.34) * 20).toFixed(2) + "px," + (Math.cos(t * 0.27) * 14).toFixed(2) + "px,0)";
-    if (blobB) blobB.style.transform = "translate3d(" + (Math.cos(t * 0.3) * 18).toFixed(2) + "px," + (Math.sin(t * 0.24) * 12).toFixed(2) + "px,0)";
+    if (blobA)
+      blobA.style.transform =
+        "translate3d(" +
+        (Math.sin(t * 0.34) * 20).toFixed(2) +
+        "px," +
+        (Math.cos(t * 0.27) * 14).toFixed(2) +
+        "px,0)";
+    if (blobB)
+      blobB.style.transform =
+        "translate3d(" +
+        (Math.cos(t * 0.3) * 18).toFixed(2) +
+        "px," +
+        (Math.sin(t * 0.24) * 12).toFixed(2) +
+        "px,0)";
 
     // Header.
     var eKick = easeOutCubic(seg(p, 0.0, 0.07));
@@ -382,7 +505,12 @@
       var enterStart = 0.06 + c * 0.035;
       var eIn = easeOutCubic(seg(p, enterStart, enterStart + 0.13));
       ref.card.style.opacity = String(clamp01(eIn * 1.5));
-      ref.card.style.transform = "translateY(" + ((1 - eIn) * 42).toFixed(2) + "px) scale(" + (0.955 + 0.045 * eIn).toFixed(4) + ")";
+      ref.card.style.transform =
+        "translateY(" +
+        ((1 - eIn) * 42).toFixed(2) +
+        "px) scale(" +
+        (0.955 + 0.045 * eIn).toFixed(4) +
+        ")";
 
       var countStart = 0.13 + c * 0.04;
       var eCount = easeOutCubic(seg(p, countStart, countStart + 0.18));
@@ -430,7 +558,8 @@
       var y = baseY - h;
       barRefs[b].path.setAttribute("d", h > 0.4 ? barPath(barRefs[b].x, y, barW, h, 12) : "");
       barRefs[b].valueText.setAttribute("y", String(y - 12));
-      barRefs[b].valueText.textContent = formatNumber(barRefs[b].value * eBar, barDecimals) + barUnit;
+      barRefs[b].valueText.textContent =
+        formatNumber(barRefs[b].value * eBar, barDecimals) + barUnit;
     }
 
     // Donut sweep + center counter.
@@ -439,7 +568,10 @@
     var gap = donutRefs.length > 1 ? 5 : 0;
     for (var s = 0; s < donutRefs.length; s++) {
       var visible = Math.max(0, Math.min(arc - donutRefs[s].start, donutRefs[s].len - gap));
-      donutRefs[s].circle.setAttribute("stroke-dasharray", visible.toFixed(2) + " " + (CIRC - visible).toFixed(2));
+      donutRefs[s].circle.setAttribute(
+        "stroke-dasharray",
+        visible.toFixed(2) + " " + (CIRC - visible).toFixed(2),
+      );
     }
     donutNumEl.textContent = formatNumber(donutValue * eSweep, donutDecimals) + "%";
     var hold = easeOutCubic(seg(p, 0.7, 0.86));

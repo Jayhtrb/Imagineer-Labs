@@ -6,12 +6,12 @@ Status: implemented on branch `feat/capability-expansion-wave1` (based on P2.1 `
 
 Wave 1 integrates four external creative engines as real, callable capabilities in the existing production registry and orchestration:
 
-| Capability id | Engine | Source / license | Render path |
-| --- | --- | --- | --- |
-| `huashu.motion` | Huashu Art Motion clip grammars | alchaincyf/huashu-art-motion · MIT (fonts OFL) | Vendored Canvas 2D runtime in isolated Chromium (Playwright) |
-| `papercraft.scene` | Papercraft 2D pop-up diorama | xikhar/papercraft · MIT | Vendored paper kit + fixed 2D harness in isolated Chromium |
-| `lineart.animation` | Line Art Animation kit | JDhruv14/line-art-animation · MIT | Vendored SVG primitives + gait/motion/daynight in isolated Chromium |
-| `hyperframes.render` | HyperFrames HTML/CSS/GSAP compositions | heygen-com/hyperframes · Apache-2.0 | Official `hyperframes` npm CLI as an isolated subprocess in the browser-renderer worker |
+| Capability id        | Engine                                 | Source / license                               | Render path                                                                             |
+| -------------------- | -------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `huashu.motion`      | Huashu Art Motion clip grammars        | alchaincyf/huashu-art-motion · MIT (fonts OFL) | Vendored Canvas 2D runtime in isolated Chromium (Playwright)                            |
+| `papercraft.scene`   | Papercraft 2D pop-up diorama           | xikhar/papercraft · MIT                        | Vendored paper kit + fixed 2D harness in isolated Chromium                              |
+| `lineart.animation`  | Line Art Animation kit                 | JDhruv14/line-art-animation · MIT              | Vendored SVG primitives + gait/motion/daynight in isolated Chromium                     |
+| `hyperframes.render` | HyperFrames HTML/CSS/GSAP compositions | heygen-com/hyperframes · Apache-2.0            | Official `hyperframes` npm CLI as an isolated subprocess in the browser-renderer worker |
 
 All four run through the existing `services/browser-renderer` queue/storage boundary (`browser_render_jobs` + `browser-renders` bucket). The existing FFmpeg render worker (composition render) and Video Core composition model were kept; a new **mixed assembly** step in the render worker replaces covered scene slots with validated browser clips while copying the composition render's audio and subtitle streams. No third rendering service was added.
 
@@ -76,35 +76,41 @@ Upstream requirements/pitfalls observed: Node ≥ 22.19, FFmpeg + ffprobe, a Chr
 ## 2. Engine contracts
 
 ### `huashu.motion`
+
 - **Input:** `sceneIndexes` (or resolver allocation `engineIndex/engineCount/reserveSceneForImages`), optional `grammar` (`t1_3b1b`, `t3_finance_chart`, `y3_whiteboard`, `y5_kinetic_type`), `theme`, `chart` data, `palette` overrides. The capability auto-selects `y5_kinetic_type` for even scenes and `y3_whiteboard` for odd scenes unless overridden; `t3_finance_chart` runs when `chart` data is supplied.
 - **Output:** `scene_clips` (browser job id, storage bucket/path, scene id/index, frame window, fps/width/height, media probe, production asset id, `validated: true`).
 - **Integration:** selected libraries + grammars + `clip.js` are bundled into a self-contained runtime; `clip.js` grammar loading was patched to use inline grammars (no synchronous XHR/eval), fonts are embedded as data-URI WOFF subsets; an adapter calls `window.renderFrame(seconds)` on each frame event after fonts load.
 - **Scope:** 4 of the 8 Huashu clip grammars; the 55-scene "eras" engine, Python tooling, showcase content and Three.js are not integrated. `PuHui-*`/`LXGWWenKai-*` families are mapped to embedded Latin fonts (Poppins/Caveat); CJK text falls back to system fonts. `t3_finance_chart` needs `chart` data to be useful. Clip duration >8s should be split by the planner (Huashu guidance).
 
 ### `papercraft.scene`
+
 - **Input:** allocation fields; optional `palette`. Auto scene: title card, sun, layered hills, trees, hero and printed ground, built with the Papercraft 2D kit and fixed pop-up harness.
 - **Output:** same scene clip contract.
 - **Determinism:** the harness is stepped deterministically per frame (`restart`/`step(1/fps)`); no live pointer/audio input.
 - **Scope:** 2D kit only. The 3D harness is deferred: it needs Three.js r187 and WebGL (not present/proven in the browser-renderer; browser worker launches `--disable-gpu`), plus more compute. The 2D harness has no scripted camera or offline audio; it is a pop-up diorama, not the full 3D papercraft film pipeline.
 
 ### `lineart.animation`
+
 - **Input:** allocation fields.
 - **Output:** same scene clip contract.
 - **Scene:** an original ink courier scene built with the kit's `ink` primitives, `gait` walk solver, `motion` helpers and `daynight` palette; deterministic pure function of time per frame, sequential frame driver; title uses system serif fonts (documented cross-machine font caveat).
 - **Scope:** no audio, no pointer wind, no full village example; SVG/ink primitives are the real kit code.
 
 ### `hyperframes.render`
+
 - **Input:** allocation fields.
 - **Output:** same scene clip contract; `engine: "hyperframes"` on the browser job.
 - **HTML composition:** `data-composition-id="main"`, `data-start/duration/width/height/fps`, timed `.clip`, inline GSAP 3.15, paused timeline at `window.__timelines["main"]`; rendered by the official CLI.
 - **Scope:** self-contained HTML/CSS/GSAP only; see HyperFrames limitations above.
 
 ### Common storage/audit
+
 Browser clips live in the existing private `browser-renders` bucket under `<workspace>/<job>.mp4`; final mixed MP4s live in `renders` under `<workspace>/<render job>.mp4`; both are registered in `production_assets` (clips as `video` with provenance; final video unchanged). The browser job row carries engine/run/stage linkage, progress/heartbeat and media probe; the render job carries the assembly manifest.
 
 ## 3. Live evidence
 
 ### Combined production (two Wave 1 engines + images + narration + composition + FFmpeg)
+
 - Blueprint **`ec1f404e-5f45-4ad8-87eb-0b9ab79cfc0a`** (real AI Director planning): intent asked for a 15 s, exactly-3-scene water-cycle explainer using Huashu kinetic typography for the opening, line-art for the closing, one generated still and voiceover. Selected `huashu.motion`, `lineart.animation`, `image.generate`, `audio.narration`, `motion.2d`; stage plan: editing → assets → narration → `scene_production` (huashu, engineIndex 0/2, reserve image) → `scene_production_2` (lineart, engineIndex 1/2) → render → QA → delivery.
 - Run **`e50441be-dba6-4dd5-bbef-0ca873c4c779`** (blueprint approved, budget `{maxCostUsd:100, allowUnknownCosts:true}`, brief tolerance 10 s): final state **`awaiting_review`**; all stages succeeded (assets took attempt 2 after the worker was interrupted mid-image and stage recovery re-ran it; narration 3/3; images 3/3 via OpenAI `gpt-image-2` after Gemini `gemini-3-pro-image` rate-limited; AI Director/planning Anthropic Haiku 4.5; voice ElevenLabs `eleven_multilingual_v2`).
 - Scene allocation against the actual 3-scene storyboard: Huashu rendered scene 1 (135 frames / 4.5 s), Line Art rendered scene 2 (142 frames / 4.733 s), scene 3 stayed on the composition render with the generated image (last scene reserved for images).
@@ -115,17 +121,20 @@ Browser clips live in the existing private `browser-renders` bucket under `<work
 - Note: an earlier 12 s plan (`016d2924-…`) had longer narration that expanded the composition to ~44.9 s and was canceled before delivery; the final run used a 15 s brief with tighter narration. That cancellation was also used to verify browser job cancellation: browser jobs on the canceled run were aborted with `Canceled because the production run was canceled.` (several duplicate early jobs were caused by a polling bug with `startFrame === 0`; fixed and covered by the final run).
 
 ### HyperFrames production
+
 - Blueprint **`f49153d4-6e75-4357-97c7-ac55c86445f9`** selected `hyperframes.render`, `image.generate`, `audio.narration`.
 - Run **`a7cc2f31-e801-4497-860c-a8ec4bf799c2`**: final state **`awaiting_review`**; all stages succeeded; HyperFrames browser job `6ed8d775-7abd-46a0-af8b-8fdcd3d1d23b` (engine `hyperframes`, done, 1920×1080, 30 fps, 4.833 s, 471,343 bytes) rendered the opening scene through the official CLI; the closing scene used the generated still. Mixed render job `a02ecd37-e5f6-413f-a0be-ec21d7e7a96f` succeeded; final MP4 `687e1f2e-6a72-4758-ab2d-bc9ad07de2d4/a02ecd37-e5f6-413f-a0be-ec21d7e7a96f.mp4`: **1,075,295 bytes, 11.233 s**, h264 1920×1080, AAC stereo, `mov_text`; QA passed including `scene_clips` and `mixed_assembly`. Frame: `/tmp/wave1-hyperframes-scene.png` (“Sleep Recharges Your Brain” GSAP title composition). Local final copy: `/tmp/wave1-hyperframes-final.mp4`.
 - The first attempt (`876a017d-…`) failed because HyperFrames requires ≥5 GB free disk; the capability requeued once and then failed. The automatic re-plan created child `bd3a5bc4-…` with replacement `huashu.motion`, which completed `awaiting_review` (auto-replan/fallback path). After freeing disk, the new run above completed with `hyperframes.render`.
 - HyperFrames evaluation also included isolated CLI tests at 320×200/640×360 and a direct 640×360/3 s composition render (exit 0, H.264, 30 frames) before wiring.
 
 ### Papercraft production
+
 - Blueprint **`5ba2145a-ae1b-4c22-a1f0-ddc329aff197`** selected `papercraft.scene`, `image.generate`, `audio.narration`.
 - Run **`564a81ea-f4dc-4565-b270-eb5974775024`** (blueprint reused from `5ba2145a-…`; budget `{maxCostUsd:100, allowUnknownCosts:true}`, tolerance 8 s): final state **`awaiting_review`**; all stages succeeded. Papercraft browser job `10413eb2-2c3b-4942-bba1-3079947ebf68` rendered the opening scene: 1920×1080, 30 fps, 4.5 s / 135 frames, 359,288 bytes (validated `media_probe`); the closing scene used the generated still (2/2 images generated via OpenAI `gpt-image-2` after Gemini `gemini-3-pro-image` rate-limited; narration updated from ElevenLabs; voice/model as above). Mixed render job `b10291f8-0d53-4037-8032-f5bf7212a44b` succeeded with 1 assembly clip; final MP4 `687e1f2e-6a72-4758-ab2d-bc9ad07de2d4/b10291f8-0d53-4037-8032-f5bf7212a44b.mp4`: **1,474,630 bytes, 9.867 s**, h264 1920×1080, AAC stereo, `mov_text`; QA passed all checks including `scene_clips` and `mixed_assembly`; duration check 9.867 s vs 10 s target ±8 s (accepted deviation −0.133 s). Frame: `/tmp/wave1-papercraft-scene2.png` (“The Seed Begins” pop-up card); local final copy: `/tmp/wave1-papercraft-final2.mp4`.
 - A first Papercraft run (`a0c38362-17b2-4a6c-ae5e-e448bfe56216`) exposed a bug: the print canvas is y-up, so the title card lettering rendered upside down. The scene adapter now flips glyphs around their baseline before printing and fits title size to the card; the corrected run above is the acceptance evidence. The first run remains in the database as a historical run, not as acceptance evidence.
 
 ### AI Director selection per capability
+
 - `huashu.motion`: blueprint `ec1f404e-…` (combined) requested and selected; stage capability `huashu.motion`.
 - `lineart.animation`: blueprint `ec1f404e-…` requested and selected; stage capability `lineart.animation`.
 - `hyperframes.render`: blueprint `f49153d4-…` requested and selected; stage capability `hyperframes.render`.
@@ -154,7 +163,7 @@ Browser clips live in the existing private `browser-renders` bucket under `<work
   - HyperFrames 4.833 s: browser job 21.3 s (CLI subprocess + Chromium + encode).
   - Papercraft 4.5 s (135 frames): browser job **333.4 s (5.6 min)** — the 2D harness is by far the heaviest engine at 1080p; plan papercraft scenes sparingly, lower fps or add worker CPU/optimisation before relying on it at scale.
   - Render worker base composition + mixed assembly: 138.4 s for the 16.767 s combined output, 127.8 s for the 11.233 s HyperFrames output, 81.4 s for the 9.867 s Papercraft output.
-  These are local/agent-sandbox measurements, not production SLAs.
+    These are local/agent-sandbox measurements, not production SLAs.
 
 ## 6. Known limitations and follow-ups
 

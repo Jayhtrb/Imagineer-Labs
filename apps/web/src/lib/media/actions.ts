@@ -25,7 +25,9 @@ export interface DeleteMediaActionResult {
  * Authentication, workspace admin role and admin DELETE RLS policies are all
  * enforced server-side; the client only supplies the selected job targets.
  */
-export async function deleteMediaItemsAction(targets: MediaCleanupTarget[]): Promise<DeleteMediaActionResult> {
+export async function deleteMediaItemsAction(
+  targets: MediaCleanupTarget[],
+): Promise<DeleteMediaActionResult> {
   try {
     const viewer = await getViewerContext();
     const workspace = viewer.activeWorkspace;
@@ -49,7 +51,8 @@ export async function deleteMediaItemsAction(targets: MediaCleanupTarget[]): Pro
     if (result.deleted === 0) {
       return {
         ok: false,
-        error: result.failed[0]?.error ?? "Nothing could be deleted. Check that the items still exist.",
+        error:
+          result.failed[0]?.error ?? "Nothing could be deleted. Check that the items still exist.",
         failed: result.failed,
       };
     }

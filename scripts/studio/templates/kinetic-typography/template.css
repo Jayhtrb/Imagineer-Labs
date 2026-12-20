@@ -35,7 +35,11 @@ body {
   top: -160px;
   width: 760px;
   height: 760px;
-  background: radial-gradient(circle at 50% 50%, rgba(216, 255, 62, 0.16), rgba(216, 255, 62, 0) 68%);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(216, 255, 62, 0.16),
+    rgba(216, 255, 62, 0) 68%
+  );
 }
 .kt-glow-b {
   left: -220px;

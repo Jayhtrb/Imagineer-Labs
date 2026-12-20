@@ -165,7 +165,6 @@ The template smoke suite (`scripts/studio/smoke-browser.mts`) additionally repor
 - Repair/safety tests: `agent.test.ts` (3) — runtime defect detected from inspection diagnostics → repair version → pass; unsafe external `<script src>` rejected before saving → repaired; exhaustion fails closed with report. `types.test.ts` (2) — NUL/lone-surrogate sanitization. `html.test.ts`/`templates.test.ts` (58) — external URL/script/link/iframe/import rejection, CSP, allowlisted packages, 6 MB input / 9.5 MB output caps, injection escaping, duration/dimension guards, 8 templates. Renderer tests (25) — preview capture at 35%, Canvas2D, real WebGL, broken scene returns diagnostics, blank detection, readiness timeout, worker upload/probe, timeout/cancel; Wave 1 browser tests include network-blocked isolation and frame/ffprobe validation.
 - Session recovery: previews can be re-captured (`force`) after failure/timeout; a queued preview from template creation is awaited/resumed by `inspectStudioVersion`; the production worker recovered an interrupted narration stage (`stage.recovered`, retried successfully) and a retried `scene_production` stage after the sanitization fix. Browser pages/contexts and temp dirs are cleaned up in `finally`; failed jobs are marked failed without upload.
 
-
 ## 11. Tests and build
 
 - **Web app (`@imagineer/web`)**: typecheck 0 errors, ESLint clean, **31 files / 263 tests** (Wave 1 had 27/200; Wave 1.2 adds 19 html-builder + 39 template + 3 agent + 2 sanitization + existing suites), production Next build passes and includes `/studio/browser` and `/studio/browser/[projectId]`.
@@ -175,7 +174,6 @@ The template smoke suite (`scripts/studio/smoke-browser.mts`) additionally repor
 - `scripts/studio/smoke-browser.mts`: **118/118** checks (8 templates, frame determinism, GSAP/CSS seeking, React, Three.js/WebGL + fallback, preview, 3 s/12 s, 1280×720).
 - Live runtime verification: real template/AI clips rendered; real UI login/open/edit/mode-switch/capture in the production build; real handoff production reached `awaiting_review` with 19/19 QA; retry/repair and duration-guard failure behavior observed; anon/member RLS checks.
 - Notes: no browser behavior is claimed from unit tests alone; the three priority examples, the AI-generated scene, the edited scene and the handoff delivery were visually inspected from rendered frames. The autopilot-only production run failed at the duration guard (documented above) and is not counted as a delivered run.
-
 
 ## 12. Deployment, compute and costs
 

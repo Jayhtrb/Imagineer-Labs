@@ -584,8 +584,7 @@ function collectInspectionDom(
     }) => {
       const w = window as unknown as Record<string, unknown>;
       const rawError = w.__IMAGINEER_ERROR__;
-      const runtimeError =
-        typeof rawError === "string" && rawError.trim() ? rawError : null;
+      const runtimeError = typeof rawError === "string" && rawError.trim() ? rawError : null;
 
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -667,20 +666,15 @@ function collectInspectionDom(
         }
 
         const htmlEl = el as HTMLElement;
-        const clientWidth =
-          typeof htmlEl.clientWidth === "number" ? htmlEl.clientWidth : 0;
-        const clientHeight =
-          typeof htmlEl.clientHeight === "number" ? htmlEl.clientHeight : 0;
-        const scrollWidth =
-          typeof htmlEl.scrollWidth === "number" ? htmlEl.scrollWidth : 0;
-        const scrollHeight =
-          typeof htmlEl.scrollHeight === "number" ? htmlEl.scrollHeight : 0;
+        const clientWidth = typeof htmlEl.clientWidth === "number" ? htmlEl.clientWidth : 0;
+        const clientHeight = typeof htmlEl.clientHeight === "number" ? htmlEl.clientHeight : 0;
+        const scrollWidth = typeof htmlEl.scrollWidth === "number" ? htmlEl.scrollWidth : 0;
+        const scrollHeight = typeof htmlEl.scrollHeight === "number" ? htmlEl.scrollHeight : 0;
 
         // Inline boxes have clientWidth/clientHeight 0 and no scrollable box;
         // SVG text has no client/scroll metrics. Only flag overflow on boxes
         // that actually have a client box to overflow.
-        const canOverflow =
-          style.display !== "inline" && (clientWidth > 0 || clientHeight > 0);
+        const canOverflow = style.display !== "inline" && (clientWidth > 0 || clientHeight > 0);
         // Only report scroll overflow when the computed style actually clips
         // that axis. A default `overflow: visible` heading can have a font
         // glyph box slightly taller than its line box (scrollHeight > clientHeight)
@@ -695,8 +689,7 @@ function collectInspectionDom(
         let textTop = rect.top;
         let textRight = rect.right;
         let textBottom = rect.bottom;
-        const isSvgText =
-          el.namespaceURI === "http://www.w3.org/2000/svg";
+        const isSvgText = el.namespaceURI === "http://www.w3.org/2000/svg";
         // Range.getClientRects on SVG text can return the whole SVG viewport
         // rather than the glyph run, so only use Range ink bounds for HTML.
         if (!isSvgText) {
@@ -754,14 +747,10 @@ function collectInspectionDom(
           (textTop < clipTop - args.overflowTolerancePx ||
             textBottom > clipBottom + args.overflowTolerancePx);
         const overflowsX =
-          (canOverflow &&
-            clipsX &&
-            scrollWidth > clientWidth + args.overflowTolerancePx) ||
+          (canOverflow && clipsX && scrollWidth > clientWidth + args.overflowTolerancePx) ||
           clippedByAncestorX;
         const overflowsY =
-          (canOverflow &&
-            clipsY &&
-            scrollHeight > clientHeight + args.overflowTolerancePx) ||
+          (canOverflow && clipsY && scrollHeight > clientHeight + args.overflowTolerancePx) ||
           clippedByAncestorY;
         const isOverflow = overflowsX || overflowsY;
         // Effective (visible) ink bounds: ink clipped by the element's or an
@@ -902,16 +891,15 @@ function sanitizeErrorList(
 ): { list: string[]; truncated: boolean } {
   const unique = [...new Set(messages)];
   const truncated = unique.length > maxRecords;
-  const list = unique.slice(0, maxRecords).map((message) =>
-    message.length > maxChars ? `${message.slice(0, maxChars - 1)}…` : message,
-  );
+  const list = unique
+    .slice(0, maxRecords)
+    .map((message) => (message.length > maxChars ? `${message.slice(0, maxChars - 1)}…` : message));
   return { list, truncated };
 }
 
 function summarizeTextExample(record: TextIssueRecord | undefined): string {
   if (!record) return "";
-  const snippet =
-    record.text.length > 60 ? `${record.text.slice(0, 59)}…` : record.text;
+  const snippet = record.text.length > 60 ? `${record.text.slice(0, 59)}…` : record.text;
   return `<${record.tag}> "${snippet}" (scroll ${record.scrollWidth}x${record.scrollHeight} vs client ${record.clientWidth}x${record.clientHeight}, font ${record.fontSize}px)`;
 }
 
@@ -921,16 +909,10 @@ interface InspectionSummaryInput {
   defects: StudioInspectionDefect[];
 }
 
-function buildInspectionSummary({
-  frames,
-  motion,
-  defects,
-}: InspectionSummaryInput): string {
+function buildInspectionSummary({ frames, motion, defects }: InspectionSummaryInput): string {
   const errors = defects.filter((defect) => defect.severity === "error");
   const warnings = defects.filter((defect) => defect.severity === "warning");
-  const ratios = frames
-    .map((frame) => `${Math.round(frame.ratio * 100)}%`)
-    .join("/");
+  const ratios = frames.map((frame) => `${Math.round(frame.ratio * 100)}%`).join("/");
   const motionText = motion.applicable
     ? motion.progressed
       ? `motion progressed (max mean diff ${motion.maxDiff}, max changed cells ${((motion.maxChangedRatio ?? 0) * 100).toFixed(2)}%)`
@@ -1003,8 +985,7 @@ export async function captureStudioInspection(
 
     const launchPromise = launchIsolatedBrowser({
       chromiumPath,
-      singleProcess:
-        options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
+      singleProcess: options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
     });
     // If the job is canceled while Chromium is still starting, close the
     // browser as soon as it arrives instead of leaking it.
@@ -1083,9 +1064,7 @@ export async function captureStudioInspection(
           page.evaluate(
             () =>
               new Promise<void>((resolve) => {
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => resolve()),
-                );
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
               }),
           ),
           options.signal,
@@ -1331,7 +1310,6 @@ export async function captureStudioInspection(
           },
         });
       }
-
     }
 
     // ---- Transient opening off-screen text ----
@@ -1407,9 +1385,7 @@ export async function captureStudioInspection(
         );
       }
     }
-    const identicalPairs = pairDiffs.filter(
-      (diff) => diff <= IDENTICAL_PAIR_DIFF_THRESHOLD,
-    ).length;
+    const identicalPairs = pairDiffs.filter((diff) => diff <= IDENTICAL_PAIR_DIFF_THRESHOLD).length;
     const maxDiff = pairDiffs.length > 0 ? Math.max(...pairDiffs) : 0;
     const minDiff = pairDiffs.length > 0 ? Math.min(...pairDiffs) : 0;
     const maxChangedRatio = changedRatios.length > 0 ? Math.max(...changedRatios) : 0;
@@ -1481,10 +1457,7 @@ export async function captureStudioInspection(
     );
 
     const textSummary: StudioInspectionTextSummary = {
-      overflowCount: frames.reduce(
-        (total, frame) => total + frame.textMetrics.overflowCount,
-        0,
-      ),
+      overflowCount: frames.reduce((total, frame) => total + frame.textMetrics.overflowCount, 0),
       offscreenCount: frames.reduce(
         (total, frame) =>
           transientOffscreenIndexes.has(frame.index)
@@ -1499,14 +1472,8 @@ export async function captureStudioInspection(
             : total,
         0,
       ),
-      tinyCount: frames.reduce(
-        (total, frame) => total + frame.textMetrics.tinyCount,
-        0,
-      ),
-      tinyErrorCount: frames.reduce(
-        (total, frame) => total + frame.textMetrics.tinyErrorCount,
-        0,
-      ),
+      tinyCount: frames.reduce((total, frame) => total + frame.textMetrics.tinyCount, 0),
+      tinyErrorCount: frames.reduce((total, frame) => total + frame.textMetrics.tinyErrorCount, 0),
       tinyWarningCount: frames.reduce(
         (total, frame) => total + frame.textMetrics.tinyWarningCount,
         0,

@@ -17,8 +17,8 @@ const HTML = [
   '    <div id="cine-rule"></div>',
   '    <h1 id="cine-title"></h1>',
   '    <p id="cine-subtitle"></p>',
-  '  </div>',
-  '</div>',
+  "  </div>",
+  "</div>",
   '<div id="cine-credit">IMAGINEER LABS · CINEMATIC SCENE STUDIO</div>',
 ].join("\n");
 

@@ -71,7 +71,7 @@ export function BriefFields({
           rows={4}
           defaultValue={defaults?.idea}
           placeholder="A 60-second explainer showing how small teams ship faster with weekly demos…"
-          className="neo-field rounded-[14px] px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+          className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">

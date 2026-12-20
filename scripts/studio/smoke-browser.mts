@@ -25,8 +25,12 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const renderer = await import(join(ROOT, "services/browser-renderer/src/render.ts"));
-const { buildBrowserStudioHtml } = await import(join(ROOT, "apps/web/src/lib/browser-studio/html.ts"));
-const { BROWSER_STUDIO_TEMPLATES } = await import(join(ROOT, "apps/web/src/lib/browser-studio/templates.ts"));
+const { buildBrowserStudioHtml } = await import(
+  join(ROOT, "apps/web/src/lib/browser-studio/html.ts")
+);
+const { BROWSER_STUDIO_TEMPLATES } = await import(
+  join(ROOT, "apps/web/src/lib/browser-studio/templates.ts")
+);
 
 const OUT = process.env.STUDIO_SMOKE_OUT || "/tmp/studio-smoke";
 mkdirSync(OUT, { recursive: true });
@@ -61,7 +65,10 @@ function findChromium(): string {
     "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
   ];
   for (const candidate of direct) if (existsSync(candidate)) return candidate;
-  for (const cache of [join(home, "Library/Caches/ms-playwright"), join(home, ".cache/ms-playwright")]) {
+  for (const cache of [
+    join(home, "Library/Caches/ms-playwright"),
+    join(home, ".cache/ms-playwright"),
+  ]) {
     if (!existsSync(cache)) continue;
     for (const entry of readdirSync(cache)) {
       if (!entry.startsWith("chromium_headless_shell-")) continue;
@@ -92,7 +99,10 @@ type AnyPage = {
 async function openStudio(html: string, width: number, height: number) {
   const b = await renderer.launchIsolatedBrowser({ chromiumPath, singleProcess });
   const opened = await renderer.openScenePage(b, { html, width, height });
-  const readiness = await renderer.awaitSceneReady(opened.page, { readyTimeoutMs: 20_000, strict: false });
+  const readiness = await renderer.awaitSceneReady(opened.page, {
+    readyTimeoutMs: 20_000,
+    strict: false,
+  });
   return {
     browser: b,
     opened,
@@ -122,7 +132,10 @@ async function seek(page: AnyPage, seconds: number, fps = 30) {
   )) as { error: string | null; progress: number | null; studioSeconds: number | null };
 }
 
-async function shot(page: AnyPage, name: string): Promise<{ file: string; bytes: Buffer; hash: string }> {
+async function shot(
+  page: AnyPage,
+  name: string,
+): Promise<{ file: string; bytes: Buffer; hash: string }> {
   const bytes = await page.screenshot({ type: "png" });
   const file = join(OUT, name + ".png");
   writeFileSync(file, bytes);
@@ -136,7 +149,10 @@ function buildTemplateDoc(
   const template = BROWSER_STUDIO_TEMPLATES.find((t: { id: string }) => t.id === id);
   if (!template) throw new Error(`Unknown template ${id}`);
   const durationSeconds = opts.durationSeconds ?? template.defaultDurationSeconds;
-  const files = template.build({ title: template.defaultTitle, subtitle: template.defaultSubtitle });
+  const files = template.build({
+    title: template.defaultTitle,
+    subtitle: template.defaultSubtitle,
+  });
   const built = buildBrowserStudioHtml({
     files,
     spec: {
@@ -169,8 +185,15 @@ for (const template of BROWSER_STUDIO_TEMPLATES as Array<{
   const { html } = buildTemplateDoc(id);
   writeFileSync(join(OUT, `${id}.html`), html);
   const { opened, page, readiness, browser: brw } = await openStudio(html, 1920, 1080);
-  check(`${id}: ready without runtime error`, readiness.ready === true && readiness.runtimeError === null, String(readiness.runtimeError ?? ""));
-  check(`${id}: __IMAGINEER_READY__ true`, (await page.evaluate("window.__IMAGINEER_READY__ === true")) === true);
+  check(
+    `${id}: ready without runtime error`,
+    readiness.ready === true && readiness.runtimeError === null,
+    String(readiness.runtimeError ?? ""),
+  );
+  check(
+    `${id}: __IMAGINEER_READY__ true`,
+    (await page.evaluate("window.__IMAGINEER_READY__ === true")) === true,
+  );
 
   const r0 = await seek(page, 0);
   await wait(25);
@@ -189,10 +212,26 @@ for (const template of BROWSER_STUDIO_TEMPLATES as Array<{
   await wait(25);
   const s2 = await shot(page, `${id}-end`);
 
-  check(`${id}: no runtime error across frames`, !r0.error && !r1.error && !r1b.error && !r2.error, String(r1.error ?? r2.error ?? ""));
-  check(`${id}: STUDIO.progress tracks the frame`, Math.abs(Number(r1.progress) - 0.35) < 1e-6, `p=${r1.progress}`);
-  check(`${id}: frame 0 / 35% / end all produce real pixels`, s0.bytes.length > 15_000 && s1.bytes.length > 15_000 && s2.bytes.length > 15_000, `${s0.bytes.length}/${s1.bytes.length}/${s2.bytes.length} bytes`);
-  check(`${id}: repeated 35% frame is pixel-deterministic`, s1.hash === s1b.hash, `${s1.hash.slice(0, 12)} vs ${s1b.hash.slice(0, 12)}`);
+  check(
+    `${id}: no runtime error across frames`,
+    !r0.error && !r1.error && !r1b.error && !r2.error,
+    String(r1.error ?? r2.error ?? ""),
+  );
+  check(
+    `${id}: STUDIO.progress tracks the frame`,
+    Math.abs(Number(r1.progress) - 0.35) < 1e-6,
+    `p=${r1.progress}`,
+  );
+  check(
+    `${id}: frame 0 / 35% / end all produce real pixels`,
+    s0.bytes.length > 15_000 && s1.bytes.length > 15_000 && s2.bytes.length > 15_000,
+    `${s0.bytes.length}/${s1.bytes.length}/${s2.bytes.length} bytes`,
+  );
+  check(
+    `${id}: repeated 35% frame is pixel-deterministic`,
+    s1.hash === s1b.hash,
+    `${s1.hash.slice(0, 12)} vs ${s1b.hash.slice(0, 12)}`,
+  );
   check(`${id}: frames actually differ over time`, s0.hash !== s1.hash && s1.hash !== s2.hash);
 
   let extra: Record<string, unknown> = {};
@@ -203,7 +242,11 @@ for (const template of BROWSER_STUDIO_TEMPLATES as Array<{
         return { hasTimeline: !!(tl && typeof tl.time === "function"), time: tl && typeof tl.time === "function" ? tl.time() : null, keys: window.__timelines ? Object.keys(window.__timelines) : [] };
       })()`,
     )) as { hasTimeline: boolean; time: number | null; keys: string[] };
-    check(`${id}: GSAP timeline registered and seeked to scene time`, info.hasTimeline && Math.abs(Number(info.time) - endSeconds) < 0.02, `time=${info.time} at ${endSeconds}s, keys=${info.keys.join(",")}`);
+    check(
+      `${id}: GSAP timeline registered and seeked to scene time`,
+      info.hasTimeline && Math.abs(Number(info.time) - endSeconds) < 0.02,
+      `time=${info.time} at ${endSeconds}s, keys=${info.keys.join(",")}`,
+    );
     extra.gsap = info;
   }
   if (id === "cinematic") {
@@ -213,13 +256,25 @@ for (const template of BROWSER_STUDIO_TEMPLATES as Array<{
     const anims = (await page.evaluate(
       `document.getAnimations().map(function (a) { return { time: a.currentTime, state: a.playState }; })`,
     )) as Array<{ time: number | null; state: string }>;
-    const pinned = anims.length > 0 && anims.every((a) => a.state === "paused" && Math.abs(Number(a.time) - mid * 1000) < 1);
-    check(`${id}: all CSS animations paused and seeked to ${mid}s`, pinned, `${anims.length} animations, sample=${JSON.stringify(anims[0])}`);
+    const pinned =
+      anims.length > 0 &&
+      anims.every((a) => a.state === "paused" && Math.abs(Number(a.time) - mid * 1000) < 1);
+    check(
+      `${id}: all CSS animations paused and seeked to ${mid}s`,
+      pinned,
+      `${anims.length} animations, sample=${JSON.stringify(anims[0])}`,
+    );
     extra.animations = { count: anims.length, sample: anims[0] };
   }
   if (id === "three-scene") {
-    const mode = (await page.evaluate("window.__STUDIO_RENDER_MODE__ || window.__IMAGINEER_RENDER_MODE__ || null")) as string | null;
-    check(`${id}: reports a render mode (WebGL or Canvas2D fallback)`, mode === "webgl" || mode === "canvas2d-fallback", String(mode));
+    const mode = (await page.evaluate(
+      "window.__STUDIO_RENDER_MODE__ || window.__IMAGINEER_RENDER_MODE__ || null",
+    )) as string | null;
+    check(
+      `${id}: reports a render mode (WebGL or Canvas2D fallback)`,
+      mode === "webgl" || mode === "canvas2d-fallback",
+      String(mode),
+    );
     // On SwiftShader WebGL is expected where available; record what this host did.
     extra.renderMode = mode;
   }
@@ -232,7 +287,11 @@ for (const template of BROWSER_STUDIO_TEMPLATES as Array<{
   };
   // no page errors
   const pageErrors = opened.pageErrors as string[];
-  check(`${id}: no page/console errors`, pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+  check(
+    `${id}: no page/console errors`,
+    pageErrors.length === 0,
+    pageErrors.slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 
@@ -245,14 +304,26 @@ console.log("\n=== Three.js fallback ===");
     '<script data-studio="package-three">window.THREE = undefined;</script>',
   );
   const { opened, page, readiness, browser: brw } = await openStudio(withoutThree, 1920, 1080);
-  check("three fallback: ready without runtime error", readiness.ready === true && readiness.runtimeError === null, String(readiness.runtimeError ?? ""));
+  check(
+    "three fallback: ready without runtime error",
+    readiness.ready === true && readiness.runtimeError === null,
+    String(readiness.runtimeError ?? ""),
+  );
   const mode = (await page.evaluate("window.__STUDIO_RENDER_MODE__ || null")) as string | null;
   check("three fallback: selects canvas2d-fallback", mode === "canvas2d-fallback", String(mode));
   const r = await seek(page, durationSeconds * 0.35);
   await wait(30);
   const s = await shot(page, "three-scene-fallback-t35");
-  check("three fallback: renders pixels", !r.error && s.bytes.length > 30_000, `${s.bytes.length} bytes, error=${r.error ?? "none"}`);
-  check("three fallback: no page errors", (opened.pageErrors as string[]).length === 0, (opened.pageErrors as string[]).slice(0, 2).join(" | "));
+  check(
+    "three fallback: renders pixels",
+    !r.error && s.bytes.length > 30_000,
+    `${s.bytes.length} bytes, error=${r.error ?? "none"}`,
+  );
+  check(
+    "three fallback: no page errors",
+    (opened.pageErrors as string[]).length === 0,
+    (opened.pageErrors as string[]).slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 
@@ -297,24 +368,52 @@ console.log("\n=== React runtime ===");
   });
   writeFileSync(join(OUT, "react-runtime.html"), built.html);
   const { opened, page, readiness, browser: brw } = await openStudio(built.html, 640, 360);
-  check("react: ready without runtime error", readiness.ready === true && readiness.runtimeError === null, String(readiness.runtimeError ?? ""));
+  check(
+    "react: ready without runtime error",
+    readiness.ready === true && readiness.runtimeError === null,
+    String(readiness.runtimeError ?? ""),
+  );
   const api = (await page.evaluate(
     `(() => ({ react: typeof window.React, hooks: typeof window.React.useState, dom: typeof window.ReactDOM, createRoot: typeof window.ReactDOM.createRoot, flushSync: typeof window.ReactDOM.flushSync }))()`,
   )) as Record<string, string>;
   check(
     "react: window.React + window.ReactDOM.createRoot/flushSync are exposed",
-    api.react === "object" && api.hooks === "function" && api.dom === "object" && api.createRoot === "function" && api.flushSync === "function",
+    api.react === "object" &&
+      api.hooks === "function" &&
+      api.dom === "object" &&
+      api.createRoot === "function" &&
+      api.flushSync === "function",
     JSON.stringify(api),
   );
-  const before = (await page.evaluate("document.getElementById('app') && document.getElementById('app').textContent")) as string;
-  check("react: component mounted synchronously via flushSync", before === "react frame 0", String(before));
+  const before = (await page.evaluate(
+    "document.getElementById('app') && document.getElementById('app').textContent",
+  )) as string;
+  check(
+    "react: component mounted synchronously via flushSync",
+    before === "react frame 0",
+    String(before),
+  );
   const r = await seek(page, 1.4); // 35% of 4s
   await wait(25);
-  const text = (await page.evaluate("document.getElementById('app') && document.getElementById('app').textContent")) as string;
-  check("react: state update during frame seek renders synchronously", text === "react frame 35", `text="${text}", frames=${(await page.evaluate("window.__REACT_FRAMES__"))}`);
+  const text = (await page.evaluate(
+    "document.getElementById('app') && document.getElementById('app').textContent",
+  )) as string;
+  check(
+    "react: state update during frame seek renders synchronously",
+    text === "react frame 35",
+    `text="${text}", frames=${await page.evaluate("window.__REACT_FRAMES__")}`,
+  );
   const s = await shot(page, "react-runtime-t35");
-  check("react: screenshot captured without errors", !r.error && s.bytes.length > 500, `${s.bytes.length} bytes`);
-  check("react: no page errors", (opened.pageErrors as string[]).length === 0, (opened.pageErrors as string[]).slice(0, 2).join(" | "));
+  check(
+    "react: screenshot captured without errors",
+    !r.error && s.bytes.length > 500,
+    `${s.bytes.length} bytes`,
+  );
+  check(
+    "react: no page errors",
+    (opened.pageErrors as string[]).length === 0,
+    (opened.pageErrors as string[]).slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 
@@ -327,13 +426,35 @@ console.log("\n=== Error routing ===");
       css: "",
       js: 'window.STUDIO.onFrame(function () { throw new Error("studio-boom-callback"); });',
     },
-    spec: { title: "Error Test", durationSeconds: 2, width: 320, height: 180, fps: 30, packages: [], preview: false, data: {} },
+    spec: {
+      title: "Error Test",
+      durationSeconds: 2,
+      width: 320,
+      height: 180,
+      fps: 30,
+      packages: [],
+      preview: false,
+      data: {},
+    },
   });
   const { opened, page, readiness, browser: brw } = await openStudio(built.html, 320, 180);
   const err = (await page.evaluate("window.__IMAGINEER_ERROR__ || null")) as string | null;
-  check("errors: onFrame callback exception is routed to __IMAGINEER_ERROR__", typeof err === "string" && err.includes("studio-boom-callback"), String(err).slice(0, 90));
-  check("errors: readiness handshake still completes (ready true) with error recorded", readiness.ready === true, `ready=${readiness.ready}`);
-  check("errors: runtime error available in readiness", typeof readiness.runtimeError === "string" && readiness.runtimeError.includes("studio-boom-callback"), String(readiness.runtimeError).slice(0, 80));
+  check(
+    "errors: onFrame callback exception is routed to __IMAGINEER_ERROR__",
+    typeof err === "string" && err.includes("studio-boom-callback"),
+    String(err).slice(0, 90),
+  );
+  check(
+    "errors: readiness handshake still completes (ready true) with error recorded",
+    readiness.ready === true,
+    `ready=${readiness.ready}`,
+  );
+  check(
+    "errors: runtime error available in readiness",
+    typeof readiness.runtimeError === "string" &&
+      readiness.runtimeError.includes("studio-boom-callback"),
+    String(readiness.runtimeError).slice(0, 80),
+  );
   await brw.close();
 }
 
@@ -347,10 +468,23 @@ console.log("\n=== CSS animation seeking ===");
   };
   const built = buildBrowserStudioHtml({
     files,
-    spec: { title: "CSS Seek Test", durationSeconds: 4, width: 640, height: 360, fps: 30, packages: [], preview: false, data: {} },
+    spec: {
+      title: "CSS Seek Test",
+      durationSeconds: 4,
+      width: 640,
+      height: 360,
+      fps: 30,
+      packages: [],
+      preview: false,
+      data: {},
+    },
   });
   const { opened, page, readiness, browser: brw } = await openStudio(built.html, 640, 360);
-  check("css: ready without runtime error", readiness.ready === true && readiness.runtimeError === null, String(readiness.runtimeError ?? ""));
+  check(
+    "css: ready without runtime error",
+    readiness.ready === true && readiness.runtimeError === null,
+    String(readiness.runtimeError ?? ""),
+  );
   const samples: Array<{ t: number; tx: number; time: number | null; state: string }> = [];
   for (const t of [0, 0.5, 1, 2, 3, 2.5, 4]) {
     await seek(page, t);
@@ -364,7 +498,11 @@ console.log("\n=== CSS animation seeking ===");
       })()`,
     )) as { tx: number; time: number | null; state: string; count: number };
     samples.push({ t, tx: info.tx, time: info.time, state: info.state });
-    check(`css: transform at t=${t}s equals ${(t / 4) * 600}px`, Math.abs(info.tx - (t / 4) * 600) < 0.01, `tx=${info.tx}, state=${info.state}, currentTime=${info.time}`);
+    check(
+      `css: transform at t=${t}s equals ${(t / 4) * 600}px`,
+      Math.abs(info.tx - (t / 4) * 600) < 0.01,
+      `tx=${info.tx}, state=${info.state}, currentTime=${info.time}`,
+    );
   }
   // Wall time must not move a paused, seeked CSS animation.
   await seek(page, 2.5);
@@ -372,8 +510,16 @@ console.log("\n=== CSS animation seeking ===");
   const afterWait = (await page.evaluate(
     `(() => { var a = document.getAnimations()[0]; var el = document.getElementById("box"); var m = new DOMMatrixReadOnly(getComputedStyle(el).transform === "none" ? "matrix(1,0,0,1,0,0)" : getComputedStyle(el).transform); return { tx: m.m41, time: a ? a.currentTime : null, state: a ? a.playState : "none" }; })()`,
   )) as { tx: number; time: number | null; state: string };
-  check("css: animation stays pinned while wall time passes", Math.abs(afterWait.tx - 375) < 0.01 && afterWait.state === "paused", `tx=${afterWait.tx}, state=${afterWait.state}, currentTime=${afterWait.time}`);
-  check("css: no page errors", (opened.pageErrors as string[]).length === 0, (opened.pageErrors as string[]).slice(0, 2).join(" | "));
+  check(
+    "css: animation stays pinned while wall time passes",
+    Math.abs(afterWait.tx - 375) < 0.01 && afterWait.state === "paused",
+    `tx=${afterWait.tx}, state=${afterWait.state}, currentTime=${afterWait.time}`,
+  );
+  check(
+    "css: no page errors",
+    (opened.pageErrors as string[]).length === 0,
+    (opened.pageErrors as string[]).slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 
@@ -382,8 +528,14 @@ console.log("\n=== Preview mode (rAF) ===");
 for (const id of ["stick-figure", "kinetic-typography", "cinematic", "three-scene"]) {
   const { html, durationSeconds } = buildTemplateDoc(id, { preview: true });
   const { opened, page, readiness, browser: brw } = await openStudio(html, 1920, 1080);
-  check(`${id} (preview): ready without runtime error`, readiness.ready === true && readiness.runtimeError === null, String(readiness.runtimeError ?? ""));
-  const a = (await page.evaluate("({ seconds: window.STUDIO.seconds, progress: window.STUDIO.progress })")) as { seconds: number; progress: number };
+  check(
+    `${id} (preview): ready without runtime error`,
+    readiness.ready === true && readiness.runtimeError === null,
+    String(readiness.runtimeError ?? ""),
+  );
+  const a = (await page.evaluate(
+    "({ seconds: window.STUDIO.seconds, progress: window.STUDIO.progress })",
+  )) as { seconds: number; progress: number };
   // Heavy scenes (cinematic's blurred/perspective layers) can run at a few software-rasterised
   // rAF ticks per second in headless Chromium; poll until the wall-clock loop advances.
   let b = { seconds: a.seconds, progress: a.progress, error: null as string | null };
@@ -391,22 +543,41 @@ for (const id of ["stick-figure", "kinetic-typography", "cinematic", "three-scen
   while (waited < 3500) {
     await wait(250);
     waited += 250;
-    b = (await page.evaluate("({ seconds: window.STUDIO.seconds, progress: window.STUDIO.progress, error: window.__IMAGINEER_ERROR__ || null })")) as typeof b;
+    b = (await page.evaluate(
+      "({ seconds: window.STUDIO.seconds, progress: window.STUDIO.progress, error: window.__IMAGINEER_ERROR__ || null })",
+    )) as typeof b;
     if (b.seconds > a.seconds) break;
   }
-  check(`${id} (preview): rAF loop advances STUDIO.seconds`, b.seconds > a.seconds && b.progress >= 0 && b.progress <= 1, `${a.seconds.toFixed(3)}s -> ${b.seconds.toFixed(3)}s after ${waited}ms (D=${durationSeconds})`);
+  check(
+    `${id} (preview): rAF loop advances STUDIO.seconds`,
+    b.seconds > a.seconds && b.progress >= 0 && b.progress <= 1,
+    `${a.seconds.toFixed(3)}s -> ${b.seconds.toFixed(3)}s after ${waited}ms (D=${durationSeconds})`,
+  );
   let previewExtra = "";
   if (id === "kinetic-typography") {
-    const tlTime = (await page.evaluate("window.__timelines && window.__timelines.main ? window.__timelines.main.time() : -1")) as number;
-    check("kinetic-typography (preview): GSAP timeline advances with the rAF clock", tlTime > 0.2, `tl.time=${tlTime.toFixed(3)}s`);
+    const tlTime = (await page.evaluate(
+      "window.__timelines && window.__timelines.main ? window.__timelines.main.time() : -1",
+    )) as number;
+    check(
+      "kinetic-typography (preview): GSAP timeline advances with the rAF clock",
+      tlTime > 0.2,
+      `tl.time=${tlTime.toFixed(3)}s`,
+    );
     previewExtra = `tl=${tlTime.toFixed(2)}`;
   }
   if (id === "cinematic") {
     const anims = (await page.evaluate(
       `document.getAnimations().map(function (a) { return { time: a.currentTime, state: a.playState }; })`,
     )) as Array<{ time: number | null; state: string }>;
-    const advancing = anims.length > 0 && anims.every((x) => x.state === "paused") && anims.some((x) => Math.abs(Number(x.time) - b.seconds * 1000) < 400);
-    check("cinematic (preview): CSS animations follow the rAF clock", advancing, `${anims.length} animations, sample time=${anims[0]?.time}`);
+    const advancing =
+      anims.length > 0 &&
+      anims.every((x) => x.state === "paused") &&
+      anims.some((x) => Math.abs(Number(x.time) - b.seconds * 1000) < 400);
+    check(
+      "cinematic (preview): CSS animations follow the rAF clock",
+      advancing,
+      `${anims.length} animations, sample time=${anims[0]?.time}`,
+    );
     previewExtra = `anims=${anims.length}`;
   }
   if (id === "three-scene") {
@@ -414,7 +585,11 @@ for (const id of ["stick-figure", "kinetic-typography", "cinematic", "three-scen
     previewExtra = `mode=${mode}`;
   }
   await shot(page, `${id}-preview`);
-  check(`${id} (preview): no runtime/page errors`, b.error === null && (opened.pageErrors as string[]).length === 0, `${b.error ?? ""} ${(opened.pageErrors as string[]).slice(0, 2).join(" | ")} ${previewExtra}`);
+  check(
+    `${id} (preview): no runtime/page errors`,
+    b.error === null && (opened.pageErrors as string[]).length === 0,
+    `${b.error ?? ""} ${(opened.pageErrors as string[]).slice(0, 2).join(" | ")} ${previewExtra}`,
+  );
   await brw.close();
 }
 
@@ -430,8 +605,16 @@ for (const [id, w, h] of [
   const r = await seek(page, durationSeconds * 0.35);
   await wait(25);
   const s = await shot(page, `${id}-${w}x${h}-t35`);
-  check(`${id} @ ${w}x${h}: renders at 35%`, readiness.ready === true && !r.error && s.bytes.length > 15_000, `${s.bytes.length} bytes`);
-  check(`${id} @ ${w}x${h}: no page errors`, (opened.pageErrors as string[]).length === 0, (opened.pageErrors as string[]).slice(0, 2).join(" | "));
+  check(
+    `${id} @ ${w}x${h}: renders at 35%`,
+    readiness.ready === true && !r.error && s.bytes.length > 15_000,
+    `${s.bytes.length} bytes`,
+  );
+  check(
+    `${id} @ ${w}x${h}: no page errors`,
+    (opened.pageErrors as string[]).length === 0,
+    (opened.pageErrors as string[]).slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 for (const [id, durationSeconds] of [
@@ -448,8 +631,20 @@ for (const [id, durationSeconds] of [
   const rEnd = await seek(page, (durationSeconds * 30 - 1) / 30);
   await wait(20);
   const sEnd = await shot(page, `${id}-${durationSeconds}s-end`);
-  check(`${id} @ ${durationSeconds}s: 35% and end frames render`, readiness.ready === true && !r35.error && !rEnd.error && s35.bytes.length > 15_000 && sEnd.bytes.length > 15_000, `${s35.bytes.length}/${sEnd.bytes.length} bytes`);
-  check(`${id} @ ${durationSeconds}s: no page errors`, (opened.pageErrors as string[]).length === 0, (opened.pageErrors as string[]).slice(0, 2).join(" | "));
+  check(
+    `${id} @ ${durationSeconds}s: 35% and end frames render`,
+    readiness.ready === true &&
+      !r35.error &&
+      !rEnd.error &&
+      s35.bytes.length > 15_000 &&
+      sEnd.bytes.length > 15_000,
+    `${s35.bytes.length}/${sEnd.bytes.length} bytes`,
+  );
+  check(
+    `${id} @ ${durationSeconds}s: no page errors`,
+    (opened.pageErrors as string[]).length === 0,
+    (opened.pageErrors as string[]).slice(0, 2).join(" | "),
+  );
   await brw.close();
 }
 
@@ -466,7 +661,9 @@ const report = {
   templates: templateReport,
 };
 writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));
-console.log(`\n${report.passed}/${report.checks} checks passed; ${report.failed} failed. Report: ${join(OUT, "report.json")}`);
+console.log(
+  `\n${report.passed}/${report.checks} checks passed; ${report.failed} failed. Report: ${join(OUT, "report.json")}`,
+);
 if (failed.length) {
   console.error("Failed checks:");
   for (const f of failed) console.error(` - ${f.check}: ${f.detail}`);

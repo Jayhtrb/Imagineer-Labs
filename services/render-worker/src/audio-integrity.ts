@@ -191,9 +191,7 @@ function runCapture(
     child.stderr.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-4000);
     });
-    child.on("error", (error) =>
-      fail(new Error(`Could not start ${binary}: ${error.message}`)),
-    );
+    child.on("error", (error) => fail(new Error(`Could not start ${binary}: ${error.message}`)));
     child.on("close", (code) => {
       if (settled) return;
       settled = true;
@@ -243,9 +241,7 @@ function parseSampleRate(stream: FfprobeStream): number | null {
 }
 
 function parseChannels(stream: FfprobeStream): number | null {
-  return typeof stream.channels === "number" && stream.channels > 0
-    ? stream.channels
-    : null;
+  return typeof stream.channels === "number" && stream.channels > 0 ? stream.channels : null;
 }
 
 interface RmsWindow {
@@ -301,19 +297,11 @@ function mergeWindows(windows: AudioTimeWindow[]): AudioTimeWindow[] {
   return merged;
 }
 
-function overlapSeconds(
-  aStart: number,
-  aEnd: number,
-  bStart: number,
-  bEnd: number,
-): number {
+function overlapSeconds(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
   return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
 }
 
-function intersectWindows(
-  windows: AudioTimeWindow[],
-  clip: AudioTimeWindow,
-): AudioTimeWindow[] {
+function intersectWindows(windows: AudioTimeWindow[], clip: AudioTimeWindow): AudioTimeWindow[] {
   return windows
     .map((window) => ({
       startSeconds: Math.max(window.startSeconds, clip.startSeconds),
@@ -408,10 +396,7 @@ export function expectedNarrationWindows(
 
     const clampedStart = Math.max(0, Math.min(startFrame, totalFrames));
     const wantedEnd = lengthFrames === undefined ? boundaryEndFrame : startFrame + lengthFrames;
-    const clampedEnd = Math.max(
-      clampedStart,
-      Math.min(wantedEnd, boundaryEndFrame, totalFrames),
-    );
+    const clampedEnd = Math.max(clampedStart, Math.min(wantedEnd, boundaryEndFrame, totalFrames));
     if (clampedEnd <= clampedStart) continue;
     windows.push({
       sceneId: track.sceneId ?? null,
@@ -420,9 +405,7 @@ export function expectedNarrationWindows(
       role: track.role,
     });
   }
-  return windows.sort(
-    (a, b) => a.startSeconds - b.startSeconds || a.endSeconds - b.endSeconds,
-  );
+  return windows.sort((a, b) => a.startSeconds - b.startSeconds || a.endSeconds - b.endSeconds);
 }
 
 /** Structured result recorded when the audio probe itself could not run. */
@@ -481,15 +464,7 @@ export async function validateAudioIntegrity(
   try {
     const probeJson = await runCapture(
       ffprobePath,
-      [
-        "-v",
-        "error",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-        file,
-      ],
+      ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", file],
       { signal, maxBytes: FFPROBE_BUFFER_LIMIT_BYTES },
     );
     const parsed = JSON.parse(probeJson.toString()) as FfprobeJson;
@@ -520,8 +495,7 @@ export async function validateAudioIntegrity(
 
     const errors: AudioIntegrityIssue[] = [];
     const warnings: AudioIntegrityIssue[] = [];
-    const expectedAudio =
-      (composition?.audio.length ?? 0) > 0 || expected.length > 0;
+    const expectedAudio = (composition?.audio.length ?? 0) > 0 || expected.length > 0;
 
     // ── Stream presence ──────────────────────────────────────────────────
     if (audioStreams < 1) {
@@ -569,7 +543,12 @@ export async function validateAudioIntegrity(
         severity: "warning",
         code: "audio_format_unexpected",
         message: `Audio is ${sampleRate ?? "unknown"} Hz / ${channels ?? "unknown"} channel(s); expected ${AUDIO_EXPECTED_SAMPLE_RATE} Hz stereo.`,
-        detail: { sampleRate, channels, expectedSampleRate: AUDIO_EXPECTED_SAMPLE_RATE, expectedChannels: AUDIO_EXPECTED_CHANNELS },
+        detail: {
+          sampleRate,
+          channels,
+          expectedSampleRate: AUDIO_EXPECTED_SAMPLE_RATE,
+          expectedChannels: AUDIO_EXPECTED_CHANNELS,
+        },
       });
     }
 
@@ -627,9 +606,7 @@ export async function validateAudioIntegrity(
         .map((window) => ({ startSeconds: window.startSeconds, endSeconds: window.endSeconds })),
     );
     const lastAudibleSeconds =
-      audibleMerged.length > 0
-        ? round3(audibleMerged[audibleMerged.length - 1]!.endSeconds)
-        : null;
+      audibleMerged.length > 0 ? round3(audibleMerged[audibleMerged.length - 1]!.endSeconds) : null;
 
     const expectedMerged = mergeWindows(
       expected.map((window) => ({
@@ -642,17 +619,14 @@ export async function validateAudioIntegrity(
       0,
     );
     const lastExpectedEnd =
-      expected.length > 0
-        ? Math.max(...expected.map((window) => window.endSeconds))
-        : 0;
+      expected.length > 0 ? Math.max(...expected.map((window) => window.endSeconds)) : 0;
     const firstExpectedStart =
-      expected.length > 0
-        ? Math.min(...expected.map((window) => window.startSeconds))
-        : 0;
+      expected.length > 0 ? Math.min(...expected.map((window) => window.startSeconds)) : 0;
 
     // ── Duration alignment ───────────────────────────────────────────────
     if (audioStreams > 0) {
-      const audioShortOfNarration = expected.length > 0 && audioEnd < lastExpectedEnd - AUDIO_END_EARLY_TOLERANCE_SECONDS;
+      const audioShortOfNarration =
+        expected.length > 0 && audioEnd < lastExpectedEnd - AUDIO_END_EARLY_TOLERANCE_SECONDS;
       if (audioShortOfNarration) {
         errors.push({
           severity: "error",
@@ -693,7 +667,10 @@ export async function validateAudioIntegrity(
             audioEnd < videoEnd
               ? `Audio ends ${fmt(videoEnd - audioEnd)} before the video; no narration is expected in that span (intentional trailing silence).`
               : `Audio extends ${fmt(audioEnd - videoEnd)} beyond the video.`,
-          detail: { audioDurationSeconds: round3(audioEnd), videoDurationSeconds: round3(videoEnd) },
+          detail: {
+            audioDurationSeconds: round3(audioEnd),
+            videoDurationSeconds: round3(videoEnd),
+          },
         });
       }
     }
@@ -908,8 +885,7 @@ export async function validateAudioIntegrity(
       });
 
     // ── Speech / music levels and balance ────────────────────────────────
-    const hasMusicTracks =
-      composition?.audio.some((track) => track.role === "music") ?? false;
+    const hasMusicTracks = composition?.audio.some((track) => track.role === "music") ?? false;
     const speechRmsRaw =
       pcm && expectedMerged.length > 0 ? rmsDbForRanges(pcm, expectedMerged) : null;
     const speechRmsDb = speechRmsRaw === null ? null : round(speechRmsRaw, 1);

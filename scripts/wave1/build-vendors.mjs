@@ -33,7 +33,9 @@ function buildHuashu() {
     "finish",
   ];
   const parts = [];
-  parts.push("/* Huashu Art Motion runtime (MIT). Vendored subset; see vendor/wave1/huashu/LICENSE. */");
+  parts.push(
+    "/* Huashu Art Motion runtime (MIT). Vendored subset; see vendor/wave1/huashu/LICENSE. */",
+  );
   const fontMap = [
     ["Poppins-600.woff", "PuHui-Medium", ""],
     ["Poppins-700.woff", "PuHui-Bold", ""],
@@ -144,7 +146,10 @@ async function bundleEntry(entry, outName, extra = {}) {
   return code.length;
 }
 
-const papercraftChars = await bundleEntry("scripts/wave1/papercraft-entry.js", "papercraft-runtime.ts");
+const papercraftChars = await bundleEntry(
+  "scripts/wave1/papercraft-entry.js",
+  "papercraft-runtime.ts",
+);
 const lineartChars = await bundleEntry("scripts/wave1/lineart-entry.ts", "lineart-runtime.ts");
 const gsapSource = readVendor("gsap/gsap.min.js");
 writeFileSync(

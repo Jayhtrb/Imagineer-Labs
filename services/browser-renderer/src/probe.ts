@@ -33,7 +33,9 @@ export function probeMedia(
     );
     child.on("close", (code) => {
       if (code !== 0) {
-        reject(new Error(`ffprobe exited ${code}: ${err.trim().split("\n").slice(-3).join(" | ")}`));
+        reject(
+          new Error(`ffprobe exited ${code}: ${err.trim().split("\n").slice(-3).join(" | ")}`),
+        );
         return;
       }
       try {

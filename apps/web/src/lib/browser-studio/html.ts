@@ -53,7 +53,13 @@ export interface BrowserStudioBuildResult {
 }
 
 /** Allowlisted in-page runtimes, in canonical injection order. */
-export const BROWSER_STUDIO_PACKAGES: readonly StudioPackage[] = ["gsap", "three", "react", "pixi", "anime"];
+export const BROWSER_STUDIO_PACKAGES: readonly StudioPackage[] = [
+  "gsap",
+  "three",
+  "react",
+  "pixi",
+  "anime",
+];
 
 export const BROWSER_STUDIO_LIMITS = {
   /** Combined html + css + js input cap (6 MB). */
@@ -100,7 +106,8 @@ const JAVASCRIPT_SCHEME_RE = /\bjavascript\s*:/i;
 const CSS_IMPORT_RE = /@import\b/i;
 const JS_IMPORT_RE = /(?:^|[;\n\r{}])\s*import\s+(?:[\w$*{},\s]+\s+from\s+)?["'`]/m;
 const JS_DYNAMIC_IMPORT_RE = /\bimport\s*\(/;
-const JS_EXPORT_RE = /(?:^|[;\n\r{}])\s*export\s+(?:default\b|const\b|let\b|var\b|function\b|class\b|async\b|\{|\*)/m;
+const JS_EXPORT_RE =
+  /(?:^|[;\n\r{}])\s*export\s+(?:default\b|const\b|let\b|var\b|function\b|class\b|async\b|\{|\*)/m;
 const JS_IMPORT_META_RE = /\bimport\.meta\b/;
 
 type FileKey = "html" | "css" | "js";
@@ -160,25 +167,48 @@ function stripCommentsForUrlCheck(text: string, file: FileKey): string {
     const ch = text[i]!;
     const next = text[i + 1];
     if (state === "code") {
-      if (ch === "'") { state = "single"; out += ch; }
-      else if (ch === '"') { state = "double"; out += ch; }
-      else if (ch === "`") { state = "template"; out += ch; }
-      else if (ch === "/" && next === "/") { state = "line"; out += "  "; i += 1; }
-      else if (ch === "/" && next === "*") { state = "block"; out += "  "; i += 1; }
-      else out += ch;
+      if (ch === "'") {
+        state = "single";
+        out += ch;
+      } else if (ch === '"') {
+        state = "double";
+        out += ch;
+      } else if (ch === "`") {
+        state = "template";
+        out += ch;
+      } else if (ch === "/" && next === "/") {
+        state = "line";
+        out += "  ";
+        i += 1;
+      } else if (ch === "/" && next === "*") {
+        state = "block";
+        out += "  ";
+        i += 1;
+      } else out += ch;
     } else if (state === "line") {
-      if (ch === "\n") { state = "code"; out += "\n"; } else out += " ";
+      if (ch === "\n") {
+        state = "code";
+        out += "\n";
+      } else out += " ";
     } else if (state === "block") {
-      if (ch === "*" && next === "/") { state = "code"; out += "  "; i += 1; }
-      else out += ch === "\n" ? "\n" : " ";
+      if (ch === "*" && next === "/") {
+        state = "code";
+        out += "  ";
+        i += 1;
+      } else out += ch === "\n" ? "\n" : " ";
     } else if (state === "single" || state === "double") {
       out += ch;
-      if (ch === "\\") { out += next ?? ""; i += 1; }
-      else if ((state === "single" && ch === "'") || (state === "double" && ch === '"')) state = "code";
+      if (ch === "\\") {
+        out += next ?? "";
+        i += 1;
+      } else if ((state === "single" && ch === "'") || (state === "double" && ch === '"'))
+        state = "code";
     } else {
       out += ch;
-      if (ch === "\\") { out += next ?? ""; i += 1; }
-      else if (ch === "`") state = "code";
+      if (ch === "\\") {
+        out += next ?? "";
+        i += 1;
+      } else if (ch === "`") state = "code";
     }
   }
   return out;
@@ -210,7 +240,9 @@ function assertHtmlSafe(html: string): void {
     fail("files.html must not contain <script src=...> tags. Inline the code in files.js instead.");
   }
   if (LINK_TAG_RE.test(html)) {
-    fail("files.html must not contain <link> tags. Inline styles in files.css and scripts in files.js instead.");
+    fail(
+      "files.html must not contain <link> tags. Inline styles in files.css and scripts in files.js instead.",
+    );
   }
   if (EMBED_TAG_RE.test(html)) {
     fail("files.html must not contain <iframe>, <frame>, <object>, <embed> or <base> tags.");
@@ -287,7 +319,10 @@ function normalizePackages(value: unknown): StudioPackage[] {
   if (!Array.isArray(value)) fail("spec.packages must be an array of package names.");
   const requested = new Set<string>();
   for (const item of value) {
-    if (typeof item !== "string" || !(BROWSER_STUDIO_PACKAGES as readonly string[]).includes(item)) {
+    if (
+      typeof item !== "string" ||
+      !(BROWSER_STUDIO_PACKAGES as readonly string[]).includes(item)
+    ) {
       fail(
         `unsupported package ${JSON.stringify(item)}. Allowed packages: ${BROWSER_STUDIO_PACKAGES.join(", ")}.`,
       );
@@ -308,7 +343,11 @@ function normalizeSpec(raw: unknown): NormalizedSpec {
   if (typeof subtitleRaw !== "string") fail("spec.subtitle must be a string when provided.");
 
   const durationRaw = Number(spec.durationSeconds);
-  if (typeof spec.durationSeconds !== "number" || !Number.isFinite(durationRaw) || durationRaw <= 0) {
+  if (
+    typeof spec.durationSeconds !== "number" ||
+    !Number.isFinite(durationRaw) ||
+    durationRaw <= 0
+  ) {
     fail("spec.durationSeconds must be a positive finite number.");
   }
   if (!Number.isFinite(Number(spec.width)) || !Number.isFinite(Number(spec.height))) {
@@ -385,7 +424,9 @@ function normalizeFiles(raw: unknown): { html: string; css: string; js: string; 
   const out: Record<FileKey, string> = { html: "", css: "", js: "" };
   for (const key of keys) {
     if (typeof files[key] !== "string") {
-      fail(`files.${key} must be a string (got ${files[key] === null ? "null" : typeof files[key]}).`);
+      fail(
+        `files.${key} must be a string (got ${files[key] === null ? "null" : typeof files[key]}).`,
+      );
     }
     out[key] = files[key] as string;
   }
@@ -453,7 +494,9 @@ export function buildBrowserStudioHtml(input: {
   );
   parts.push(`<script data-studio="runtime">${embedScript(STUDIO_RUNTIME_JS)}</script>`);
   for (const pkg of normalizedSpec.packages) {
-    parts.push(`<script data-studio="package-${pkg}">${embedScript(PACKAGE_SCRIPTS[pkg])}</script>`);
+    parts.push(
+      `<script data-studio="package-${pkg}">${embedScript(PACKAGE_SCRIPTS[pkg])}</script>`,
+    );
   }
   if (normalizedFiles.css) {
     parts.push(`<style data-studio="user">${embedStyle(normalizedFiles.css)}</style>`);

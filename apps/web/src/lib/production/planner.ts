@@ -26,6 +26,7 @@ import { PLATFORM_PRESETS } from "@imagineer/director";
 import { z } from "zod";
 import type { DB } from "@/lib/video/service";
 import { completeStructured } from "./llm";
+import { getExplainerStyle } from "@/lib/explainer-video/styles";
 import { resolveDurationPolicy } from "./duration-policy";
 import {
   allocateSceneDurations,
@@ -61,6 +62,8 @@ const directorSceneSchema = z.object({
   technique: z.string().trim().max(80).optional(),
   studioKind: z.string().trim().max(40).optional(),
   huashuGrammar: z.string().trim().max(40).optional(),
+  /** Batch 2: Explainer Video style id when technique is explainer.video. */
+  explainerStyle: z.string().trim().max(80).optional(),
   /** Wave 1.4: Director-selected alternative if the primary technique fails. */
   fallbackTechnique: z.string().trim().max(80).optional(),
   fallbackReason: z.string().trim().max(300).optional(),
@@ -119,10 +122,11 @@ function normalizedDiagramSteps(
       ?.trim()
       .slice(0, 80);
     if (!label) continue;
-    const detail = [item.detail, item.description, item.subtitle, item.body]
-      .find((value): value is string => typeof value === "string" && value.trim().length > 0)
-      ?.trim()
-      .slice(0, 160) ?? "";
+    const detail =
+      [item.detail, item.description, item.subtitle, item.body]
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+        ?.trim()
+        .slice(0, 160) ?? "";
     steps.push({ label, detail });
     if (steps.length >= 6) break;
   }
@@ -142,7 +146,6 @@ function normalizedDiagram(
   };
 }
 
-
 const timingRevisionSchema = z.object({
   narrations: z.array(z.string().trim().min(1).max(1200)).min(2).max(12),
   notes: z.array(z.string().max(300)).max(6).default([]),
@@ -159,14 +162,23 @@ const STUDIO_KINDS = [
   "cinematic",
 ] as const;
 
-const HUASHU_GRAMMARS = ["y5_kinetic_type", "y3_whiteboard", "t1_3b1b", "t3_finance_chart"] as const;
+const HUASHU_GRAMMARS = [
+  "y5_kinetic_type",
+  "y3_whiteboard",
+  "t1_3b1b",
+  "t3_finance_chart",
+] as const;
 
 function normalizeTechnique(raw: string | undefined | null): string | null {
   const value = raw?.trim();
   if (!value) return null;
   if (isSceneEngineId(value)) return value;
   if (["image.generate", "image", "still", "image_still"].includes(value)) return "image.generate";
-  if (["motion.2d", "diagram.builder", "native", "motion", "diagram", "motion.2d.diagram"].includes(value)) {
+  if (
+    ["motion.2d", "diagram.builder", "native", "motion", "diagram", "motion.2d.diagram"].includes(
+      value,
+    )
+  ) {
     return "motion.2d";
   }
   return null;
@@ -184,10 +196,19 @@ function resolveSceneFallback(
 ): { technique: string; reason: string; selectedBy: "director-fallback" | "orchestrator-policy" } {
   const allowed = new Set<string>([...availableEngines, "motion.2d"]);
   const requested = normalizeTechnique(scene?.fallbackTechnique);
-  if (requested && requested !== primary && requested !== "image.generate" && allowed.has(requested)) {
+  if (
+    requested &&
+    requested !== primary &&
+    requested !== "image.generate" &&
+    allowed.has(requested)
+  ) {
     return {
       technique: requested,
-      reason: `Director fallback: ${scene?.fallbackReason?.trim() || "chosen at planning time as the alternative if the primary engine cannot complete."}`.slice(0, 300),
+      reason:
+        `Director fallback: ${scene?.fallbackReason?.trim() || "chosen at planning time as the alternative if the primary engine cannot complete."}`.slice(
+          0,
+          300,
+        ),
       selectedBy: "director-fallback",
     };
   }
@@ -196,6 +217,7 @@ function resolveSceneFallback(
   // more failure-prone) and is never retried as its own fallback.
   const policyOrder = [
     "huashu.motion",
+    "explainer.video",
     "lineart.animation",
     "papercraft.scene",
     "hyperframes.render",
@@ -206,25 +228,33 @@ function resolveSceneFallback(
     policyOrder.find((candidate) => candidate !== primary && allowed.has(candidate)) ?? "motion.2d";
   return {
     technique,
-    reason: `Policy fallback: the Director fallback was missing/unavailable; ${technique} is the next available technique that avoids the failed engine and generated-still substitution.`.slice(0, 300),
+    reason:
+      `Policy fallback: the Director fallback was missing/unavailable; ${technique} is the next available technique that avoids the failed engine and generated-still substitution.`.slice(
+        0,
+        300,
+      ),
     selectedBy: "orchestrator-policy",
   };
 }
-
 
 function minCompositionSecondsForNarration(
   narrations: string[],
   transitions: Array<string | undefined>,
   options: TimingOptions,
 ): { estimationSeconds: number; minimumCompositionSeconds: number; capacities: number[] } {
-  const estimates = narrations.map((text) => estimateNarrationSeconds(text, {
-    wordsPerSecond: options.wordsPerSecond,
-    sentencePauseSeconds: options.sentencePauseSeconds,
-    clausePauseSeconds: options.clausePauseSeconds,
-  }));
+  const estimates = narrations.map((text) =>
+    estimateNarrationSeconds(text, {
+      wordsPerSecond: options.wordsPerSecond,
+      sentencePauseSeconds: options.sentencePauseSeconds,
+      clausePauseSeconds: options.clausePauseSeconds,
+    }),
+  );
   const leadPad = (options.leadInSeconds ?? 0.25) + (options.scenePaddingSeconds ?? 0.5);
   const overlaps = transitionOverlapsSeconds(
-    narrations.map((_, index) => ({ narration: narrations[index]!, transitionIn: transitions[index] })),
+    narrations.map((_, index) => ({
+      narration: narrations[index]!,
+      transitionIn: transitions[index],
+    })),
     options.fps ?? 30,
   );
   const estimationSeconds = estimates.reduce((sum, value) => sum + value, 0);
@@ -244,8 +274,7 @@ function allocateBlueprintSceneTechniques(
   const techniques: string[] = Array.from({ length: sceneCount }, () => "motion.2d");
   const engineStages = blueprint.stagePlan.filter((stage) => stage.type === "scene_production");
   const engineCount = engineStages.length;
-  const reserve =
-    assetsSelected && sceneCount >= engineCount + 1 && engineCount > 0 ? 1 : 0;
+  const reserve = assetsSelected && sceneCount >= engineCount + 1 && engineCount > 0 ? 1 : 0;
   const browserSceneCount = Math.max(0, sceneCount - reserve);
   let cursor = 0;
   engineStages.forEach((stage, stageIndex) => {
@@ -285,8 +314,6 @@ const STAGE_META: Record<StageType, { capability: string; title: string; optiona
   delivery: { capability: "delivery.package", title: "Delivery package", optional: false },
 };
 
-
-
 const DIMENSIONS: Record<string, { width: number; height: number }> = {
   "16:9": { width: 1920, height: 1080 },
   "9:16": { width: 1080, height: 1920 },
@@ -312,6 +339,7 @@ interface TechniqueStageGroup {
   sceneIndexes: number[];
   studioKindByScene?: Record<string, string>;
   huashuGrammarByScene?: Record<string, string>;
+  explainerStyleByScene?: Record<string, string>;
 }
 
 function buildStagesFromTechniques(input: {
@@ -424,6 +452,9 @@ function buildStagesFromTechniques(input: {
     }
     if (group.huashuGrammarByScene && Object.keys(group.huashuGrammarByScene).length > 0) {
       inputs.sceneGrammars = group.huashuGrammarByScene;
+    }
+    if (group.explainerStyleByScene && Object.keys(group.explainerStyleByScene).length > 0) {
+      inputs.sceneStyles = group.explainerStyleByScene;
     }
     add({
       key,
@@ -570,7 +601,8 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   );
   const availableEngines = SCENE_ENGINE_IDS.filter((id) => availableIds.has(id));
   const imageAvailable = availableIds.has("image.generate");
-  const sceneProductionRequested = brief.includeSceneProduction === true && availableEngines.length > 0;
+  const sceneProductionRequested =
+    brief.includeSceneProduction === true && availableEngines.length > 0;
   const imagesRequested = brief.includeImages !== false && imageAvailable;
   // Wave 1.4 longer-form pacing: short videos stay at 2–6 scenes; longer
   // videos get more, shorter chapters (about 18–22s each) instead of a few
@@ -590,9 +622,7 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   const overlapEstimate = (recommendedScenes - 1) * 0.5;
   const totalWordBudget = Math.max(
     8,
-    Math.floor(
-      (brief.durationSeconds + overlapEstimate - recommendedScenes * 0.75) * 2.5 * 0.9,
-    ),
+    Math.floor((brief.durationSeconds + overlapEstimate - recommendedScenes * 0.75) * 2.5 * 0.9),
   );
   const blueprintEngines = blueprint
     ? blueprint.stagePlan
@@ -601,7 +631,15 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
         .filter((id): id is string => Boolean(id))
     : [];
   const techniqueOptions = blueprint
-    ? [...new Set([...blueprintEngines, ...(blueprint.stagePlan.some((stage) => stage.type === "assets") ? ["image.generate"] : []), "motion.2d"])]
+    ? [
+        ...new Set([
+          ...blueprintEngines,
+          ...(blueprint.stagePlan.some((stage) => stage.type === "assets")
+            ? ["image.generate"]
+            : []),
+          "motion.2d",
+        ]),
+      ]
     : [
         ...(sceneProductionRequested ? availableEngines : []),
         ...(imagesRequested ? ["image.generate"] : []),
@@ -653,18 +691,21 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
     "",
     "AVAILABLE PRODUCTION TECHNIQUES FOR SCENES",
     `- Browser scene engines available: ${availableEngines.length ? availableEngines.join(", ") : "(none)"}`,
-    `- image.generate (generated stills): ${imageAvailable && (brief.includeImages !== false) ? "available" : "NOT available/requested"}`,
+    `- image.generate (generated stills): ${imageAvailable && brief.includeImages !== false ? "available" : "NOT available/requested"}`,
     "- motion.2d (native Video Core headline/motion composition; no image needed) and diagram.builder (native diagram layout when a scene has diagram steps) are always available.",
     ...(techniqueOptions.length
-      ? [`- For this production, valid per-scene technique values are: ${techniqueOptions.join(", ")}.`]
+      ? [
+          `- For this production, valid per-scene technique values are: ${techniqueOptions.join(", ")}.`,
+        ]
       : []),
     ...(sceneProductionRequested && !blueprint
       ? [
-          "- Technique selection: choose the technique that best serves each scene's narrative purpose. Do NOT default every scene to one engine or to generated stills. For 3+ scenes, use at least two distinct techniques whenever at least two are available; use image.generate for at most half the scenes unless the brief is explicitly a cinematic stills-led documentary. A single scene may be image.generate, a different scene huashu.motion/lineart.animation/papercraft.scene/hyperframes.render/browser.studio, and another native motion.2d/diagram.builder.",
+          "- Technique selection: choose the technique that best serves each scene's narrative purpose. Do NOT default every scene to one engine or to generated stills. For 3+ scenes, use at least two distinct techniques whenever at least two are available; use image.generate for at most half the scenes unless the brief is explicitly a cinematic stills-led documentary. A single scene may be image.generate, a different scene huashu.motion/explainer.video/lineart.animation/papercraft.scene/hyperframes.render/browser.studio, and another native motion.2d/diagram.builder.",
           "- browser.studio: AI Browser Studio renders a self-contained browser animation; set `studioKind` to one of stick-figure, kinetic-typography, infographic, whiteboard, two-d-character, svg-canvas, three-scene, cinematic (choose by story: stick-figure for human/simple explanations, kinetic-typography for bold statements, infographic for data/processes, whiteboard for teaching, two-d-character for a presenter, svg-canvas for data-art motion, three-scene for 2.5D/3D, cinematic for documentary/cinematic camera scenes).",
           "- Execution fidelity (Wave 1.4): for browser.studio cinematic scenes the runtime executes the built-in Cinematic Sunrise template (parallax mountain world, camera push-in/pan, rising sun, drifting clouds, birds) with the copy you provide (title, subtitle, onScreenText, and a short statement drawn from the narration/hook); a cinematic scene will NEVER silently become a static title card. Give cinematic scenes a strong short title and a concise statement line, and describe the intended camera/motion in direction.motionNotes. The runtime records the actual execution; if a requested technique is unavailable or is replaced, the change is recorded in the plan notes/recovery log.",
           "- For longer productions (>=75s): think in chapters. Use 8–12 scenes of roughly 12–24s each with a clear hook, rising chapters and a satisfying conclusion; give each chapter a distinct visual treatment and purpose, keep a coherent palette/motif, and use image.generate for cinematic documentary moments, browser/huashu for diagrams, infographics and kinetic typography, and native motion for quiet chapter cards. Avoid repetitive scenes, filler and engine monoculture. Put the strongest hook in the opening scene and a clear takeaway in the final scene.",
           "- huashu.motion: set `huashuGrammar` to y5_kinetic_type (bold kinetic type), y3_whiteboard (hand-drawn teaching), t1_3b1b (math/diagram explainer) or t3_finance_chart only when chart data is supplied; kinetic typography/data/whiteboard scenes suit it.",
+          "- explainer.video: 132 editorial Three.js/Canvas/WebGL styles (Vox halftone, Kurzgesagt cosmos, finance, history, map boards, product/CLI launches, Shorts). Set `explainerStyle` to an exact style id when you know one (e.g. vox-halftone, kurzgesagt-cosmos, wealth-compounding, motorsport-crash-replay); otherwise the runtime picks a matching style deterministically. Use it for data, science, map, editorial and high-polish explainer beats.",
           "- papercraft.scene: pop-up paper worlds; lineart.animation: ink/line-art illustration; hyperframes.render: precise HTML/CSS/GSAP compositions; image.generate: cinematic documentary stills and photographic visual moments where a still with camera motion serves the story.",
           "- Avoid repetitive visuals, unnecessary static scenes and excessive generated stills: vary techniques, visual scale, composition and motion across scenes while keeping one coherent palette/style. Creative choices must serve the story, not demonstrate engines.",
         ]
@@ -721,8 +762,8 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
       : `- Write narration that is accurate, engaging and fits the duration at ~2.5 words/second: total ≤ ${totalWordBudget} words. Do not exceed the word budget; the narration stage will otherwise compress or reject the script.`,
     "- onScreenText is short (<= 9 words) and does not repeat the full narration.",
     "- For image scenes, visualDirection must describe a concrete, cinematic still image; never ask for text, captions or logos in the image. For non-image scenes, describe the browser/native visual composition.",
-    "- For native motion.2d scenes, include a `diagram` object ({title, steps:[{label, detail}]} with 2–6 steps) whenever the scene explains a process, system or sequence so the composition renderer builds an animated numbered-step diagram/infographic instead of only a headline; use short step labels (<=6 words) and concise details. `diagram.steps` MUST be a JSON array of at least 2 objects like [{\"label\":\"Step one\",\"detail\":\"short detail\"}, ...] — never a prose string. A diagram is strongly recommended for explanatory chapters and optional for a pure statement/conclusion card.",
-    "- Every scene MUST include a `technique` (from the valid list), a `direction` object with all fields, and `requiredCapabilities` containing only available capability ids. Set studioKind when technique is browser.studio and huashuGrammar when technique is huashu.motion.",
+    '- For native motion.2d scenes, include a `diagram` object ({title, steps:[{label, detail}]} with 2–6 steps) whenever the scene explains a process, system or sequence so the composition renderer builds an animated numbered-step diagram/infographic instead of only a headline; use short step labels (<=6 words) and concise details. `diagram.steps` MUST be a JSON array of at least 2 objects like [{"label":"Step one","detail":"short detail"}, ...] — never a prose string. A diagram is strongly recommended for explanatory chapters and optional for a pure statement/conclusion card.',
+    "- Every scene MUST include a `technique` (from the valid list), a `direction` object with all fields, and `requiredCapabilities` containing only available capability ids. Set studioKind when technique is browser.studio, huashuGrammar when technique is huashu.motion and explainerStyle (optional) when technique is explainer.video.",
     "- Every scene MUST include a `fallbackTechnique` from the valid scene techniques (a browser scene engine or `motion.2d`; never `image.generate` and never the same as the primary), plus a short `fallbackReason`. The orchestrator uses this Director-selected fallback if the primary scene engine fails after retries, without rebuilding already successful scenes; if no fallback is viable the run fails clearly.",
     "- Keep requiredCapabilities consistent with the capability catalog; never require an UNAVAILABLE capability.",
     "- Include 'assets' in stages when any scene uses image.generate; include 'narration' when narration is requested; include 'scene_production' when any scene uses a browser scene engine.",
@@ -734,15 +775,19 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
   const blueprintPrompt = blueprint ? buildBlueprintPrompt(blueprint) : "";
   const prompt = blueprintPrompt ? `${promptLines}\n\n${blueprintPrompt}` : promptLines;
 
-  const { value: initialValue, usage: initialUsage } = await completeStructured(input.db, input.workspaceId, {
-    task: blueprint ? "production.plan.blueprint" : "production.plan",
-    system: SYSTEM_PROMPT,
-    prompt,
-    schema: directorOutputSchema,
-    temperature: 0.7,
-    maxTokens: brief.durationSeconds > 75 ? 12000 : 6000,
-    preferredModel: blueprint?.planningModel ?? null,
-  });
+  const { value: initialValue, usage: initialUsage } = await completeStructured(
+    input.db,
+    input.workspaceId,
+    {
+      task: blueprint ? "production.plan.blueprint" : "production.plan",
+      system: SYSTEM_PROMPT,
+      prompt,
+      schema: directorOutputSchema,
+      temperature: 0.7,
+      maxTokens: brief.durationSeconds > 75 ? 12000 : 6000,
+      preferredModel: blueprint?.planningModel ?? null,
+    },
+  );
 
   const timingTolerance = resolveDurationPolicy({
     durationSeconds: brief.durationSeconds,
@@ -776,44 +821,62 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
         (sum, scene) => sum + estimateNarrationSeconds(scene.narration, timingOptions),
         0,
       );
-    const wordsNow = value.scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0);
+    const wordsNow = value.scenes.reduce(
+      (sum, scene) => sum + countSpokenWords(scene.narration),
+      0,
+    );
     const estimateNow = narrationEstimate(value.scenes);
     const briefText = brief.creativeBrief ?? "";
     // Parse explicit production-mix constraints from the brief so the revised
     // plan cannot silently drop image scenes, diagrams, or the engine cap.
-    const imageWord = /image\.generate[^.]*?(?:(?:EXACTLY|exactly|at least|minimum)\s+)?(FOUR|4|THREE|3|TWO|2|ONE|1)\b/i.exec(
-      briefText,
-    );
+    const imageWord =
+      /image\.generate[^.]*?(?:(?:EXACTLY|exactly|at least|minimum)\s+)?(FOUR|4|THREE|3|TWO|2|ONE|1)\b/i.exec(
+        briefText,
+      );
     const wordToCount: Record<string, number> = {
-      one: 1, two: 2, three: 3, four: 4, 1: 1, 2: 2, 3: 3, 4: 4,
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      1: 1,
+      2: 2,
+      3: 3,
+      4: 4,
     };
     const requiredImageScenes =
       imagesRequested && imageWord
-        ? Math.min(Math.max(1, Math.floor(longMinScenes / 2)), wordToCount[imageWord[1]!.toLowerCase()] ?? 0)
+        ? Math.min(
+            Math.max(1, Math.floor(longMinScenes / 2)),
+            wordToCount[imageWord[1]!.toLowerCase()] ?? 0,
+          )
         : 0;
     const requiredDiagramScenes = /diagram/i.test(briefText)
       ? /three explanatory native scenes/i.test(briefText)
         ? 3
         : 1
       : 0;
-    const browserLimit = /Do NOT create a second Browser Studio scene|at most ONE Browser Studio/i.test(
-      briefText,
-    )
-      ? 1
-      : 2;
-    const forbiddenTechniques = /Do not use lineart, papercraft, hyperframes|no lineart, papercraft, hyperframes/i.test(
-      briefText,
-    )
-      ? ["lineart.animation", "papercraft.scene", "hyperframes.render"]
-      : [];
+    const browserLimit =
+      /Do NOT create a second Browser Studio scene|at most ONE Browser Studio/i.test(briefText)
+        ? 1
+        : 2;
+    const forbiddenTechniques =
+      /Do not use lineart, papercraft, hyperframes|no lineart, papercraft, hyperframes/i.test(
+        briefText,
+      )
+        ? ["lineart.animation", "papercraft.scene", "hyperframes.render"]
+        : [];
     const mixProblems = (scenes: typeof value.scenes): string[] => {
       const problems: string[] = [];
-      if (scenes.length < longMinScenes) problems.push(`only ${scenes.length} scenes (minimum ${longMinScenes})`);
-      if (scenes.length > maxScenes) problems.push(`${scenes.length} scenes exceeds maximum ${maxScenes}`);
+      if (scenes.length < longMinScenes)
+        problems.push(`only ${scenes.length} scenes (minimum ${longMinScenes})`);
+      if (scenes.length > maxScenes)
+        problems.push(`${scenes.length} scenes exceeds maximum ${maxScenes}`);
       const est = narrationEstimate(scenes);
       const words = scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0);
       if (est < longMinNarrationSeconds) {
-        problems.push(`estimated narration ${est.toFixed(2)}s (${words} words) is below the minimum ${longMinNarrationSeconds.toFixed(0)}s; write at least ${minNarrationWords} words (aim ~${Math.round(totalWordBudget * 0.92)})`);
+        problems.push(
+          `estimated narration ${est.toFixed(2)}s (${words} words) is below the minimum ${longMinNarrationSeconds.toFixed(0)}s; write at least ${minNarrationWords} words (aim ~${Math.round(totalWordBudget * 0.92)})`,
+        );
       }
       const missingTechnique = scenes
         .map((scene, index) => (normalizeTechnique(scene.technique) ? null : index + 1))
@@ -821,25 +884,39 @@ export async function planProduction(input: PlanProductionInput): Promise<PlanPr
       if (missingTechnique.length > 0) {
         problems.push(`scenes ${missingTechnique.join(", ")} have no valid technique field`);
       }
-      const imageCount = scenes.filter((scene) => normalizeTechnique(scene.technique) === "image.generate").length;
+      const imageCount = scenes.filter(
+        (scene) => normalizeTechnique(scene.technique) === "image.generate",
+      ).length;
       if (requiredImageScenes > 0 && imageCount < requiredImageScenes) {
-        problems.push(`only ${imageCount} image.generate scene(s); the brief requires ${requiredImageScenes}`);
+        problems.push(
+          `only ${imageCount} image.generate scene(s); the brief requires ${requiredImageScenes}`,
+        );
       }
       const diagramCount = scenes.filter(
         (scene) => normalizedDiagramSteps(scene.diagram).length >= 2,
       ).length;
       if (requiredDiagramScenes > 0 && diagramCount < requiredDiagramScenes) {
-        problems.push(`only ${diagramCount} scene(s) include diagram steps; the brief requires at least ${requiredDiagramScenes}`);
+        problems.push(
+          `only ${diagramCount} scene(s) include diagram steps; the brief requires at least ${requiredDiagramScenes}`,
+        );
       }
-      const browserCount = scenes.filter((scene) => normalizeTechnique(scene.technique) === "browser.studio").length;
+      const browserCount = scenes.filter(
+        (scene) => normalizeTechnique(scene.technique) === "browser.studio",
+      ).length;
       if (browserCount > browserLimit) {
-        problems.push(`${browserCount} browser.studio scene(s) exceeds the brief limit of ${browserLimit}`);
+        problems.push(
+          `${browserCount} browser.studio scene(s) exceeds the brief limit of ${browserLimit}`,
+        );
       }
       const forbiddenUsed = scenes
         .map((scene) => normalizeTechnique(scene.technique))
-        .filter((technique): technique is string => Boolean(technique && forbiddenTechniques.includes(technique)));
+        .filter((technique): technique is string =>
+          Boolean(technique && forbiddenTechniques.includes(technique)),
+        );
       if (forbiddenUsed.length > 0) {
-        problems.push(`brief forbids ${[...new Set(forbiddenUsed)].join(", ")} but the plan uses it`);
+        problems.push(
+          `brief forbids ${[...new Set(forbiddenUsed)].join(", ")} but the plan uses it`,
+        );
       }
       return problems;
     };
@@ -896,11 +973,17 @@ Return the complete corrected JSON object only (same schema: title, summary, sce
             break;
           }
           timingNotes.push(
-            `Long-form structure revision attempt ${revisionAttempt + 1} rejected: ${revisionProblems.slice(0, 6).join("; ")}.`.slice(0, 480),
+            `Long-form structure revision attempt ${revisionAttempt + 1} rejected: ${revisionProblems.slice(0, 6).join("; ")}.`.slice(
+              0,
+              480,
+            ),
           );
         } catch (error) {
           timingNotes.push(
-            `Long-form structure revision failed: ${error instanceof Error ? error.message : "unknown error"}`.slice(0, 480),
+            `Long-form structure revision failed: ${error instanceof Error ? error.message : "unknown error"}`.slice(
+              0,
+              480,
+            ),
           );
           break;
         }
@@ -908,7 +991,10 @@ Return the complete corrected JSON object only (same schema: title, summary, sce
       if (revisedValue) {
         value = revisedValue;
         timingNotes.push(
-          `Long-form structure revision: ${value.scenes.length} scenes, estimated narration ${narrationEstimate(value.scenes).toFixed(2)}s (${value.scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0)} words).`.slice(0, 480),
+          `Long-form structure revision: ${value.scenes.length} scenes, estimated narration ${narrationEstimate(value.scenes).toFixed(2)}s (${value.scenes.reduce((sum, scene) => sum + countSpokenWords(scene.narration), 0)} words).`.slice(
+            0,
+            480,
+          ),
         );
       }
       if (underfilled(value.scenes)) {
@@ -996,7 +1082,10 @@ Return JSON only: {"narrations": ["short narration for scene 1", ... exactly ${s
         );
       } catch (error) {
         timingNotes.push(
-          `Timing editor unavailable: ${error instanceof Error ? error.message : "unknown error"}`.slice(0, 480),
+          `Timing editor unavailable: ${error instanceof Error ? error.message : "unknown error"}`.slice(
+            0,
+            480,
+          ),
         );
         break;
       }
@@ -1009,7 +1098,10 @@ Return JSON only: {"narrations": ["short narration for scene 1", ... exactly ${s
     value.scenes.map((scene) => scene.transitionIn),
     timingOptions,
   );
-  if (narrationExpected && finalMin.minimumCompositionSeconds > brief.durationSeconds + timingTolerance + 0.05) {
+  if (
+    narrationExpected &&
+    finalMin.minimumCompositionSeconds > brief.durationSeconds + timingTolerance + 0.05
+  ) {
     throw new CapabilityError(
       `Narration timing budget is infeasible: the script needs at least ${finalMin.minimumCompositionSeconds.toFixed(2)}s (estimated narration ${finalMin.estimationSeconds.toFixed(2)}s + lead-in/padding) against a ${brief.durationSeconds}s target ±${timingTolerance}s, even after ${timingRevisions} timing revision(s). Shorten the script or lengthen the target duration; no silent clipping or compression is applied.`,
       false,
@@ -1097,7 +1189,11 @@ function inferStudioKind(scene: DirectorOutput["scenes"][number]): string {
     .join(" ")
     .toLowerCase();
   if (/whiteboard|hand[- ]drawn|sketch|chalk|doodle|marker/.test(text)) return "whiteboard";
-  if (/stick[- ]?figure|stickman|stick figure|character|presenter|mascot|people|person|human/.test(text)) {
+  if (
+    /stick[- ]?figure|stickman|stick figure|character|presenter|mascot|people|person|human/.test(
+      text,
+    )
+  ) {
     return "stick-figure";
   }
   if (/infographic|chart|graph|statistic|stat |data|percent|bar chart|donut|kpi/.test(text)) {
@@ -1106,19 +1202,29 @@ function inferStudioKind(scene: DirectorOutput["scenes"][number]): string {
   if (/3d|three\.?js|isometric|2\.5d|parallax|depth/.test(text)) return "three-scene";
   if (/cinematic|documentary|film|camera|landscape|aerial|drone/.test(text)) return "cinematic";
   if (/svg|canvas|generative|data[- ]art/.test(text)) return "svg-canvas";
-  if (/two[- ]?d character|2d character|cartoon|animated character/.test(text)) return "two-d-character";
+  if (/two[- ]?d character|2d character|cartoon|animated character/.test(text))
+    return "two-d-character";
   return "kinetic-typography";
 }
 
-function inferHuashuGrammar(scene: DirectorOutput["scenes"][number], studioKind: string | undefined): string {
+function inferHuashuGrammar(
+  scene: DirectorOutput["scenes"][number],
+  studioKind: string | undefined,
+): string {
   const explicit = scene.huashuGrammar?.trim();
   if (explicit && (HUASHU_GRAMMARS as readonly string[]).includes(explicit)) return explicit;
   if (studioKind === "whiteboard") return "y3_whiteboard";
   if (studioKind === "infographic") return "t1_3b1b";
-  if (/whiteboard|hand[- ]drawn|sketch|chalk|doodle/.test((scene.visualDirection ?? "").toLowerCase())) {
+  if (
+    /whiteboard|hand[- ]drawn|sketch|chalk|doodle/.test((scene.visualDirection ?? "").toLowerCase())
+  ) {
     return "y3_whiteboard";
   }
-  if (/diagram|math|equation|graph|chart|data|statistic|percent/.test((scene.visualDirection ?? "").toLowerCase())) {
+  if (
+    /diagram|math|equation|graph|chart|data|statistic|percent/.test(
+      (scene.visualDirection ?? "").toLowerCase(),
+    )
+  ) {
     return "t1_3b1b";
   }
   return "y5_kinetic_type";
@@ -1189,7 +1295,11 @@ function finalizePlan(
   let stages: StagePlan[];
   if (blueprint) {
     const assetsSelected = blueprint.stagePlan.some((stage) => stage.type === "assets");
-    const mapped = allocateBlueprintSceneTechniques(blueprint, output.scenes.length, assetsSelected);
+    const mapped = allocateBlueprintSceneTechniques(
+      blueprint,
+      output.scenes.length,
+      assetsSelected,
+    );
     techniques = mapped.techniques;
     imageSceneIndexes = mapped.imageSceneIndexes;
     stages = blueprint.stagePlan.map((stage) => ({
@@ -1211,7 +1321,10 @@ function finalizePlan(
         if (scene.studioKind && (STUDIO_KINDS as readonly string[]).includes(scene.studioKind)) {
           return "browser.studio";
         }
-        if (scene.huashuGrammar && (HUASHU_GRAMMARS as readonly string[]).includes(scene.huashuGrammar)) {
+        if (
+          scene.huashuGrammar &&
+          (HUASHU_GRAMMARS as readonly string[]).includes(scene.huashuGrammar)
+        ) {
           return "huashu.motion";
         }
         return "motion.2d";
@@ -1224,7 +1337,9 @@ function finalizePlan(
         return raw;
       }
       if (allowSceneProduction) {
-        return availableEngines.includes("browser.studio") ? "browser.studio" : availableEngines[0]!;
+        return availableEngines.includes("browser.studio")
+          ? "browser.studio"
+          : availableEngines[0]!;
       }
       if (allowImages) return "image.generate";
       return "motion.2d";
@@ -1233,17 +1348,25 @@ function finalizePlan(
       const requested = requestedTechniques[index];
       if (requested && requested !== techniques[index]) {
         notes.push(
-          `Scene ${index + 1}: requested technique ${requested} was ${isSceneEngineId(requested) ? "unavailable or over the Autopilot cap" : "not requested/available"}; executing as ${techniques[index]} instead.`.slice(0, 480),
+          `Scene ${index + 1}: requested technique ${requested} was ${isSceneEngineId(requested) ? "unavailable or over the Autopilot cap" : "not requested/available"}; executing as ${techniques[index]} instead.`.slice(
+            0,
+            480,
+          ),
         );
       } else if (!requested) {
         notes.push(
-          `Scene ${index + 1}: no valid technique was requested; assigned ${techniques[index]} by the Director fallback policy.`.slice(0, 480),
+          `Scene ${index + 1}: no valid technique was requested; assigned ${techniques[index]} by the Director fallback policy.`.slice(
+            0,
+            480,
+          ),
         );
       }
     }
     if (allowImages && output.scenes.length > 0 && !techniques.includes("image.generate")) {
       techniques[techniques.length - 1] = "image.generate";
-      notes.push("Assigned the final scene to image.generate because generated images were requested.");
+      notes.push(
+        "Assigned the final scene to image.generate because generated images were requested.",
+      );
     }
     if (allowSceneProduction) {
       // Keep Browser Studio Autopilot bounded to two scenes (the capability cap).
@@ -1259,7 +1382,9 @@ function finalizePlan(
           techniques[studioIndexes[offset]!] =
             alternatives[(offset - 2) % alternatives.length] ?? "motion.2d";
         }
-        notes.push("Reassigned Browser Studio scenes beyond the Autopilot cap of 2 to other available techniques.");
+        notes.push(
+          "Reassigned Browser Studio scenes beyond the Autopilot cap of 2 to other available techniques.",
+        );
       }
       // Avoid excessive generated stills when real scene engines exist.
       const imageIndexesNow = techniques
@@ -1288,7 +1413,9 @@ function finalizePlan(
         if (alternatives.length > 0) {
           const targetIndex = Math.min(1, techniques.length - 1);
           techniques[targetIndex] = alternatives[0]!;
-          notes.push("Applied a technique-variety fallback to avoid repeating one engine in every scene.");
+          notes.push(
+            "Applied a technique-variety fallback to avoid repeating one engine in every scene.",
+          );
         }
       }
     }
@@ -1311,7 +1438,14 @@ function finalizePlan(
     for (const group of groups) {
       if (group.engine === "browser.studio") {
         group.studioKindByScene = {};
-        const fallbackKinds = ["stick-figure", "kinetic-typography", "infographic", "whiteboard", "cinematic", "svg-canvas"];
+        const fallbackKinds = [
+          "stick-figure",
+          "kinetic-typography",
+          "infographic",
+          "whiteboard",
+          "cinematic",
+          "svg-canvas",
+        ];
         for (const index of group.sceneIndexes) {
           const scene = output.scenes[index]!;
           let kind = inferStudioKind(scene);
@@ -1331,6 +1465,16 @@ function finalizePlan(
           group.huashuGrammarByScene[String(index)] = inferHuashuGrammar(scene, inferredStudioKind);
         }
       }
+      if (group.engine === "explainer.video") {
+        group.explainerStyleByScene = {};
+        for (const index of group.sceneIndexes) {
+          const scene = output.scenes[index]!;
+          const requestedStyle = scene.explainerStyle?.trim();
+          if (requestedStyle && getExplainerStyle(requestedStyle)) {
+            group.explainerStyleByScene[String(index)] = requestedStyle;
+          }
+        }
+      }
     }
     const includeResearch = brief.includeResearch === true && availableIds.has("research.web");
     const includeNarration = narrationExpected;
@@ -1347,9 +1491,7 @@ function finalizePlan(
   }
 
   // ── Duration allocation & timing report ──────────────────────────────────
-  const timingNarration = output.scenes.map((scene) =>
-    narrationExpected ? scene.narration : "",
-  );
+  const timingNarration = output.scenes.map((scene) => (narrationExpected ? scene.narration : ""));
   const timingInputs = output.scenes.map((scene, index) => ({
     title: scene.title,
     narration: timingNarration[index]!,
@@ -1364,7 +1506,8 @@ function finalizePlan(
   );
   if (
     narrationExpected &&
-    minimumInfo.minimumCompositionSeconds > timingOptions.targetSeconds + timingOptions.toleranceSeconds + 0.05
+    minimumInfo.minimumCompositionSeconds >
+      timingOptions.targetSeconds + timingOptions.toleranceSeconds + 0.05
   ) {
     throw new CapabilityError(
       `Narration timing budget is infeasible after allocation: minimum composition ${minimumInfo.minimumCompositionSeconds.toFixed(2)}s vs target ${timingOptions.targetSeconds}s ±${timingOptions.toleranceSeconds}s.`,
@@ -1395,7 +1538,8 @@ function finalizePlan(
   const scenes: StoryboardScene[] = output.scenes.map((scene, index) => {
     const technique = stagesTechniques[index] ?? "motion.2d";
     const studioKind = technique === "browser.studio" ? inferStudioKind(scene) : undefined;
-    const huashuGrammar = technique === "huashu.motion" ? inferHuashuGrammar(scene, studioKind) : undefined;
+    const huashuGrammar =
+      technique === "huashu.motion" ? inferHuashuGrammar(scene, studioKind) : undefined;
     const rawDirection = scene.direction ?? {
       narrativePurpose: "",
       visualApproach: "",
@@ -1449,7 +1593,9 @@ function finalizePlan(
           assets: [],
           transitionIn: scene.transitionIn,
           requiredCapabilities: required.slice(0, 8),
-          ...(normalizedDiagram(scene.diagram) ? { diagram: normalizedDiagram(scene.diagram)! } : {}),
+          ...(normalizedDiagram(scene.diagram)
+            ? { diagram: normalizedDiagram(scene.diagram)! }
+            : {}),
         },
       ],
     };
@@ -1459,7 +1605,11 @@ function finalizePlan(
       "Background music: an original procedural synth score will be added by the composition assembler (no external music provider); narration remains primary with music ducking.",
     );
   }
-  if (scenes.some((scene) => scene.productionTechnique === "browser.studio" && scene.studioKind === "cinematic")) {
+  if (
+    scenes.some(
+      (scene) => scene.productionTechnique === "browser.studio" && scene.studioKind === "cinematic",
+    )
+  ) {
     notes.push(
       "Cinematic fidelity: browser.studio cinematic scenes execute the built-in Cinematic Sunrise template (camera push-in/pan + parallax world) with Director copy; execution is recorded and checked by QA.",
     );
@@ -1468,7 +1618,9 @@ function finalizePlan(
   const plannedCapabilityIds = stages
     .map((stage) => stage.capability)
     .filter((capabilityId): capabilityId is string => Boolean(capabilityId));
-  const unavailableUsed = plannedCapabilityIds.filter((capabilityId) => !availableIds.has(capabilityId));
+  const unavailableUsed = plannedCapabilityIds.filter(
+    (capabilityId) => !availableIds.has(capabilityId),
+  );
   if (unavailableUsed.length > 0) {
     notes.push(
       `Planned stages with unavailable capabilities will be skipped with a reason: ${[...new Set(unavailableUsed)].join(", ")}.`.slice(

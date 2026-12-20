@@ -65,9 +65,7 @@ export interface IsolatedBrowserOptions {
   singleProcess: boolean;
 }
 
-export async function launchIsolatedBrowser(
-  options: IsolatedBrowserOptions,
-): Promise<Browser> {
+export async function launchIsolatedBrowser(options: IsolatedBrowserOptions): Promise<Browser> {
   const launch = (singleProcess: boolean) =>
     chromium.launch({
       executablePath: options.chromiumPath,
@@ -181,7 +179,8 @@ export async function awaitSceneReady(
   // defines window.__IMAGINEER_READY__ explicitly opts into the readiness
   // handshake; simple templates do not define it and start immediately.
   const handshake = await page.evaluate(() => ({
-    defined: typeof (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ !== "undefined",
+    defined:
+      typeof (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ !== "undefined",
     ready: (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ === true,
   }));
   if (!handshake.defined) {
@@ -242,7 +241,7 @@ export class BrowserRenderError extends Error {
  * Builds FFmpeg args that read a sequence of PNG frames from stdin
  * (image2pipe demuxer) and encode to H.264 MP4.
  */
-function buildFfmpegArgs({
+export function buildFfmpegArgs({
   width,
   height,
   fps,
@@ -259,7 +258,8 @@ function buildFfmpegArgs({
   crf?: number;
   preset?: string;
 }): string[] {
-  void width; void height; // dimensions come from the PNG stream itself
+  void width;
+  void height; // dimensions come from the PNG stream itself
   return [
     "-hide_banner",
     "-loglevel",
@@ -293,7 +293,7 @@ function buildFfmpegArgs({
 }
 
 /** Spawns ffmpeg and streams PNG frames into stdin with backpressure. */
-function encode(
+export function encode(
   ffmpegPath: string,
   args: string[],
   produce: (write: (chunk: Buffer) => Promise<void>) => Promise<void>,
@@ -424,7 +424,9 @@ export async function renderBrowserScene(
           );
 
           const sceneError = await page!.evaluate(
-            () => (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ as string | undefined,
+            () =>
+              (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ as
+                string | undefined,
           );
           if (typeof sceneError === "string" && sceneError.trim()) {
             throw new BrowserRenderError(`Scene runtime error: ${sceneError}`);

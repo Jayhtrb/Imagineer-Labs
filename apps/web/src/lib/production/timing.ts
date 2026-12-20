@@ -476,10 +476,7 @@ function sumOverlapFrames(
  * scene's `transitionIn` is ignored (there is no previous scene to overlap),
  * matching the composition timeline.
  */
-export function transitionOverlapsSeconds(
-  scenes: TimingSceneInput[],
-  fps = DEFAULT_FPS,
-): number {
+export function transitionOverlapsSeconds(scenes: TimingSceneInput[], fps = DEFAULT_FPS): number {
   const safeFps = sanitizeFps(fps);
   const list = Array.isArray(scenes) ? scenes : [];
   return sumOverlapFrames(list, safeFps, null) / safeFps;
@@ -519,9 +516,7 @@ function resolveOptions(opts: TimingOptions | undefined): ResolvedTimingOptions 
     ),
     leadInSeconds: finiteNonNegative(source.leadInSeconds, DEFAULT_LEAD_IN_SECONDS),
     minSceneSeconds: positiveFinite(source.minSceneSeconds, DEFAULT_MIN_SCENE_SECONDS),
-    transitionOverlapOverride: isFiniteNumber(override)
-      ? Math.max(0, Math.round(override))
-      : null,
+    transitionOverlapOverride: isFiniteNumber(override) ? Math.max(0, Math.round(override)) : null,
   };
 }
 
@@ -549,7 +544,10 @@ function sceneEstimates(
     clausePauseSeconds: resolved.clausePauseSeconds,
   };
   return scenes.map((scene) =>
-    estimateNarrationSeconds(typeof scene?.narration === "string" ? scene.narration : "", estimateOptions),
+    estimateNarrationSeconds(
+      typeof scene?.narration === "string" ? scene.narration : "",
+      estimateOptions,
+    ),
   );
 }
 
@@ -606,8 +604,7 @@ export function sceneSpeechCapacitySeconds(sceneCount: number, opts: TimingOptio
   const resolved = resolveOptions(opts);
   const count = Math.max(0, Math.floor(finiteNonNegative(sceneCount, 0)));
   if (count === 0) return 0;
-  const overlapFrames =
-    resolved.transitionOverlapOverride ?? defaultOverlapFrames(resolved.fps);
+  const overlapFrames = resolved.transitionOverlapOverride ?? defaultOverlapFrames(resolved.fps);
   const overlapsSeconds = (Math.max(0, count - 1) * overlapFrames) / resolved.fps;
   const overheadSeconds = (resolved.leadInSeconds + resolved.scenePaddingSeconds) * count;
   return Math.max(0, resolved.targetSeconds + overlapsSeconds - overheadSeconds);
@@ -645,9 +642,7 @@ export function wordBudgets(scenes: TimingSceneInput[], opts: TimingOptions): Wo
   );
   const perSceneWords = distributeIntegerTotal(totalWords, weights);
   const fitsBudget =
-    list.length === 0
-      ? true
-      : estimatedNarrationSeconds <= speechBudgetSeconds + EPSILON;
+    list.length === 0 ? true : estimatedNarrationSeconds <= speechBudgetSeconds + EPSILON;
   return {
     totalWords,
     perSceneWords,
@@ -695,7 +690,9 @@ export function allocateSceneDurations(
   const speechBudgetSeconds = speechCapacityForScenes(list, resolved);
 
   const overlapFrames = list.map((scene, index) =>
-    index === 0 ? 0 : overlapFramesFor(scene?.transitionIn, fps, resolved.transitionOverlapOverride),
+    index === 0
+      ? 0
+      : overlapFramesFor(scene?.transitionIn, fps, resolved.transitionOverlapOverride),
   );
   const totalOverlapFrames = sumNumbers(overlapFrames);
   const targetFrames = Math.max(0, Math.round(resolved.targetSeconds * fps));
@@ -704,10 +701,7 @@ export function allocateSceneDurations(
   const minSceneFrames = minSceneFramesFor(resolved.minSceneSeconds, fps);
   const overheadSeconds = resolved.leadInSeconds + resolved.scenePaddingSeconds;
   const minimumFrames = estimates.map((estimate) =>
-    Math.max(
-      minSceneFrames,
-      Math.ceil((overheadSeconds + estimate) * fps - EPSILON),
-    ),
+    Math.max(minSceneFrames, Math.ceil((overheadSeconds + estimate) * fps - EPSILON)),
   );
   const minimumTotalFrames = sumNumbers(minimumFrames);
 
@@ -752,15 +746,10 @@ export function allocateSceneDurations(
  * scenes). Entries are rounded to non-negative whole frames; missing/NaN
  * entries count as 0.
  */
-function resolveSceneOverlaps(
-  provided: number[] | undefined,
-  sceneCount: number,
-): number[] {
+function resolveSceneOverlaps(provided: number[] | undefined, sceneCount: number): number[] {
   const overlaps = new Array<number>(sceneCount).fill(0);
   if (sceneCount <= 0 || !Array.isArray(provided) || provided.length === 0) return overlaps;
-  const clean = provided.map((value) =>
-    Math.max(0, Math.round(finiteNonNegative(value, 0))),
-  );
+  const clean = provided.map((value) => Math.max(0, Math.round(finiteNonNegative(value, 0))));
   if (sceneCount > 1 && clean.length === sceneCount - 1) {
     // Transition-aligned: overlaps[i] belongs to the transition before scene i+1.
     for (let index = 1; index < sceneCount; index += 1) {
@@ -811,7 +800,9 @@ function resolveSceneOverlaps(
 export function reconcileCompositionTiming(
   input: ReconcileCompositionTimingInput,
 ): ReconcileCompositionTimingResult {
-  const source = (input && typeof input === "object" ? input : {}) as Partial<ReconcileCompositionTimingInput>;
+  const source = (
+    input && typeof input === "object" ? input : {}
+  ) as Partial<ReconcileCompositionTimingInput>;
   const targetSeconds = finiteNonNegative(source.targetSeconds, 0);
   const toleranceSeconds = finiteNonNegative(source.toleranceSeconds, 0);
   const fps = sanitizeFps(source.fps);
@@ -825,13 +816,12 @@ export function reconcileCompositionTiming(
     ? Math.max(1, Math.round(minSceneFramesInput))
     : minSceneFramesFor(DEFAULT_MIN_SCENE_SECONDS, fps);
 
-  const inputFrames = (Array.isArray(source.sceneDurationsFrames) ? source.sceneDurationsFrames : []).map(
-    (value) => Math.max(0, Math.round(finiteNonNegative(value, 0))),
-  );
+  const inputFrames = (
+    Array.isArray(source.sceneDurationsFrames) ? source.sceneDurationsFrames : []
+  ).map((value) => Math.max(0, Math.round(finiteNonNegative(value, 0))));
   const sceneCount = inputFrames.length;
-  const actualNarration = (Array.isArray(source.actualNarrationSecondsByScene)
-    ? source.actualNarrationSecondsByScene
-    : []
+  const actualNarration = (
+    Array.isArray(source.actualNarrationSecondsByScene) ? source.actualNarrationSecondsByScene : []
   ).slice(0, sceneCount);
   const overlaps = resolveSceneOverlaps(source.transitionOverlapFrames, sceneCount);
   const totalOverlapFrames = sumNumbers(overlaps);
@@ -986,8 +976,7 @@ export function timingReport(input: TimingReportInput): TimingReportResult {
   const sceneCount = sceneDurations && sceneDurations.length > 0 ? sceneDurations.length : null;
   const scenePhrase =
     sceneCount === null ? "" : ` across ${sceneCount} scene${sceneCount === 1 ? "" : "s"}`;
-  let narrationPhrase =
-    `Narration estimated ${formatSecondsSummary(estimatedNarrationSeconds)}${scenePhrase}`;
+  let narrationPhrase = `Narration estimated ${formatSecondsSummary(estimatedNarrationSeconds)}${scenePhrase}`;
   if (actualNarrationSeconds !== null) {
     narrationPhrase +=
       `, actual ${formatSecondsSummary(actualNarrationSeconds)} ` +

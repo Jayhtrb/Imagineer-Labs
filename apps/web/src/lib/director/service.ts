@@ -239,7 +239,9 @@ export function apiHubLLM(
             // default 120s provider timeout is too tight for a single large
             // structured planning/revision call, so allow more time when a
             // large output budget is requested.
-            ...(request.maxTokens != null && request.maxTokens >= 8000 ? { timeoutMs: 300_000 } : {}),
+            ...(request.maxTokens != null && request.maxTokens >= 8000
+              ? { timeoutMs: 300_000 }
+              : {}),
           },
           {
             model,

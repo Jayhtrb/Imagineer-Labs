@@ -333,7 +333,7 @@ export function CodeModeDrawer({
             onChange={(e) => setInstruction(e.target.value)}
             maxLength={1000}
             placeholder={`Describe a change to ${state.scope.kind === "scene" ? "this scene" : "the composition"} — e.g. “make the title bounce in”`}
-            className="h-8 min-w-0 flex-1 neo-field rounded-[14px] px-2 text-sm focus:border-purple-500/60 focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-[14px] px-2 text-sm neo-field focus:border-purple-500/60 focus:outline-none"
           />
           <Button
             type="submit"

@@ -192,7 +192,14 @@ describe("transition overlaps", () => {
     expect(transitionOverlapsSeconds([], 30)).toBe(0);
     expect(transitionOverlapsSeconds(scenes(["a"]), 30)).toBe(0);
     // First scene's transitionIn is ignored: the second is a cut.
-    expect(transitionOverlapsSeconds(scenes(["a", "b"], "fade").map((s, i) => ({ ...s, transitionIn: i === 0 ? "fade" : "cut" })))).toBe(0);
+    expect(
+      transitionOverlapsSeconds(
+        scenes(["a", "b"], "fade").map((s, i) => ({
+          ...s,
+          transitionIn: i === 0 ? "fade" : "cut",
+        })),
+      ),
+    ).toBe(0);
     // 5 scenes, fade on scenes 2..5 => 4 * 15 / 30.
     expect(transitionOverlapsSeconds(scenes(["a", "b", "c", "d", "e"]), 30)).toBe(2);
     // Mixed: cut, fade, cut, fade => 2 * 15 / 30.
@@ -343,7 +350,10 @@ describe("wordBudgets", () => {
 
 describe("allocateSceneDurations", () => {
   it("allocates the target across scenes, conserves frames, and honors minimums", () => {
-    const allocation = allocateSceneDurations(scenes(SHORT_NARRATIONS), options({ targetSeconds: 12 }));
+    const allocation = allocateSceneDurations(
+      scenes(SHORT_NARRATIONS),
+      options({ targetSeconds: 12 }),
+    );
     expect(allocation.estimatedNarrationSecondsByScene).toEqual(SHORT_ESTIMATES);
     expect(allocation.estimatedNarrationSeconds).toBe(4.43);
     expect(allocation.speechBudgetSeconds).toBeCloseTo(10.75, 10);
@@ -352,7 +362,9 @@ describe("allocateSceneDurations", () => {
     // minimums: [113.04, 124.35, 152.61] => [113, 124, 153].
     expect(allocation.sceneDurationsFrames).toEqual([113, 124, 153]);
     expect(allocation.sceneDurationsFrames.reduce((a, b) => a + b, 0)).toBe(390);
-    expect(allocation.sceneDurationsFrames.every((frames) => Number.isInteger(frames) && frames >= 60)).toBe(true);
+    expect(
+      allocation.sceneDurationsFrames.every((frames) => Number.isInteger(frames) && frames >= 60),
+    ).toBe(true);
     expect(allocation.sceneDurationsFrames.map((frames) => frames / 30)).toEqual(
       allocation.sceneDurationsSeconds,
     );
@@ -383,7 +395,9 @@ describe("allocateSceneDurations", () => {
     expect(allocation.fitsBudget).toBe(false);
     expect(allocation.overrunSeconds).toBe(13);
     // No clipping: each scene is at least leadIn + estimate + padding (5.0s).
-    allocation.sceneDurationsSeconds.forEach((seconds) => expect(seconds).toBeGreaterThanOrEqual(5));
+    allocation.sceneDurationsSeconds.forEach((seconds) =>
+      expect(seconds).toBeGreaterThanOrEqual(5),
+    );
     expect(allocation.estimatedNarrationSeconds).toBeLessThan(allocation.plannedCompositionSeconds);
   });
 
@@ -474,12 +488,18 @@ describe("allocateSceneDurations", () => {
     expect(at24.fitsBudget).toBe(true);
 
     // 24fps, empty narrations: 240 + 24 = 264 => 88 each, all >= 48-frame minimum.
-    const empty24 = allocateSceneDurations(scenes(["", "", ""]), options({ targetSeconds: 10, fps: 24 }));
+    const empty24 = allocateSceneDurations(
+      scenes(["", "", ""]),
+      options({ targetSeconds: 10, fps: 24 }),
+    );
     expect(empty24.sceneDurationsFrames).toEqual([88, 88, 88]);
     expect(empty24.plannedCompositionSeconds).toBe(10);
 
     // 60fps, 12s, 3 empty scenes: target 720 + 2 * 24 overlaps = 768 => 256 each.
-    const empty60 = allocateSceneDurations(scenes(["", "", ""]), options({ targetSeconds: 12, fps: 60 }));
+    const empty60 = allocateSceneDurations(
+      scenes(["", "", ""]),
+      options({ targetSeconds: 12, fps: 60 }),
+    );
     expect(empty60.sceneDurationsFrames).toEqual([256, 256, 256]);
     expect(empty60.totalSceneFrames).toBe(768);
     expect(empty60.plannedCompositionSeconds).toBe(12);
@@ -948,7 +968,9 @@ describe("reconcileCompositionTiming", () => {
     const second = reconcileCompositionTiming(input);
     expect(second).toEqual(first);
     expect(input).toEqual(snapshot);
-    expect(first.sceneDurationsFrames.every((frames) => Number.isInteger(frames) && frames > 0)).toBe(true);
+    expect(
+      first.sceneDurationsFrames.every((frames) => Number.isInteger(frames) && frames > 0),
+    ).toBe(true);
   });
 });
 
@@ -1167,7 +1189,9 @@ describe("timingReport", () => {
     expect(beyond.status).toBe("overrun");
     expect(beyond.withinTolerance).toBe(false);
     expect(beyond.finalDeviationSeconds).toBeCloseTo(0.51, 10);
-    expect(beyond.summary).toMatch(/^Overrun: final video 10\.51s vs target 10\.00s \(\+0\.51s; tolerance ±0\.50s\)\./);
+    expect(beyond.summary).toMatch(
+      /^Overrun: final video 10\.51s vs target 10\.00s \(\+0\.51s; tolerance ±0\.50s\)\./,
+    );
   });
 
   it("treats a slightly short final inside tolerance as within_tolerance", () => {

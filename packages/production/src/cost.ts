@@ -137,7 +137,11 @@ export function buildCostObservability(input: {
     })),
   ].filter((entry) => entry.records.length > 0);
 
-  const bucket = (key: string, title: string, records: readonly UsageRecord[]): CostObservabilityBucket => {
+  const bucket = (
+    key: string,
+    title: string,
+    records: readonly UsageRecord[],
+  ): CostObservabilityBucket => {
     let known = 0;
     let priced = 0;
     let unpriced = 0;
@@ -186,10 +190,12 @@ export function buildCostObservability(input: {
   const knownCost = allRecords
     .filter((record): record is UsageRecord & { costUsd: number } => record.costUsd != null)
     .reduce((total, record) => total + record.costUsd, 0);
-  const estimatedCostUsd =
-    pricedRecords > 0 ? Math.round(knownCost * 1e6) / 1e6 : null;
+  const estimatedCostUsd = pricedRecords > 0 ? Math.round(knownCost * 1e6) / 1e6 : null;
 
-  const byProviderModelMap = new Map<string, { key: string; title: string; records: UsageRecord[] }>();
+  const byProviderModelMap = new Map<
+    string,
+    { key: string; title: string; records: UsageRecord[] }
+  >();
   for (const record of allRecords) {
     const key = `${record.provider}::${record.model ?? "(no model)"}`;
     const entry = byProviderModelMap.get(key) ?? {

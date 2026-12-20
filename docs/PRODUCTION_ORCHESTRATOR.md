@@ -74,21 +74,21 @@ existing engines: Visual Asset Studio, Voice Engine, Video Core, render queue/wo
 
 ## Capability matrix (today)
 
-| Capability | Kind | Status | Backed by |
-|---|---|---|---|
-| `text.generate` | text | available | API Hub chat model + `apiHubLLM` (planning uses the same LLM chain, structured + repaired) |
-| `image.generate` | image | available (live image model) | Visual Asset Studio: `proposeCustom` → `generateCandidates` → `reviewCandidate` → `insertImageIntoScene` |
-| `audio.narration` | audio | available (healthy voice connection) | Voice Engine: `createSegment` → `generateSegment` → `placeSegmentOnTimeline` |
-| `video.render` | render | available | render queue (`requestRender`) + `services/render-worker` (resvg → ffmpeg → MP4 in `renders`) |
-| `brief.compile`, `script.compile`, `storyboard.compile`, `composition.assemble`, `qa.verify`, `delivery.package` | text/render/analysis | available (local deterministic) | Video Core composition model, storyboard validation, deterministic QA, delivery packaging |
-| `asset.discover` | discovery | available | `assets` library |
-| `research.web` | discovery | **unavailable** | no web research/search provider connected |
-| `video.generate` | video | **unavailable** | no AI video provider connected |
-| `animation.generate` | animation | **unavailable** | no animation engine; motion comes from Video Core presets/keyframes |
-| `character.animate` | animation | **unavailable** | no rigging/character animation engine |
-| `render.browser` | render | **unavailable** | browser-renderer worker not deployed/running |
-| `visual.analyze` | analysis | **unavailable** | Video Analyzer is a separate tool; inline analysis not wired in |
-| `audio.music` | music | **unavailable** | no music-generation provider |
+| Capability                                                                                                       | Kind                 | Status                               | Backed by                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `text.generate`                                                                                                  | text                 | available                            | API Hub chat model + `apiHubLLM` (planning uses the same LLM chain, structured + repaired)               |
+| `image.generate`                                                                                                 | image                | available (live image model)         | Visual Asset Studio: `proposeCustom` → `generateCandidates` → `reviewCandidate` → `insertImageIntoScene` |
+| `audio.narration`                                                                                                | audio                | available (healthy voice connection) | Voice Engine: `createSegment` → `generateSegment` → `placeSegmentOnTimeline`                             |
+| `video.render`                                                                                                   | render               | available                            | render queue (`requestRender`) + `services/render-worker` (resvg → ffmpeg → MP4 in `renders`)            |
+| `brief.compile`, `script.compile`, `storyboard.compile`, `composition.assemble`, `qa.verify`, `delivery.package` | text/render/analysis | available (local deterministic)      | Video Core composition model, storyboard validation, deterministic QA, delivery packaging                |
+| `asset.discover`                                                                                                 | discovery            | available                            | `assets` library                                                                                         |
+| `research.web`                                                                                                   | discovery            | **unavailable**                      | no web research/search provider connected                                                                |
+| `video.generate`                                                                                                 | video                | **unavailable**                      | no AI video provider connected                                                                           |
+| `animation.generate`                                                                                             | animation            | **unavailable**                      | no animation engine; motion comes from Video Core presets/keyframes                                      |
+| `character.animate`                                                                                              | animation            | **unavailable**                      | no rigging/character animation engine                                                                    |
+| `render.browser`                                                                                                 | render               | **unavailable**                      | browser-renderer worker not deployed/running                                                             |
+| `visual.analyze`                                                                                                 | analysis             | **unavailable**                      | Video Analyzer is a separate tool; inline analysis not wired in                                          |
+| `audio.music`                                                                                                    | music                | **unavailable**                      | no music-generation provider                                                                             |
 
 Extension points: implement `Capability` (descriptor, availability, execute) in `capabilities.ts` and register it in `buildProductionRegistry`; add its id to the planner's catalog automatically (discovery reads the registry). Connector/MCP tool invocation, Blender/3D, browser rendering and web research can be added as new capabilities without touching the orchestrator.
 
@@ -116,20 +116,20 @@ The script signs in with a workspace member account (RLS enforced; it tries `DEM
 
 ## Demo result (real run, 2026-12-14)
 
-Brief: **"Create a 60-second educational video explaining how artificial intelligence works."** Channel profile: *AI Explained v1* (created + approved through the versioned flow). Director model: `gpt-4.1-mini` (AI Director plan + storyboard, 5 scenes, 60s planned).
+Brief: **"Create a 60-second educational video explaining how artificial intelligence works."** Channel profile: _AI Explained v1_ (created + approved through the versioned flow). Director model: `gpt-4.1-mini` (AI Director plan + storyboard, 5 scenes, 60s planned).
 
-| Stage | Capability | Result |
-|---|---|---|
-| creative_brief | brief.compile | succeeded |
-| script | script.compile | succeeded |
-| storyboard | storyboard.compile | succeeded |
-| scene_production | video.generate | **skipped** — "No AI video-generation provider is connected…" |
-| editing | composition.assemble | succeeded (1920×1080 @ 30fps, 5 scenes, headline/kicker layers, transitions) |
-| assets | image.generate | succeeded — 5 images via OpenAI `gpt-image-2` (Visual Asset Studio → approved → placed in scenes) |
-| narration | audio.narration | succeeded — 5 takes via ElevenLabs `eleven_multilingual_v2`, voice "Anika - Sweet and Lively", 630 characters, placed on timeline with subtitles |
-| render | video.render | succeeded — render job `6d54d74d-5197-4c3a-b056-f4d921762fd6` |
-| quality_check | qa.verify | succeeded (storyboard, composition validity, MP4 output, 5/5 images, 5/5 narration, duration) |
-| delivery | delivery.package | succeeded — video + storyboard + script + 5 images + narration deliverables; run state **awaiting_review** |
+| Stage            | Capability           | Result                                                                                                                                           |
+| ---------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| creative_brief   | brief.compile        | succeeded                                                                                                                                        |
+| script           | script.compile       | succeeded                                                                                                                                        |
+| storyboard       | storyboard.compile   | succeeded                                                                                                                                        |
+| scene_production | video.generate       | **skipped** — "No AI video-generation provider is connected…"                                                                                    |
+| editing          | composition.assemble | succeeded (1920×1080 @ 30fps, 5 scenes, headline/kicker layers, transitions)                                                                     |
+| assets           | image.generate       | succeeded — 5 images via OpenAI `gpt-image-2` (Visual Asset Studio → approved → placed in scenes)                                                |
+| narration        | audio.narration      | succeeded — 5 takes via ElevenLabs `eleven_multilingual_v2`, voice "Anika - Sweet and Lively", 630 characters, placed on timeline with subtitles |
+| render           | video.render         | succeeded — render job `6d54d74d-5197-4c3a-b056-f4d921762fd6`                                                                                    |
+| quality_check    | qa.verify            | succeeded (storyboard, composition validity, MP4 output, 5/5 images, 5/5 narration, duration)                                                    |
+| delivery         | delivery.package     | succeeded — video + storyboard + script + 5 images + narration deliverables; run state **awaiting_review**                                       |
 
 - Run: `48396d16-5734-4579-87d1-ffc16af5744c` (production "How Artificial Intelligence Works: A Clear Analogy"). Terminal state **AWAITING REVIEW**; nothing was published.
 - Output MP4: `renders/687e1f2e-6a72-4758-ab2d-bc9ad07de2d4/6d54d74d-5197-4c3a-b056-f4d921762fd6.mp4` — verified 4.6 MB, 58.0s (scene durations fitted to narration), H.264 1920×1080 30fps, AAC stereo audio, mov_text subtitles (plus burned-in captions), 6 registry assets (5 images + 1 video).

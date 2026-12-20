@@ -275,7 +275,9 @@ export async function startProduction(
     // Wave 1.3: planning may contain several per-technique scene stages. A
     // hand-off consolidates them into one saved Browser Studio version for the
     // requested scene indexes; the remaining scenes keep image/native render.
-    const existingSceneStages = plan.stages.filter((candidate) => candidate.type === "scene_production");
+    const existingSceneStages = plan.stages.filter(
+      (candidate) => candidate.type === "scene_production",
+    );
     const renderStage = plan.stages.find((candidate) => candidate.type === "render");
     if (!renderStage) {
       throw new CapabilityError(
@@ -285,11 +287,12 @@ export async function startProduction(
       );
     }
     const sceneCount = storyboard.scenes.length;
-    const indexes = Array.isArray(input.browserStudio.sceneIndexes) && input.browserStudio.sceneIndexes.length > 0
-      ? [...new Set(input.browserStudio.sceneIndexes.map((value) => Number(value)))]
-          .filter((value) => Number.isInteger(value) && value >= 0 && value < sceneCount)
-          .sort((a, b) => a - b)
-      : [0];
+    const indexes =
+      Array.isArray(input.browserStudio.sceneIndexes) && input.browserStudio.sceneIndexes.length > 0
+        ? [...new Set(input.browserStudio.sceneIndexes.map((value) => Number(value)))]
+            .filter((value) => Number.isInteger(value) && value >= 0 && value < sceneCount)
+            .sort((a, b) => a - b)
+        : [0];
     if (indexes.length === 0) {
       throw new CapabilityError(
         `The Browser Studio hand-off scene indexes are invalid for a ${sceneCount}-scene storyboard.`,
@@ -301,7 +304,9 @@ export async function startProduction(
     const inheritedDeps = existingSceneStages[0]?.dependsOn ?? [
       "editing",
       ...(plan.stages.some((stage) => stage.type === "assets") ? (["assets"] as StageType[]) : []),
-      ...(plan.stages.some((stage) => stage.type === "narration") ? (["narration"] as StageType[]) : []),
+      ...(plan.stages.some((stage) => stage.type === "narration")
+        ? (["narration"] as StageType[])
+        : []),
     ];
     const handoffStage = {
       key: "scene_production",
@@ -325,14 +330,22 @@ export async function startProduction(
     };
     const firstOldIndex = plan.stages.findIndex((stage) => stage.type === "scene_production");
     const remainingStages = plan.stages.filter((stage) => stage.type !== "scene_production");
-    const insertAt = firstOldIndex >= 0 ? Math.min(firstOldIndex, remainingStages.length) : Math.max(0, remainingStages.findIndex((stage) => stage.type === "render"));
+    const insertAt =
+      firstOldIndex >= 0
+        ? Math.min(firstOldIndex, remainingStages.length)
+        : Math.max(
+            0,
+            remainingStages.findIndex((stage) => stage.type === "render"),
+          );
     remainingStages.splice(insertAt, 0, handoffStage as (typeof remainingStages)[number]);
     plan.stages = remainingStages;
     const nextRender = plan.stages.find((stage) => stage.type === "render");
     if (nextRender) {
       nextRender.dependsOn = [
         ...new Set([
-          ...nextRender.dependsOn.filter((key) => !oldSceneKeys.includes(key) && key !== "scene_production"),
+          ...nextRender.dependsOn.filter(
+            (key) => !oldSceneKeys.includes(key) && key !== "scene_production",
+          ),
           "scene_production",
         ]),
       ];
@@ -360,14 +373,29 @@ export async function startProduction(
       ...(handoffSet.has(index) ? { studioKind: undefined } : {}),
     }));
     storyboard.requiredCapabilities = [
-      ...new Set([...storyboard.requiredCapabilities, "browser.studio", ...(assetsStage ? ["image.generate"] : [])]),
+      ...new Set([
+        ...storyboard.requiredCapabilities,
+        "browser.studio",
+        ...(assetsStage ? ["image.generate"] : []),
+      ]),
     ];
-    plan.capabilities = [...new Set([...plan.capabilities, "browser.studio", ...(assetsStage ? ["image.generate"] : [])])].slice(0, 24);
+    plan.capabilities = [
+      ...new Set([
+        ...plan.capabilities,
+        "browser.studio",
+        ...(assetsStage ? ["image.generate"] : []),
+      ]),
+    ].slice(0, 24);
     plan.director.notes = [
       ...plan.director.notes,
-      `Browser Studio hand-off pinned scene(s) ${indexes.map((index) => index + 1).join(", ")} to saved project ${input.browserStudio.projectId} / version ${input.browserStudio.versionId}.`.slice(0, 480),
+      `Browser Studio hand-off pinned scene(s) ${indexes.map((index) => index + 1).join(", ")} to saved project ${input.browserStudio.projectId} / version ${input.browserStudio.versionId}.`.slice(
+        0,
+        480,
+      ),
       ...(remainingSceneIndexes.length
-        ? [`Remaining scene(s) ${remainingSceneIndexes.map((index) => index + 1).join(", ")} stay on image/native render; Browser Studio hand-off replaces the scene stages.`]
+        ? [
+            `Remaining scene(s) ${remainingSceneIndexes.map((index) => index + 1).join(", ")} stay on image/native render; Browser Studio hand-off replaces the scene stages.`,
+          ]
         : ["All scenes are covered by the Browser Studio hand-off."]),
     ];
     if (plan.director.notes.length > 20) plan.director.notes = plan.director.notes.slice(-20);
@@ -647,7 +675,11 @@ export async function getProductionRunDetail(
   const cost = buildCostObservability({
     planUsage: run.plan?.director.usage ?? [],
     planLabel: "AI Director planning",
-    stages: stages.map((stage) => ({ key: stage.key, title: stage.title, usage: stage.usage ?? [] })),
+    stages: stages.map((stage) => ({
+      key: stage.key,
+      title: stage.title,
+      usage: stage.usage ?? [],
+    })),
   });
   const retries = stages.reduce((sum, stage) => sum + Math.max(0, stage.attempt - 1), 0);
   const totalDurationMs = stages.reduce((sum, stage) => sum + (stage.durationMs ?? 0), 0);

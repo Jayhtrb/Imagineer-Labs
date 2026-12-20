@@ -5,8 +5,12 @@
   var DEFAULTS = __STUDIO_DEFAULTS__;
   var DEF = DEFAULTS.data || {};
   var DATA = Object.assign({}, DEF, (S.spec && S.spec.data) || {});
-  var TITLE = (S.spec && typeof S.spec.title === "string" && S.spec.title) || DEFAULTS.title || "Meet your new idea";
-  var SUBTITLE = (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
+  var TITLE =
+    (S.spec && typeof S.spec.title === "string" && S.spec.title) ||
+    DEFAULTS.title ||
+    "Meet your new idea";
+  var SUBTITLE =
+    (S.spec && typeof S.spec.subtitle === "string" && S.spec.subtitle) || DEFAULTS.subtitle || "";
 
   var W = S.width || 1920;
   var H = S.height || 1080;
@@ -97,7 +101,8 @@
   }
   function spacedWidth(text, spacing) {
     var width = 0;
-    for (var i = 0; i < text.length; i++) width += ctx.measureText(text.charAt(i)).width + (i < text.length - 1 ? spacing : 0);
+    for (var i = 0; i < text.length; i++)
+      width += ctx.measureText(text.charAt(i)).width + (i < text.length - 1 ? spacing : 0);
     return width;
   }
   function spacedText(text, x, y, spacing) {
@@ -135,7 +140,11 @@
       return { size: size, lines: lines, lineHeight: Math.round(size * (lineHeightRatio || 1.12)) };
     }
     setFont(weight, minSize);
-    return { size: minSize, lines: [value], lineHeight: Math.round(minSize * (lineHeightRatio || 1.12)) };
+    return {
+      size: minSize,
+      lines: [value],
+      lineHeight: Math.round(minSize * (lineHeightRatio || 1.12)),
+    };
   }
   function limb(sx, sy, hx, hy, l1, l2, flip) {
     var dx = hx - sx;
@@ -170,7 +179,8 @@
   var statSuffix = typeof statRaw.suffix === "string" ? statRaw.suffix : "%";
   var statLabel = clean(statRaw.label, "on track");
   var statDecimals = Math.abs(statValue - Math.round(statValue)) > 0.001 ? 1 : 0;
-  var barsRaw = Array.isArray(DATA.bars) && DATA.bars.length ? DATA.bars.slice(0, 4) : [58, 76, 46, 88];
+  var barsRaw =
+    Array.isArray(DATA.bars) && DATA.bars.length ? DATA.bars.slice(0, 4) : [58, 76, 46, 88];
   var bars = [];
   for (var bi = 0; bi < 4; bi++) bars.push(Math.max(0, num(barsRaw[bi], 0)));
   var barMax = 1;
@@ -319,7 +329,11 @@
     ctx.fillStyle = INK;
     setFont("800", titleLayout.size);
     for (var i = 0; i < titleLayout.lines.length; i++) {
-      ctx.fillText(titleLayout.lines[i], 112, titleTop + i * titleLayout.lineHeight + (1 - eT) * 30);
+      ctx.fillText(
+        titleLayout.lines[i],
+        112,
+        titleTop + i * titleLayout.lineHeight + (1 - eT) * 30,
+      );
     }
     ctx.restore();
 
@@ -377,7 +391,11 @@
     ctx.fillStyle = INK;
     setFont("800", screenTitleLayout.size);
     for (var i = 0; i < screenTitleLayout.lines.length; i++) {
-      ctx.fillText(screenTitleLayout.lines[i], 1054, 324 + i * screenTitleLayout.lineHeight + (1 - stE) * 12);
+      ctx.fillText(
+        screenTitleLayout.lines[i],
+        1054,
+        324 + i * screenTitleLayout.lineHeight + (1 - stE) * 12,
+      );
     }
 
     // Divider.
@@ -626,18 +644,36 @@
 
     // Right hand: rest -> wave -> point at the board -> cheer.
     var handR = { x: tx + 112, y: 706 + bob * 0.6 };
-    handR = mix(handR, { x: tx + 164 + Math.sin(t * 9.5) * 24, y: 522 + Math.cos(t * 9.5) * 6 + bob * 0.3 }, wWave);
-    handR = mix(handR, { x: tx + 236 + Math.sin(t * 2.4) * 4, y: 590 + Math.sin(t * 2.1) * 4 }, wPoint);
-    handR = mix(handR, { x: tx + 170 + Math.sin(t * 4.3) * 10, y: 506 + Math.sin(t * 3.0) * 8 }, wCheer);
+    handR = mix(
+      handR,
+      { x: tx + 164 + Math.sin(t * 9.5) * 24, y: 522 + Math.cos(t * 9.5) * 6 + bob * 0.3 },
+      wWave,
+    );
+    handR = mix(
+      handR,
+      { x: tx + 236 + Math.sin(t * 2.4) * 4, y: 590 + Math.sin(t * 2.1) * 4 },
+      wPoint,
+    );
+    handR = mix(
+      handR,
+      { x: tx + 170 + Math.sin(t * 4.3) * 10, y: 506 + Math.sin(t * 3.0) * 8 },
+      wCheer,
+    );
     // Left hand: rest -> hip -> raised cheer.
     var handL = { x: tx - 112, y: 706 + bob * 0.6 };
     handL = mix(handL, { x: tx - 106, y: 714 + bob * 0.3 }, wHip);
-    handL = mix(handL, { x: tx - 164 + Math.sin(t * 4.1 + 1) * 10, y: 536 + Math.sin(t * 3.2) * 8 }, wCheer);
+    handL = mix(
+      handL,
+      { x: tx - 164 + Math.sin(t * 4.1 + 1) * 10, y: 536 + Math.sin(t * 3.2) * 8 },
+      wCheer,
+    );
 
     // Blink and mouth.
     var ph = (t + 0.8) % 2.6;
     var blink = ph < 0.14 ? Math.sin((ph / 0.14) * Math.PI) : 0;
-    var talk = smooth(p, 0.18, 0.22) * (1 - smooth(p, 0.33, 0.38)) + smooth(p, 0.43, 0.47) * (1 - smooth(p, 0.54, 0.59)) * 0.8;
+    var talk =
+      smooth(p, 0.18, 0.22) * (1 - smooth(p, 0.33, 0.38)) +
+      smooth(p, 0.43, 0.47) * (1 - smooth(p, 0.54, 0.59)) * 0.8;
     var mouthOpen = talk * (0.35 + 0.65 * Math.abs(Math.sin(t * 12.5)));
     var lookX = wPoint * 8 + wCheer * 2;
     var lookY = -wPoint * 2 + Math.sin(t * 1.1) * 1.2;

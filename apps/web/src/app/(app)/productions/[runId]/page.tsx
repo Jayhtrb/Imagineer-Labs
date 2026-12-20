@@ -330,11 +330,10 @@ export default async function ProductionDetailPage({
                   ? "Unpriced (not $0)"
                   : "No usage yet"}
             </p>
-            <p className="mt-2 text-xs text-muted">
-              {cost.note}
-            </p>
+            <p className="mt-2 text-xs text-muted">{cost.note}</p>
             <p className="mt-1 text-xs text-subtle">
-              Actual provider-billed cost: not reported by the API Hub — shown as unknown, never zero.
+              Actual provider-billed cost: not reported by the API Hub — shown as unknown, never
+              zero.
             </p>
             <p className="mt-1 text-xs text-muted">
               {usage.tokensIn.toLocaleString("en-US")} input tokens ·{" "}
@@ -386,7 +385,7 @@ export default async function ProductionDetailPage({
             ) : (
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-xs">
-                  <thead className="text-subtle uppercase tracking-[0.12em]">
+                  <thead className="tracking-[0.12em] text-subtle uppercase">
                     <tr>
                       <th className="py-2 pr-3 font-semibold">Stage</th>
                       <th className="py-2 pr-3 font-semibold">Providers / models</th>
@@ -404,12 +403,17 @@ export default async function ProductionDetailPage({
                           {bucket.models.length > 0 ? ` · ${bucket.models.join(", ")}` : ""}
                         </td>
                         <td className="py-2 pr-3 text-muted">
-                          {bucket.tokensIn.toLocaleString("en-US")}+{bucket.tokensOut.toLocaleString("en-US")} tokens
-                          {bucket.characters > 0 ? ` · ${bucket.characters.toLocaleString("en-US")} chars` : ""}
+                          {bucket.tokensIn.toLocaleString("en-US")}+
+                          {bucket.tokensOut.toLocaleString("en-US")} tokens
+                          {bucket.characters > 0
+                            ? ` · ${bucket.characters.toLocaleString("en-US")} chars`
+                            : ""}
                           {bucket.images > 0 ? ` · ${bucket.images} images` : ""}
                         </td>
                         <td className="py-2 pr-3 text-muted">
-                          {bucket.knownCostUsd != null ? `$${bucket.knownCostUsd.toFixed(6)}` : "Unknown"}
+                          {bucket.knownCostUsd != null
+                            ? `$${bucket.knownCostUsd.toFixed(6)}`
+                            : "Unknown"}
                         </td>
                         <td className="py-2 text-muted">
                           {bucket.unpricedRecords === 0
@@ -423,9 +427,10 @@ export default async function ProductionDetailPage({
               </div>
             )}
             <p className="mt-3 text-xs text-subtle">
-              Known estimates are computed from configured API Hub model prices per usage record; unpriced
-              records are excluded and shown explicitly. Actual provider invoices are not available through
-              the API Hub, so estimated and actual are kept distinct. Never read an unknown total as $0.
+              Known estimates are computed from configured API Hub model prices per usage record;
+              unpriced records are excluded and shown explicitly. Actual provider invoices are not
+              available through the API Hub, so estimated and actual are kept distinct. Never read
+              an unknown total as $0.
             </p>
           </div>
         </div>

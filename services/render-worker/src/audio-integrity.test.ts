@@ -54,8 +54,7 @@ function buildWav(options: {
     let amplitude = 0;
     for (const tone of tones) {
       if (t >= tone.startSeconds && t < tone.endSeconds) {
-        amplitude =
-          (tone.amplitude ?? 0.25) * Math.sin(2 * Math.PI * (tone.frequency ?? 440) * t);
+        amplitude = (tone.amplitude ?? 0.25) * Math.sin(2 * Math.PI * (tone.frequency ?? 440) * t);
         break;
       }
     }
@@ -206,12 +205,8 @@ function narrationComposition(options: {
       role: voice.role ?? "voiceover",
       ...(voice.sceneId ? { sceneId: voice.sceneId } : {}),
       startFrame: Math.round(voice.startSeconds * FPS),
-      ...(voice.trimStartSeconds !== undefined
-        ? { trimStartSeconds: voice.trimStartSeconds }
-        : {}),
-      ...(voice.durationInFrames !== undefined
-        ? { durationInFrames: voice.durationInFrames }
-        : {}),
+      ...(voice.trimStartSeconds !== undefined ? { trimStartSeconds: voice.trimStartSeconds } : {}),
+      ...(voice.durationInFrames !== undefined ? { durationInFrames: voice.durationInFrames } : {}),
     });
   }
   if (options.music) {
@@ -495,7 +490,9 @@ describe.skipIf(!hasFfmpeg)("audio integrity (real ffmpeg fixtures)", () => {
     expect(errorCodes(result)).toContain("audio_stream_missing");
     expect(result.errors.filter((issue) => issue.code === "narration_missing")).toHaveLength(2);
     expect(result.audibleWindows).toEqual([]);
-    expect(result.intentionalSilences.some((silence) => silence.reason === "before_first_narration")).toBe(true);
+    expect(
+      result.intentionalSilences.some((silence) => silence.reason === "before_first_narration"),
+    ).toBe(true);
     expect(result.lastAudibleSeconds).toBeNull();
     expect(result.speechRmsDb).toBeNull();
     expect(result.coverageRatio).toBe(0);
@@ -738,7 +735,9 @@ describe.skipIf(!hasFfmpeg)("audio integrity (real ffmpeg fixtures)", () => {
       audioSeconds: 6,
       tones: [{ startSeconds: 0.3, endSeconds: 2.2 }],
     });
-    const voice = [{ id: "vo1", assetId: "vo1" as const, sceneId: "a", startSeconds: 0.3, durationMs: 1900 }];
+    const voice = [
+      { id: "vo1", assetId: "vo1" as const, sceneId: "a", startSeconds: 0.3, durationMs: 1900 },
+    ];
 
     // Caption ends with the voice asset window → no truncation.
     const matching = narrationComposition({

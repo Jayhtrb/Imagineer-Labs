@@ -4,12 +4,12 @@ The workspace can reclaim storage from the **Renders** page (`/renders`) without
 
 ## Where the option lives
 
-| Surface | What you can do |
-|---|---|
-| **Renders → Renders tab** (`/renders`) | Every non-active render row has **Delete → Confirm delete**. For finished renders it removes the MP4, poster and subtitles; for failed/canceled renders it removes the empty render record. |
+| Surface                                                    | What you can do                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Renders → Renders tab** (`/renders`)                     | Every non-active render row has **Delete → Confirm delete**. For finished renders it removes the MP4, poster and subtitles; for failed/canceled renders it removes the empty render record.                                                                                                                              |
 | **Renders → Storage cleanup tab** (`/renders?tab=storage`) | See every stored generated video/clip/frame with size, source, date and an **Open** link. Select individual items, a whole section, all items, or **Select older than 30 days**; then **Delete selected**. Per-item delete and a confirmation dialog show exactly what will be removed and how much space will be freed. |
-| **Cinematic Studio → Quick 2D Templates** | Its recent renders are browser jobs; they appear in **Storage cleanup** under *Studio clips* and can be deleted there. |
-| **Cinematic Scene Studio / Browser Studio / Productions** | Their stored clips appear in **Storage cleanup**; deleting a clip clears the studio version's clip/preview reference and drops matching production asset rows. Projects and scene specs remain and can be re-rendered. |
+| **Cinematic Studio → Quick 2D Templates**                  | Its recent renders are browser jobs; they appear in **Storage cleanup** under _Studio clips_ and can be deleted there.                                                                                                                                                                                                   |
+| **Cinematic Scene Studio / Browser Studio / Productions**  | Their stored clips appear in **Storage cleanup**; deleting a clip clears the studio version's clip/preview reference and drops matching production asset rows. Projects and scene specs remain and can be re-rendered.                                                                                                   |
 
 Only **workspace owners and admins** can delete media. Members can open Storage cleanup to see what is using space, but the selection and delete controls are read-only for them.
 

@@ -4,11 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createBrowserRenderJob } from "@/lib/browser-render/service";
 import { getBrowserRenderJobRows } from "@/lib/production/browser-jobs";
 import type { DB } from "@/lib/video/service";
-import {
-  buildBrowserStudioHtml,
-  type BrowserStudioSpec,
-  type StudioPackage,
-} from "./html";
+import { buildBrowserStudioHtml, type BrowserStudioSpec, type StudioPackage } from "./html";
 import { getBrowserStudioTemplate, BROWSER_STUDIO_TEMPLATES } from "./templates";
 import {
   BrowserStudioError,
@@ -24,9 +20,19 @@ import {
 
 export { sanitizeStudioText } from "./types";
 
-const PREVIEW_TIMEOUT_MS = clampInt(process.env.STUDIO_PREVIEW_TIMEOUT_MS, 120_000, 15_000, 600_000);
+const PREVIEW_TIMEOUT_MS = clampInt(
+  process.env.STUDIO_PREVIEW_TIMEOUT_MS,
+  120_000,
+  15_000,
+  600_000,
+);
 const CLIP_TIMEOUT_MS = clampInt(process.env.STUDIO_CLIP_TIMEOUT_MS, 600_000, 30_000, 1_800_000);
-const INSPECTION_TIMEOUT_MS = clampInt(process.env.STUDIO_INSPECTION_TIMEOUT_MS, 180_000, 20_000, 900_000);
+const INSPECTION_TIMEOUT_MS = clampInt(
+  process.env.STUDIO_INSPECTION_TIMEOUT_MS,
+  180_000,
+  20_000,
+  900_000,
+);
 const DEFAULT_WIDTH = 1920;
 const DEFAULT_HEIGHT = 1080;
 const DEFAULT_FPS = 30;
@@ -54,8 +60,13 @@ function asStudioFiles(value: unknown): { html: string; css: string; js: string 
 
 function asStudioPackages(value: unknown): StudioPackage[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is StudioPackage =>
-    item === "gsap" || item === "three" || item === "react" || item === "pixi" || item === "anime",
+  return value.filter(
+    (item): item is StudioPackage =>
+      item === "gsap" ||
+      item === "three" ||
+      item === "react" ||
+      item === "pixi" ||
+      item === "anime",
   );
 }
 
@@ -104,7 +115,8 @@ function toVersion(row: Record<string, unknown>): StudioVersionRow {
     duration_seconds: Number(row.duration_seconds ?? 6),
     frame_count: Number(row.frame_count ?? 180),
     preview_job_id: row.preview_job_id == null ? null : String(row.preview_job_id),
-    preview_storage_path: row.preview_storage_path == null ? null : String(row.preview_storage_path),
+    preview_storage_path:
+      row.preview_storage_path == null ? null : String(row.preview_storage_path),
     preview_status: (row.preview_status as StudioVersionRow["preview_status"]) ?? "none",
     diagnostics: row.diagnostics ? (asRecord(row.diagnostics) as StudioDiagnostics) : null,
     inspected_at: row.inspected_at == null ? null : String(row.inspected_at),
@@ -125,8 +137,19 @@ const PROJECT_COLUMNS =
 
 export function studioSpecForVersion(
   project: Pick<StudioProjectRow, "name">,
-  version: Pick<StudioVersionRow, "title" | "subtitle" | "duration_seconds" | "width" | "height" | "fps" | "packages" | "data">,
-  overrides: Partial<{ durationSeconds: number; width: number; height: number; fps: number; preview: boolean; title: string; subtitle: string }> = {},
+  version: Pick<
+    StudioVersionRow,
+    "title" | "subtitle" | "duration_seconds" | "width" | "height" | "fps" | "packages" | "data"
+  >,
+  overrides: Partial<{
+    durationSeconds: number;
+    width: number;
+    height: number;
+    fps: number;
+    preview: boolean;
+    title: string;
+    subtitle: string;
+  }> = {},
 ): BrowserStudioSpec {
   return {
     title: overrides.title ?? (version.title || project.name),
@@ -143,8 +166,27 @@ export function studioSpecForVersion(
 
 export function buildHtmlForStudioVersion(
   project: Pick<StudioProjectRow, "name">,
-  version: Pick<StudioVersionRow, "title" | "subtitle" | "duration_seconds" | "width" | "height" | "fps" | "packages" | "data" | "files">,
-  overrides: Partial<{ durationSeconds: number; width: number; height: number; fps: number; preview: boolean; title: string; subtitle: string }> = {},
+  version: Pick<
+    StudioVersionRow,
+    | "title"
+    | "subtitle"
+    | "duration_seconds"
+    | "width"
+    | "height"
+    | "fps"
+    | "packages"
+    | "data"
+    | "files"
+  >,
+  overrides: Partial<{
+    durationSeconds: number;
+    width: number;
+    height: number;
+    fps: number;
+    preview: boolean;
+    title: string;
+    subtitle: string;
+  }> = {},
 ): { html: string; htmlBytes: number; spec: BrowserStudioSpec; packages: StudioPackage[] } {
   const spec = studioSpecForVersion(project, version, overrides);
   const built = buildBrowserStudioHtml({ files: version.files, spec });
@@ -168,7 +210,8 @@ export async function listStudioProjects(db: DB, workspaceId: string): Promise<S
     .neq("status", "archived")
     .order("updated_at", { ascending: false })
     .limit(100);
-  if (error) throw new BrowserStudioError(`Could not list Browser Studio projects: ${error.message}`);
+  if (error)
+    throw new BrowserStudioError(`Could not list Browser Studio projects: ${error.message}`);
   return (data ?? []).map((row) => toProject(row as unknown as Record<string, unknown>));
 }
 
@@ -183,7 +226,8 @@ export async function getStudioProject(
     .eq("id", projectId)
     .eq("workspace_id", workspaceId)
     .maybeSingle();
-  if (error) throw new BrowserStudioError(`Could not load Browser Studio project: ${error.message}`);
+  if (error)
+    throw new BrowserStudioError(`Could not load Browser Studio project: ${error.message}`);
   if (!projectRow) return null;
   const project = toProject(projectRow as unknown as Record<string, unknown>);
   const { data: versionRows, error: versionError } = await db
@@ -195,8 +239,11 @@ export async function getStudioProject(
   if (versionError) {
     throw new BrowserStudioError(`Could not load Browser Studio versions: ${versionError.message}`);
   }
-  const versions = (versionRows ?? []).map((row) => toVersion(row as unknown as Record<string, unknown>));
-  const currentVersion = versions.find((v) => v.id === project.current_version_id) ?? versions[0] ?? null;
+  const versions = (versionRows ?? []).map((row) =>
+    toVersion(row as unknown as Record<string, unknown>),
+  );
+  const currentVersion =
+    versions.find((v) => v.id === project.current_version_id) ?? versions[0] ?? null;
   return { project, versions, currentVersion };
 }
 
@@ -211,7 +258,8 @@ export async function getStudioVersion(
     .eq("id", versionId)
     .eq("workspace_id", workspaceId)
     .maybeSingle();
-  if (error) throw new BrowserStudioError(`Could not load Browser Studio version: ${error.message}`);
+  if (error)
+    throw new BrowserStudioError(`Could not load Browser Studio version: ${error.message}`);
   if (!data) return null;
   const version = toVersion(data as unknown as Record<string, unknown>);
   const { data: projectRow, error: projectError } = await db
@@ -221,7 +269,10 @@ export async function getStudioVersion(
     .eq("workspace_id", workspaceId)
     .maybeSingle();
   if (projectError || !projectRow) {
-    if (projectError) throw new BrowserStudioError(`Could not load Browser Studio project: ${projectError.message}`);
+    if (projectError)
+      throw new BrowserStudioError(
+        `Could not load Browser Studio project: ${projectError.message}`,
+      );
     return null;
   }
   return { project: toProject(projectRow as unknown as Record<string, unknown>), version };
@@ -256,14 +307,23 @@ export async function getStudioProjectVersionHtml(
     project = found.project;
     version = found.version;
     if (input.projectId && found.version.project_id !== input.projectId) {
-      throw new BrowserStudioError("The Browser Studio version does not belong to the requested project.", false, "version_project_mismatch");
+      throw new BrowserStudioError(
+        "The Browser Studio version does not belong to the requested project.",
+        false,
+        "version_project_mismatch",
+      );
     }
   } else if (input.projectId) {
     const bundle = await getStudioProject(db, input.workspaceId, input.projectId);
     if (!bundle) return null;
     project = bundle.project;
     version = bundle.currentVersion;
-    if (!version) throw new BrowserStudioError("The Browser Studio project has no saved versions.", false, "no_version");
+    if (!version)
+      throw new BrowserStudioError(
+        "The Browser Studio project has no saved versions.",
+        false,
+        "no_version",
+      );
   } else {
     return null;
   }
@@ -276,7 +336,14 @@ export async function getStudioProjectVersionHtml(
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.subtitle !== undefined ? { subtitle: input.subtitle } : {}),
   });
-  return { project, version, html: built.html, htmlBytes: built.htmlBytes, spec: built.spec, packages: built.packages };
+  return {
+    project,
+    version,
+    html: built.html,
+    htmlBytes: built.htmlBytes,
+    spec: built.spec,
+    packages: built.packages,
+  };
 }
 
 export async function listLatestAgentRuns(
@@ -287,7 +354,9 @@ export async function listLatestAgentRuns(
 ): Promise<StudioAgentRunRow[]> {
   const { data, error } = await db
     .from("browser_studio_agent_runs")
-    .select("id, project_id, workspace_id, version_id, mode, status, prompt, report, model, provider, attempts, usage, cost_usd, error, created_at, finished_at")
+    .select(
+      "id, project_id, workspace_id, version_id, mode, status, prompt, report, model, provider, attempts, usage, cost_usd, error, created_at, finished_at",
+    )
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId)
     .order("created_at", { ascending: false })
@@ -296,7 +365,7 @@ export async function listLatestAgentRuns(
   return (data ?? []).map((row) => ({
     ...(row as unknown as StudioAgentRunRow),
     usage: Array.isArray((row as unknown as { usage?: unknown }).usage)
-      ? ((row as unknown as { usage: unknown[] }).usage)
+      ? (row as unknown as { usage: unknown[] }).usage
       : [],
   }));
 }
@@ -309,7 +378,13 @@ export async function waitForBrowserJob(
   db: DB,
   jobId: string,
   timeoutMs: number,
-): Promise<{ status: string; storagePath: string | null; error: string | null; mediaProbe: Record<string, unknown>; progress: number }> {
+): Promise<{
+  status: string;
+  storagePath: string | null;
+  error: string | null;
+  mediaProbe: Record<string, unknown>;
+  progress: number;
+}> {
   const deadline = Date.now() + timeoutMs;
   let lastStatus = "queued";
   while (Date.now() < deadline) {
@@ -346,9 +421,16 @@ export async function waitForBrowserJob(
 export async function queueStudioPreview(
   db: DB,
   input: { workspaceId: string; versionId: string; timeoutMs?: number; wait?: boolean },
-): Promise<{ jobId: string; status: string; diagnostics: StudioDiagnostics | null; storagePath: string | null; version: StudioVersionRow | null }> {
+): Promise<{
+  jobId: string;
+  status: string;
+  diagnostics: StudioDiagnostics | null;
+  storagePath: string | null;
+  version: StudioVersionRow | null;
+}> {
   const found = await getStudioVersion(db, input.workspaceId, input.versionId);
-  if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
+  if (!found)
+    throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
   const { project, version } = found;
   const built = buildHtmlForStudioVersion(project, version, { preview: false });
   const job = await createBrowserRenderJob(db, {
@@ -362,11 +444,22 @@ export async function queueStudioPreview(
   });
   await db
     .from("browser_studio_versions")
-    .update({ preview_job_id: job.id, preview_status: "queued", diagnostics: null, preview_storage_path: null })
+    .update({
+      preview_job_id: job.id,
+      preview_status: "queued",
+      diagnostics: null,
+      preview_storage_path: null,
+    })
     .eq("id", version.id)
     .eq("workspace_id", input.workspaceId);
   if (input.wait === false) {
-    return { jobId: job.id, status: "queued", diagnostics: null, storagePath: null, version: { ...version, preview_job_id: job.id, preview_status: "queued" } };
+    return {
+      jobId: job.id,
+      status: "queued",
+      diagnostics: null,
+      storagePath: null,
+      version: { ...version, preview_job_id: job.id, preview_status: "queued" },
+    };
   }
   const completed = await waitForBrowserJob(db, job.id, input.timeoutMs ?? PREVIEW_TIMEOUT_MS);
   const diagnostics: StudioDiagnostics = {
@@ -380,15 +473,32 @@ export async function queueStudioPreview(
       preview_job_id: job.id,
       preview_status: "done",
       preview_storage_path: completed.storagePath ?? null,
-      diagnostics: sanitizeJsonValue(diagnostics) as unknown as import("@/lib/supabase/database.types").Json,
+      diagnostics: sanitizeJsonValue(
+        diagnostics,
+      ) as unknown as import("@/lib/supabase/database.types").Json,
       inspected_at: new Date().toISOString(),
     })
     .eq("id", version.id)
     .eq("workspace_id", input.workspaceId)
     .select(VERSION_COLUMNS)
     .maybeSingle();
-  const fresh = updated.data ? toVersion(updated.data as unknown as Record<string, unknown>) : { ...version, preview_job_id: job.id, preview_status: "done" as const, preview_storage_path: completed.storagePath, diagnostics, inspected_at: new Date().toISOString() };
-  return { jobId: job.id, status: "done", diagnostics, storagePath: completed.storagePath, version: fresh };
+  const fresh = updated.data
+    ? toVersion(updated.data as unknown as Record<string, unknown>)
+    : {
+        ...version,
+        preview_job_id: job.id,
+        preview_status: "done" as const,
+        preview_storage_path: completed.storagePath,
+        diagnostics,
+        inspected_at: new Date().toISOString(),
+      };
+  return {
+    jobId: job.id,
+    status: "done",
+    diagnostics,
+    storagePath: completed.storagePath,
+    version: fresh,
+  };
 }
 
 /**
@@ -399,9 +509,16 @@ export async function queueStudioPreview(
 export async function queueStudioInspection(
   db: DB,
   input: { workspaceId: string; versionId: string; timeoutMs?: number; wait?: boolean },
-): Promise<{ jobId: string; status: string; diagnostics: StudioDiagnostics | null; storagePath: string | null; version: StudioVersionRow | null }> {
+): Promise<{
+  jobId: string;
+  status: string;
+  diagnostics: StudioDiagnostics | null;
+  storagePath: string | null;
+  version: StudioVersionRow | null;
+}> {
   const found = await getStudioVersion(db, input.workspaceId, input.versionId);
-  if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
+  if (!found)
+    throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
   const { project, version } = found;
   const built = buildHtmlForStudioVersion(project, version, { preview: false });
   const job = await createBrowserRenderJob(db, {
@@ -415,14 +532,27 @@ export async function queueStudioInspection(
   });
   await db
     .from("browser_studio_versions")
-    .update({ preview_job_id: job.id, preview_status: "queued", diagnostics: null, preview_storage_path: null })
+    .update({
+      preview_job_id: job.id,
+      preview_status: "queued",
+      diagnostics: null,
+      preview_storage_path: null,
+    })
     .eq("id", version.id)
     .eq("workspace_id", input.workspaceId);
   if (input.wait === false) {
-    return { jobId: job.id, status: "queued", diagnostics: null, storagePath: null, version: { ...version, preview_job_id: job.id, preview_status: "queued" } };
+    return {
+      jobId: job.id,
+      status: "queued",
+      diagnostics: null,
+      storagePath: null,
+      version: { ...version, preview_job_id: job.id, preview_status: "queued" },
+    };
   }
   const completed = await waitForBrowserJob(db, job.id, input.timeoutMs ?? INSPECTION_TIMEOUT_MS);
-  const storagePaths = ((completed.mediaProbe.frames as Array<Record<string, unknown>> | undefined) ?? [])
+  const storagePaths = (
+    (completed.mediaProbe.frames as Array<Record<string, unknown>> | undefined) ?? []
+  )
     .map((frame) => (typeof frame.storagePath === "string" ? frame.storagePath : null))
     .filter((value): value is string => Boolean(value));
   const diagnostics: StudioDiagnostics = {
@@ -437,7 +567,9 @@ export async function queueStudioInspection(
       preview_job_id: job.id,
       preview_status: "done",
       preview_storage_path: completed.storagePath ?? null,
-      diagnostics: sanitizeJsonValue(diagnostics) as unknown as import("@/lib/supabase/database.types").Json,
+      diagnostics: sanitizeJsonValue(
+        diagnostics,
+      ) as unknown as import("@/lib/supabase/database.types").Json,
       inspected_at: new Date().toISOString(),
     })
     .eq("id", version.id)
@@ -446,8 +578,21 @@ export async function queueStudioInspection(
     .maybeSingle();
   const fresh = updated.data
     ? toVersion(updated.data as unknown as Record<string, unknown>)
-    : { ...version, preview_job_id: job.id, preview_status: "done" as const, preview_storage_path: completed.storagePath, diagnostics, inspected_at: new Date().toISOString() };
-  return { jobId: job.id, status: "done", diagnostics, storagePath: completed.storagePath, version: fresh };
+    : {
+        ...version,
+        preview_job_id: job.id,
+        preview_status: "done" as const,
+        preview_storage_path: completed.storagePath,
+        diagnostics,
+        inspected_at: new Date().toISOString(),
+      };
+  return {
+    jobId: job.id,
+    status: "done",
+    diagnostics,
+    storagePath: completed.storagePath,
+    version: fresh,
+  };
 }
 
 /**
@@ -459,9 +604,15 @@ export async function queueStudioInspection(
 export async function inspectStudioVersion(
   db: DB,
   input: { workspaceId: string; versionId: string; force?: boolean; timeoutMs?: number },
-): Promise<{ version: StudioVersionRow; diagnostics: StudioDiagnostics; storagePath: string | null; jobId: string | null }> {
+): Promise<{
+  version: StudioVersionRow;
+  diagnostics: StudioDiagnostics;
+  storagePath: string | null;
+  jobId: string | null;
+}> {
   const found = await getStudioVersion(db, input.workspaceId, input.versionId);
-  if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
+  if (!found)
+    throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
   const { version } = found;
   const existingDiagnostics = version.diagnostics as StudioDiagnostics | null;
   const existingDone =
@@ -497,9 +648,15 @@ export async function inspectStudioVersion(
 export async function renderStudioVersionClip(
   db: DB,
   input: { workspaceId: string; versionId: string; timeoutMs?: number; force?: boolean },
-): Promise<{ version: StudioVersionRow; storagePath: string; mediaProbe: Record<string, unknown>; jobId: string }> {
+): Promise<{
+  version: StudioVersionRow;
+  storagePath: string;
+  mediaProbe: Record<string, unknown>;
+  jobId: string;
+}> {
   const found = await getStudioVersion(db, input.workspaceId, input.versionId);
-  if (!found) throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
+  if (!found)
+    throw new BrowserStudioError("Browser Studio version not found.", false, "version_not_found");
   const { project, version } = found;
   if (
     !input.force &&
@@ -528,7 +685,12 @@ export async function renderStudioVersionClip(
   });
   await db
     .from("browser_studio_versions")
-    .update({ render_job_id: job.id, clip_status: "queued", clip_storage_path: null, clip_media_probe: null })
+    .update({
+      render_job_id: job.id,
+      clip_status: "queued",
+      clip_storage_path: null,
+      clip_media_probe: null,
+    })
     .eq("id", version.id)
     .eq("workspace_id", input.workspaceId);
   let completed;
@@ -556,7 +718,10 @@ export async function renderStudioVersionClip(
   if (!valid) {
     await db
       .from("browser_studio_versions")
-      .update({ clip_status: "failed", clip_media_probe: probe as unknown as import("@/lib/supabase/database.types").Json })
+      .update({
+        clip_status: "failed",
+        clip_media_probe: probe as unknown as import("@/lib/supabase/database.types").Json,
+      })
       .eq("id", version.id)
       .eq("workspace_id", input.workspaceId);
     throw new BrowserStudioError(
@@ -578,7 +743,15 @@ export async function renderStudioVersionClip(
     .select(VERSION_COLUMNS)
     .maybeSingle();
   return {
-    version: updated.data ? toVersion(updated.data as unknown as Record<string, unknown>) : { ...version, render_job_id: job.id, clip_status: "done", clip_storage_path: completed.storagePath, clip_media_probe: probe },
+    version: updated.data
+      ? toVersion(updated.data as unknown as Record<string, unknown>)
+      : {
+          ...version,
+          render_job_id: job.id,
+          clip_status: "done",
+          clip_storage_path: completed.storagePath,
+          clip_media_probe: probe,
+        },
     storagePath: completed.storagePath!,
     mediaProbe: probe,
     jobId: job.id,
@@ -623,15 +796,22 @@ export async function createStudioVersion(
   input: CreateStudioVersionInput,
 ): Promise<StudioVersionRow> {
   const bundle = await getStudioProject(db, input.workspaceId, input.projectId);
-  if (!bundle) throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
+  if (!bundle)
+    throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
   const parent = input.parentVersionId
-    ? bundle.versions.find((v) => v.id === input.parentVersionId) ?? null
+    ? (bundle.versions.find((v) => v.id === input.parentVersionId) ?? null)
     : bundle.currentVersion;
   if (input.parentVersionId && !parent) {
-    throw new BrowserStudioError("The parent Browser Studio version was not found.", false, "parent_not_found");
+    throw new BrowserStudioError(
+      "The parent Browser Studio version was not found.",
+      false,
+      "parent_not_found",
+    );
   }
   const base = parent ?? null;
-  const template = bundle.project.template_id ? getBrowserStudioTemplate(bundle.project.template_id) : undefined;
+  const template = bundle.project.template_id
+    ? getBrowserStudioTemplate(bundle.project.template_id)
+    : undefined;
   const packagesRaw = input.packages ?? base?.packages ?? template?.packages ?? [];
   const packages = asStudioPackages(packagesRaw).filter((p): p is StudioPackage =>
     ["gsap", "three", "react"].includes(p),
@@ -697,7 +877,10 @@ export async function createStudioVersion(
     })
     .select(VERSION_COLUMNS)
     .single();
-  if (error || !row) throw new BrowserStudioError(`Could not create the Browser Studio version: ${error?.message ?? "unknown error"}`);
+  if (error || !row)
+    throw new BrowserStudioError(
+      `Could not create the Browser Studio version: ${error?.message ?? "unknown error"}`,
+    );
   const version = toVersion(row as unknown as Record<string, unknown>);
   const { error: projectError } = await db
     .from("browser_studio_projects")
@@ -708,10 +891,15 @@ export async function createStudioVersion(
     })
     .eq("id", input.projectId)
     .eq("workspace_id", input.workspaceId);
-  if (projectError) throw new BrowserStudioError(`Could not update the project: ${projectError.message}`);
+  if (projectError)
+    throw new BrowserStudioError(`Could not update the project: ${projectError.message}`);
   if (input.queuePreview !== false) {
     try {
-      await queueStudioPreview(db, { workspaceId: input.workspaceId, versionId: version.id, wait: false });
+      await queueStudioPreview(db, {
+        workspaceId: input.workspaceId,
+        versionId: version.id,
+        wait: false,
+      });
       return (await getStudioVersion(db, input.workspaceId, version.id))?.version ?? version;
     } catch (error) {
       // The version is saved; a preview queue failure must not lose the edit.
@@ -739,13 +927,25 @@ export async function createStudioProjectFromTemplate(
   },
 ): Promise<{ projectId: string; versionId: string; versionNumber: number }> {
   const template = getBrowserStudioTemplate(input.templateId);
-  if (!template) throw new BrowserStudioError(`Unknown Browser Studio template "${input.templateId}".`, false, "unknown_template");
+  if (!template)
+    throw new BrowserStudioError(
+      `Unknown Browser Studio template "${input.templateId}".`,
+      false,
+      "unknown_template",
+    );
   const name = sanitizeStudioText(input.name).trim().slice(0, 120) || template.defaultTitle;
-  const duration = clampNumber(input.durationSeconds ?? template.defaultDurationSeconds, template.defaultDurationSeconds, 0.5, 600);
+  const duration = clampNumber(
+    input.durationSeconds ?? template.defaultDurationSeconds,
+    template.defaultDurationSeconds,
+    0.5,
+    600,
+  );
   const title = input.title?.trim().slice(0, 160) || name;
   const subtitle = input.subtitle?.trim().slice(0, 300) ?? template.defaultSubtitle;
   const data = Object.fromEntries(
-    Object.entries(input.data ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    Object.entries(input.data ?? {}).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
   );
   const files = template.build({
     title,
@@ -782,12 +982,18 @@ export async function createStudioProjectFromTemplate(
       template_id: template.id,
       control_mode: "ai",
       status: "draft",
-      metadata: { createdFrom: "template", templateId: template.id } as unknown as import("@/lib/supabase/database.types").Json,
+      metadata: {
+        createdFrom: "template",
+        templateId: template.id,
+      } as unknown as import("@/lib/supabase/database.types").Json,
       created_by: input.userId,
     })
     .select("id")
     .single();
-  if (error || !projectRow) throw new BrowserStudioError(`Could not create the Browser Studio project: ${error?.message ?? "unknown error"}`);
+  if (error || !projectRow)
+    throw new BrowserStudioError(
+      `Could not create the Browser Studio project: ${error?.message ?? "unknown error"}`,
+    );
   const projectId = String(projectRow.id);
   const version = await createStudioVersion(db, {
     workspaceId: input.workspaceId,
@@ -829,7 +1035,16 @@ export async function createFreshStudioProject(
   const duration = clampNumber(input.durationSeconds ?? 6, 6, 0.5, 600);
   buildBrowserStudioHtml({
     files,
-    spec: { title: name, durationSeconds: duration, width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT, fps: DEFAULT_FPS, packages: [], preview: false, data: {} },
+    spec: {
+      title: name,
+      durationSeconds: duration,
+      width: DEFAULT_WIDTH,
+      height: DEFAULT_HEIGHT,
+      fps: DEFAULT_FPS,
+      packages: [],
+      preview: false,
+      data: {},
+    },
   });
   const { data: projectRow, error } = await db
     .from("browser_studio_projects")
@@ -842,12 +1057,17 @@ export async function createFreshStudioProject(
       template_id: null,
       control_mode: "manual",
       status: "draft",
-      metadata: { createdFrom: "manual" } as unknown as import("@/lib/supabase/database.types").Json,
+      metadata: {
+        createdFrom: "manual",
+      } as unknown as import("@/lib/supabase/database.types").Json,
       created_by: input.userId,
     })
     .select("id")
     .single();
-  if (error || !projectRow) throw new BrowserStudioError(`Could not create the Browser Studio project: ${error?.message ?? "unknown error"}`);
+  if (error || !projectRow)
+    throw new BrowserStudioError(
+      `Could not create the Browser Studio project: ${error?.message ?? "unknown error"}`,
+    );
   const projectId = String(projectRow.id);
   const version = await createStudioVersion(db, {
     workspaceId: input.workspaceId,
@@ -898,7 +1118,10 @@ export async function setStudioControlMode(
     .update({ control_mode: input.mode })
     .eq("id", input.projectId)
     .eq("workspace_id", input.workspaceId);
-  if (error) throw new BrowserStudioError(`Could not change the Browser Studio control mode: ${error.message}`);
+  if (error)
+    throw new BrowserStudioError(
+      `Could not change the Browser Studio control mode: ${error.message}`,
+    );
 }
 
 export async function duplicateStudioProject(
@@ -906,7 +1129,8 @@ export async function duplicateStudioProject(
   input: { workspaceId: string; userId: string; projectId: string },
 ): Promise<{ projectId: string; versionId: string | null }> {
   const bundle = await getStudioProject(db, input.workspaceId, input.projectId);
-  if (!bundle) throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
+  if (!bundle)
+    throw new BrowserStudioError("Browser Studio project not found.", false, "project_not_found");
   const name = sanitizeStudioText(`${bundle.project.name} (copy)`).slice(0, 120);
   const { data: projectRow, error } = await db
     .from("browser_studio_projects")
@@ -919,12 +1143,18 @@ export async function duplicateStudioProject(
       template_id: bundle.project.template_id,
       control_mode: bundle.project.control_mode,
       status: "draft",
-      metadata: { ...bundle.project.metadata, copiedFromProjectId: bundle.project.id } as unknown as import("@/lib/supabase/database.types").Json,
+      metadata: {
+        ...bundle.project.metadata,
+        copiedFromProjectId: bundle.project.id,
+      } as unknown as import("@/lib/supabase/database.types").Json,
       created_by: input.userId,
     })
     .select("id")
     .single();
-  if (error || !projectRow) throw new BrowserStudioError(`Could not duplicate the Browser Studio project: ${error?.message ?? "unknown error"}`);
+  if (error || !projectRow)
+    throw new BrowserStudioError(
+      `Could not duplicate the Browser Studio project: ${error?.message ?? "unknown error"}`,
+    );
   const newProjectId = String(projectRow.id);
   const sorted = [...bundle.versions].sort((a, b) => a.version_number - b.version_number);
   const idMap = new Map<string, string>();
@@ -938,7 +1168,9 @@ export async function duplicateStudioProject(
         version_number: version.version_number,
         label: version.label,
         source: version.source,
-        parent_version_id: version.parent_version_id ? idMap.get(version.parent_version_id) ?? null : null,
+        parent_version_id: version.parent_version_id
+          ? (idMap.get(version.parent_version_id) ?? null)
+          : null,
         title: version.title,
         subtitle: version.subtitle,
         files: version.files as unknown as import("@/lib/supabase/database.types").Json,
@@ -956,7 +1188,9 @@ export async function duplicateStudioProject(
       .select("id")
       .single();
     if (versionError || !row) {
-      throw new BrowserStudioError(`Could not duplicate the Browser Studio version: ${versionError?.message ?? "unknown error"}`);
+      throw new BrowserStudioError(
+        `Could not duplicate the Browser Studio version: ${versionError?.message ?? "unknown error"}`,
+      );
     }
     idMap.set(version.id, String(row.id));
     if (version.id === bundle.currentVersion?.id) currentVersionId = String(row.id);
@@ -984,7 +1218,11 @@ export async function getStudioSignedUrl(
 }
 
 function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 export { PREVIEW_TIMEOUT_MS, CLIP_TIMEOUT_MS, randomUUID };

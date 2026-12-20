@@ -66,7 +66,8 @@ async function buildThree() {
     logLevel: "warning",
   });
   const output = result.outputFiles[0].text;
-  if (!/\bvar THREE\s*=/.test(output)) throw new Error("Three bundle does not declare global THREE");
+  if (!/\bvar THREE\s*=/.test(output))
+    throw new Error("Three bundle does not declare global THREE");
   writeFileSync(join(VENDOR, "three/three.global.min.js"), output);
   const chars = writeRuntimeModule("three-runtime.ts", "THREE_RUNTIME_JS", output, [
     `// Three.js ${THREE_VERSION} (MIT) — IIFE build exposing window.THREE.`,
@@ -116,7 +117,8 @@ async function buildReact() {
 async function buildPixi() {
   const version = JSON.parse(readFileSync(join(VENDOR, "pixi/package.json"), "utf8")).version;
   const source = readFileSync(join(VENDOR, "pixi/pixi.min.js"), "utf8");
-  if (!/\bvar PIXI\s*=/.test(source)) throw new Error("PixiJS browser bundle does not declare global PIXI");
+  if (!/\bvar PIXI\s*=/.test(source))
+    throw new Error("PixiJS browser bundle does not declare global PIXI");
   const banner =
     `/*! PixiJS ${version} (MIT) — browser UMD build for Imagineer Browser Studio (window.PIXI). ` +
     `Source: vendor/studio/pixi/pixi.min.js, license: vendor/studio/pixi/LICENSE. */\n`;
@@ -134,7 +136,9 @@ async function buildAnime() {
   const version = JSON.parse(readFileSync(join(VENDOR, "anime/package.json"), "utf8")).version;
   const source = readFileSync(join(VENDOR, "anime/anime.umd.min.js"), "utf8");
   if (!source.includes("anime={}") || !source.includes("createTimeline")) {
-    throw new Error("Anime.js UMD bundle is missing its global anime object or createTimeline export");
+    throw new Error(
+      "Anime.js UMD bundle is missing its global anime object or createTimeline export",
+    );
   }
   const output = source;
   writeFileSync(join(VENDOR, "anime/anime.global.min.js"), output);

@@ -9,7 +9,9 @@ body {
   --teal: #1b998b;
   --yellow: #ffd54a;
   --blue: #3d6fe0;
-  --hand: "Bradley Hand", "Chalkboard SE", "Noteworthy", "Comic Sans MS", "Segoe Print", "Marker Felt", cursive;
+  --hand:
+    "Bradley Hand", "Chalkboard SE", "Noteworthy", "Comic Sans MS", "Segoe Print", "Marker Felt",
+    cursive;
   --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   position: absolute;
   left: 50%;
@@ -21,8 +23,7 @@ body {
   overflow: hidden;
   background:
     radial-gradient(circle at 88% 6%, rgba(27, 153, 139, 0.09), rgba(27, 153, 139, 0) 42%),
-    radial-gradient(circle at 5% 97%, rgba(228, 87, 46, 0.08), rgba(228, 87, 46, 0) 40%),
-    #f7f1e5;
+    radial-gradient(circle at 5% 97%, rgba(228, 87, 46, 0.08), rgba(228, 87, 46, 0) 40%), #f7f1e5;
   color: var(--ink);
   font-family: var(--hand);
   -webkit-font-smoothing: antialiased;
