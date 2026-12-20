@@ -73,8 +73,8 @@ Playwright (Apache-2.0), FFmpeg (LGPL/GPL depending on build), Supabase client (
 - **Project:** https://github.com/doorlessai/explainer-video
 - **Commit:** `47369c4ae24036b039a5edf14ee260b03a516355`
 - **Copyright:** © 2026 Crazy Mei
-- **Licence:** MIT — full text: `vendor/batch2/explainer-video/LICENSE`
-- **How used:** The deterministic runtime (`core/runtime/*.js`), all 132 style templates (`styles/*/style.json`, `STYLE.md`, `demo/index.html`) and a minimal `three` 0.170.0 runtime (MIT, `build/three.module.js` plus `RoundedBoxGeometry`, `BufferGeometryUtils`, `MarchingCubes`) are vendored under `vendor/batch2/explainer-video`. The browser-renderer worker serves them over loopback HTTP for the duration of one job and drives the demos' native `window.seekTo(seconds)` capture protocol; the `/explainer` gallery previews them through a same-origin allowlisted route. Upstream files are otherwise unchanged. Not vendored: the upstream Playwright CLI renderer, MCP server, gallery scripts, docs/README assets and generated output media. See `vendor/batch2/NOTICE.md`.
+- **Licence:** MIT — full text: `apps/web/vendor/batch2/explainer-video/LICENSE`
+- **How used:** The deterministic runtime (`core/runtime/*.js`), all 132 style templates (`styles/*/style.json`, `STYLE.md`, `demo/index.html`) and a minimal `three` 0.170.0 runtime (MIT, `build/three.module.js` plus `RoundedBoxGeometry`, `BufferGeometryUtils`, `MarchingCubes`) are vendored under `apps/web/vendor/batch2/explainer-video`. The browser-renderer worker serves them over loopback HTTP for the duration of one job and drives the demos' native `window.seekTo(seconds)` capture protocol; the `/explainer` gallery previews them through a same-origin allowlisted route. Upstream files are otherwise unchanged. Not vendored: the upstream Playwright CLI renderer, MCP server, gallery scripts, docs/README assets and generated output media. See `vendor/batch2/NOTICE.md`.
 
 ## Batch 2 — Rigby2D (vendored CLI/core/MCP source)
 

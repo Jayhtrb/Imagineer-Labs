@@ -14,6 +14,12 @@ const nextConfig: NextConfig = {
     // Image uploads to the asset library (20 MB per file, plus form overhead).
     serverActions: { bodySizeLimit: "21mb" },
   },
+  // Explainer Video is read from disk at request time (style gallery, preview
+  // routes, explainer.video scene HTML). Include the vendored library in every
+  // server bundle so it is available on Vercel/serverless hosts.
+  outputFileTracingIncludes: {
+    "/*": ["./vendor/batch2/explainer-video/**/*"],
+  },
   transpilePackages: [
     "@imagineer/shared",
     "@imagineer/providers",

@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 /**
  * Explainer Video template library (doorlessai/explainer-video, MIT).
  *
- * The 132 styles are vendored under vendor/batch2/explainer-video. This module
+ * The 132 styles are vendored under apps/web/vendor/batch2/explainer-video. This module
  * reads their metadata and builds the render-job marker documents; the browser
  * renderer worker serves the same vendored runtime over loopback HTTP during a
  * render (no CDN / GitHub Pages dependency).
@@ -55,14 +55,15 @@ export function explainerVideoRoot(): string {
   if (override && existsSync(join(override, "styles"))) return resolve(override);
   const candidates = [
     join(process.cwd(), "vendor", "batch2", "explainer-video"),
-    join(process.cwd(), "..", "..", "vendor", "batch2", "explainer-video"),
+    join(process.cwd(), "apps", "web", "vendor", "batch2", "explainer-video"),
     join(process.cwd(), "..", "vendor", "batch2", "explainer-video"),
-    join(process.cwd(), "..", "..", "..", "vendor", "batch2", "explainer-video"),
+    join(process.cwd(), "..", "..", "apps", "web", "vendor", "batch2", "explainer-video"),
+    join(process.cwd(), "..", "..", "vendor", "batch2", "explainer-video"),
   ];
   for (const candidate of candidates) {
     if (existsSync(join(candidate, "styles"))) return resolve(candidate);
   }
-  return resolve(candidates[1]!);
+  return resolve(candidates[0]!);
 }
 
 export function explainerStylesAvailable(): boolean {

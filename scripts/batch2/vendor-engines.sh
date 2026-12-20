@@ -11,6 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VENDOR="$ROOT/vendor/batch2"
+EXPLAINER_VENDOR="$ROOT/apps/web/vendor/batch2/explainer-video"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -30,27 +31,27 @@ echo "→ fetching three@$THREE_VERSION"
 curl -fsSL -o "$TMP/three.tgz" "https://registry.npmjs.org/three/-/three-${THREE_VERSION}.tgz"
 tar -xzf "$TMP/three.tgz" -C "$TMP"
 
-rm -rf "$VENDOR/explainer-video" "$VENDOR/rigby2d"
-mkdir -p "$VENDOR/explainer-video/core/runtime" "$VENDOR/explainer-video/styles"
-cp "$TMP/explainer-video/LICENSE" "$TMP/explainer-video/package.json" "$VENDOR/explainer-video/"
-cp "$TMP"/explainer-video/core/runtime/*.js "$VENDOR/explainer-video/core/runtime/"
+rm -rf "$EXPLAINER_VENDOR" "$VENDOR/rigby2d"
+mkdir -p "$EXPLAINER_VENDOR/core/runtime" "$EXPLAINER_VENDOR/styles"
+cp "$TMP/explainer-video/LICENSE" "$TMP/explainer-video/package.json" "$EXPLAINER_VENDOR/"
+cp "$TMP"/explainer-video/core/runtime/*.js "$EXPLAINER_VENDOR/core/runtime/"
 for d in "$TMP"/explainer-video/styles/*/; do
   name="$(basename "$d")"
   [ -f "$d/style.json" ] || continue
-  mkdir -p "$VENDOR/explainer-video/styles/$name/demo"
-  cp "$d/style.json" "$VENDOR/explainer-video/styles/$name/style.json"
-  [ -f "$d/STYLE.md" ] && cp "$d/STYLE.md" "$VENDOR/explainer-video/styles/$name/STYLE.md"
-  cp "$d/demo/index.html" "$VENDOR/explainer-video/styles/$name/demo/index.html"
+  mkdir -p "$EXPLAINER_VENDOR/styles/$name/demo"
+  cp "$d/style.json" "$EXPLAINER_VENDOR/styles/$name/style.json"
+  [ -f "$d/STYLE.md" ] && cp "$d/STYLE.md" "$EXPLAINER_VENDOR/styles/$name/STYLE.md"
+  cp "$d/demo/index.html" "$EXPLAINER_VENDOR/styles/$name/demo/index.html"
 done
-mkdir -p "$VENDOR/explainer-video/node_modules/three/build" \
-  "$VENDOR/explainer-video/node_modules/three/examples/jsm/geometries" \
-  "$VENDOR/explainer-video/node_modules/three/examples/jsm/utils" \
-  "$VENDOR/explainer-video/node_modules/three/examples/jsm/objects"
-cp "$TMP/package/build/three.module.js" "$VENDOR/explainer-video/node_modules/three/build/three.module.js"
-cp "$TMP/package/LICENSE" "$TMP/package/package.json" "$VENDOR/explainer-video/node_modules/three/"
-cp "$TMP/package/examples/jsm/geometries/RoundedBoxGeometry.js" "$VENDOR/explainer-video/node_modules/three/examples/jsm/geometries/"
-cp "$TMP/package/examples/jsm/utils/BufferGeometryUtils.js" "$VENDOR/explainer-video/node_modules/three/examples/jsm/utils/"
-cp "$TMP/package/examples/jsm/objects/MarchingCubes.js" "$VENDOR/explainer-video/node_modules/three/examples/jsm/objects/"
+mkdir -p "$EXPLAINER_VENDOR/node_modules/three/build" \
+  "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/geometries" \
+  "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/utils" \
+  "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/objects"
+cp "$TMP/package/build/three.module.js" "$EXPLAINER_VENDOR/node_modules/three/build/three.module.js"
+cp "$TMP/package/LICENSE" "$TMP/package/package.json" "$EXPLAINER_VENDOR/node_modules/three/"
+cp "$TMP/package/examples/jsm/geometries/RoundedBoxGeometry.js" "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/geometries/"
+cp "$TMP/package/examples/jsm/utils/BufferGeometryUtils.js" "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/utils/"
+cp "$TMP/package/examples/jsm/objects/MarchingCubes.js" "$EXPLAINER_VENDOR/node_modules/three/examples/jsm/objects/"
 
 # Rigby2D: CLI/core/MCP/editor source only. Demos (branding/) are NOT copied.
 mkdir -p "$VENDOR/rigby2d/src"
@@ -68,5 +69,5 @@ cp "$TMP/rigby2d/package.json" "$TMP/rigby2d/LICENSE-MIT" "$TMP/rigby2d/LICENSE-
   "$TMP/rigby2d/README.md" "$TMP/rigby2d/TRADEMARKS.md" "$VENDOR/rigby2d/"
 cp "$TMP/rigby2d/branding/DEMO-LICENSE.md" "$VENDOR/rigby2d/DEMO-LICENSE.md"
 
-echo "✓ vendored: $(du -sh "$VENDOR/explainer-video" | cut -f1) explainer-video, $(du -sh "$VENDOR/rigby2d" | cut -f1) rigby2d"
+echo "✓ vendored: $(du -sh "$EXPLAINER_VENDOR" | cut -f1) explainer-video, $(du -sh "$VENDOR/rigby2d" | cut -f1) rigby2d"
 echo "Run bash scripts/setup-batch2.sh to verify."

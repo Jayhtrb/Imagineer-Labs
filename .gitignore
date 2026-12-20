@@ -50,3 +50,8 @@ apps/web/public/monaco/
 .tools/
 .venv-agent/
 .venv-batch1/
+
+# Explainer Video's minimal vendored three.js runtime lives under node_modules/
+# upstream; keep the other node_modules rules for everything else.
+!apps/web/vendor/batch2/explainer-video/node_modules/
+!apps/web/vendor/batch2/explainer-video/node_modules/**

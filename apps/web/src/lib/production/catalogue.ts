@@ -627,7 +627,7 @@ const TOOL_META: Record<string, ToolMeta> = {
     compatibility: [
       "services/browser-renderer with headless Chromium + FFmpeg (WebGL via SwiftShader supported)",
       "Requires BROWSER_RENDER_ENABLED=true",
-      "Vendored Explainer Video runtime at vendor/batch2/explainer-video (EXPLAINER_VIDEO_ROOT override)",
+      "Vendored Explainer Video runtime at apps/web/vendor/batch2/explainer-video (EXPLAINER_VIDEO_ROOT override)",
     ],
     hosting: {
       requirement: "browser-worker",
@@ -637,7 +637,7 @@ const TOOL_META: Record<string, ToolMeta> = {
     licensing: {
       license: "MIT — Explainer Video © 2026 Crazy Mei; three.js 0.170 MIT",
       notes:
-        "Runtime, 132 style templates and the minimal three.js subset are vendored under vendor/batch2/explainer-video; see vendor/batch2/NOTICE.md.",
+        "Runtime, 132 style templates and the minimal three.js subset are vendored under apps/web/vendor/batch2/explainer-video; see vendor/batch2/NOTICE.md.",
       requiresReview: false,
     },
     pricing: BROWSER_ENGINE_PRICING,

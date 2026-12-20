@@ -22,10 +22,10 @@ echo "Batch 2 engines — host check"
 echo "  repo: $ROOT"
 
 echo
-echo "Explainer Video (vendor/batch2/explainer-video)"
-check "runtime core/runtime/stage.js" test -f vendor/batch2/explainer-video/core/runtime/stage.js
-check "132 styles" test "$(find vendor/batch2/explainer-video/styles -mindepth 2 -maxdepth 2 -name style.json | wc -l | tr -d ' ')" = "132"
-check "three.module.js" test -f vendor/batch2/explainer-video/node_modules/three/build/three.module.js
+echo "Explainer Video (apps/web/vendor/batch2/explainer-video)"
+check "runtime core/runtime/stage.js" test -f apps/web/vendor/batch2/explainer-video/core/runtime/stage.js
+check "132 styles" test "$(find apps/web/vendor/batch2/explainer-video/styles -mindepth 2 -maxdepth 2 -name style.json | wc -l | tr -d ' ')" = "132"
+check "three.module.js" test -f apps/web/vendor/batch2/explainer-video/node_modules/three/build/three.module.js
 check "ffmpeg" command -v ffmpeg
 check "ffprobe" command -v ffprobe
 

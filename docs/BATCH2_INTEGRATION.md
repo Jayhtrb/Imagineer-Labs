@@ -27,7 +27,7 @@ Both are registered in the existing Capability Registry (`apps/web/src/lib/produ
 
 **Upstream:** https://github.com/doorlessai/explainer-video — MIT, © 2026 Crazy Mei. Pinned commit `47369c4ae24036b039a5edf14ee260b03a516355`.
 
-**Vendored subset:** `vendor/batch2/explainer-video`
+**Vendored subset:** `apps/web/vendor/batch2/explainer-video` (inside the web app project root so Next.js `outputFileTracingIncludes` bundles it into serverless functions; Rigby2D remains at the repo-level `vendor/batch2/rigby2d` because it runs on the worker host).
 
 - `core/runtime/*.js` — deterministic `ExplainerStage`, motion, cinema, physical-world, primitives, shaders, three helpers.
 - all 132 `styles/<id>/{style.json,STYLE.md,demo/index.html}` — 8 stations (`01-product-launch`, `02-viral-shorts`, `03-ai-tech`, `04-documentary`, `05-finance-maps`, `06-science-3d`, `07-courses-books`, `08-creative-brand`).
@@ -117,7 +117,7 @@ Both are registered in the existing Capability Registry (`apps/web/src/lib/produ
 
 No new web-app secrets or database migrations. Environment variables (all optional):
 
-- `EXPLAINER_VIDEO_ROOT` — override the vendored Explainer Video root for the browser-renderer worker and the web preview route. Defaults to `vendor/batch2/explainer-video`.
+- `EXPLAINER_VIDEO_ROOT` — override the vendored Explainer Video root for the browser-renderer worker and the web preview route. Defaults to `apps/web/vendor/batch2/explainer-video`.
 - `RIGBY2D_NODE` — Node binary used for the Rigby2D CLI (default: auto-probe Node 20/22/24, then the current process Node). Node 26.6 on this host crashes the CLI with `std::bad_alloc`; the adapter probes candidates and picks a working Node automatically, and reports a clear reason if none exists.
 - `IMAGINEER_RIGBY2D_ROOT` — override `vendor/batch2/rigby2d` for the production worker.
 - `IMAGINEER_RIGBY2D_MCP` / `RIGBY2D_NODE` — Connectors preset for Rigby2D's MCP server.
@@ -131,7 +131,7 @@ Setup/verification script: `bash scripts/setup-batch2.sh` (checks vendored engin
 
 **Added**
 
-- `vendor/batch2/explainer-video/**`, `vendor/batch2/rigby2d/**`, `vendor/batch2/README.md`, `vendor/batch2/NOTICE.md`
+- `apps/web/vendor/batch2/explainer-video/**`, `vendor/batch2/rigby2d/**`, `vendor/batch2/README.md`, `vendor/batch2/NOTICE.md`
 - `apps/web/src/lib/explainer-video/styles.ts`
 - `apps/web/src/app/sandbox/explainer-video/styles/[styleId]/demo/route.ts`
 - `apps/web/src/app/sandbox/explainer-video/files/[...path]/route.ts`

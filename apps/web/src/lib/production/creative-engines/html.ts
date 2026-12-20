@@ -211,7 +211,7 @@ function explainerVideoHtml(
   );
   if (styles.length === 0) {
     throw new Error(
-      "Explainer Video styles are not vendored (expected vendor/batch2/explainer-video/styles).",
+      "Explainer Video styles are not vendored (expected apps/web/vendor/batch2/explainer-video/styles).",
     );
   }
   const requested = overrides.styleId?.trim();

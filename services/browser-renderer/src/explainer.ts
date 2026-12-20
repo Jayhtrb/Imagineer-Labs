@@ -55,16 +55,26 @@ export function explainerVideoRoot(): string {
   const candidates = [
     process.env.EXPLAINER_VIDEO_ROOT?.trim(),
     process.env.IMAGINEER_REPO_ROOT?.trim()
-      ? join(process.env.IMAGINEER_REPO_ROOT!.trim(), "vendor", "batch2", "explainer-video")
+      ? join(
+          process.env.IMAGINEER_REPO_ROOT!.trim(),
+          "apps",
+          "web",
+          "vendor",
+          "batch2",
+          "explainer-video",
+        )
       : undefined,
     join(process.cwd(), "vendor", "batch2", "explainer-video"),
     join(process.cwd(), "..", "vendor", "batch2", "explainer-video"),
+    join(process.cwd(), "..", "..", "apps", "web", "vendor", "batch2", "explainer-video"),
     join(process.cwd(), "..", "..", "vendor", "batch2", "explainer-video"),
     resolve(
       fileURLToPath(new URL(".", import.meta.url)),
       "..",
       "..",
       "..",
+      "apps",
+      "web",
       "vendor",
       "batch2",
       "explainer-video",
