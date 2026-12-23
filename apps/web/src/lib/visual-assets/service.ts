@@ -22,6 +22,7 @@ import {
   type ImageQuality,
   type VisualAssetState,
 } from "@imagineer/images";
+import { uploadToR2, downloadFromR2, getR2SignedUrl } from "@imagineer/r2-storage";
 import { recordUsage, unlockConnection, type Deps as ApiHubDeps } from "@/lib/api-hub/service";
 import { loadSession } from "@/lib/director/service";
 import type { Json } from "@/lib/supabase/database.types";
@@ -145,19 +146,21 @@ async function storeAndVerify(
   bytes: Uint8Array,
   expected: { mimeType: string; width: number; height: number; sha256: string },
 ): Promise<{ md5: string; byteSize: number }> {
-  const { error: uploadError } = await db.storage
-    .from(ASSETS_BUCKET)
-    .upload(path, bytes, { contentType: expected.mimeType, upsert: false });
-  if (uploadError)
+  try {
+    await uploadToR2(path, bytes, { contentType: expected.mimeType });
+  } catch {
     throw new VisualAssetError("The file could not be stored. Please try again.", "unknown");
-  const { data: blob, error: downloadError } = await db.storage.from(ASSETS_BUCKET).download(path);
-  if (downloadError || !blob)
+  }
+  let stored: Uint8Array;
+  try {
+    stored = new Uint8Array(await downloadFromR2(path));
+  } catch {
     throw new VisualAssetError(
       "The stored file could not be read back for verification.",
       "integrity",
       "unreadable",
     );
-  const stored = new Uint8Array(await blob.arrayBuffer());
+  }
   if (sha256Hex(stored) !== expected.sha256)
     throw new VisualAssetError(
       "The stored file doesn't match what was uploaded.",
@@ -750,11 +753,11 @@ export async function getAssetSignedUrl(db: DB, assetId: string): Promise<string
     .maybeSingle();
   if (error) throw fromDbError(error);
   if (!data || data.status !== "ready") return null;
-  const { data: signed, error: signError } = await db.storage
-    .from(ASSETS_BUCKET)
-    .createSignedUrl(data.storage_path, SIGNED_URL_TTL_SECONDS);
-  if (signError || !signed) return null;
-  return signed.signedUrl;
+  try {
+    return await getR2SignedUrl(data.storage_path, SIGNED_URL_TTL_SECONDS);
+  } catch {
+    return null;
+  }
 }
 
 export interface CandidateSummary {

@@ -11,6 +11,7 @@ import type { Composition } from "@imagineer/video-core";
 import { loadSession } from "@/lib/director/service";
 import { getComposition, saveComposition, VideoError, type DB } from "@/lib/video/service";
 import { placeLibraryImage, referencedLibraryAssets, removeSceneImage } from "./placement";
+import { getR2SignedUrls } from "@imagineer/r2-storage";
 import { ASSETS_BUCKET, VisualAssetError } from "./service";
 
 /**
@@ -93,15 +94,9 @@ interface AssetRow {
 const ASSET_COLUMNS =
   "id, workspace_id, project_id, origin, status, name, storage_path, mime_type, byte_size, width, height, sha256, verified_at, created_at";
 
-async function signPaths(db: DB, paths: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  if (!paths.length) return out;
-  const { data } = await db.storage
-    .from(ASSETS_BUCKET)
-    .createSignedUrls(paths, GALLERY_URL_TTL_SECONDS);
-  for (const entry of data ?? [])
-    if (entry.path && entry.signedUrl) out.set(entry.path, entry.signedUrl);
-  return out;
+async function signPaths(_db: DB, paths: string[]): Promise<Map<string, string>> {
+  if (!paths.length) return new Map();
+  return getR2SignedUrls(paths, GALLERY_URL_TTL_SECONDS);
 }
 
 async function loadAssets(db: DB, ids: string[]): Promise<AssetRow[]> {

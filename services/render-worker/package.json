@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@imagineer/r2-storage": "workspace:*",
     "@imagineer/video-core": "workspace:*",
     "@imagineer/video-renderer": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",

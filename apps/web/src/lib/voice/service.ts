@@ -6,6 +6,7 @@ import {
   resolveAudioTracks,
   type Composition,
 } from "@imagineer/video-core";
+import { uploadToR2, getR2SignedUrls } from "@imagineer/r2-storage";
 import { PROVIDERS, providersWithCapability, type ProviderId } from "@imagineer/providers/catalog";
 import {
   getVoiceProvider,
@@ -32,7 +33,7 @@ import { MOCK_CONNECTION_ID, segmentInputSchema, type SegmentInput } from "./sch
  * generation id, so they keep working if providers change.
  */
 
-export const VOICE_BUCKET = "voice";
+export const VOICE_BUCKET = "voice"; // kept for reference; storage is now on Cloudflare R2
 const VOICE_CAPABLE: ProviderId[] = providersWithCapability("voice").map((p) => p.id);
 
 export type Deps = ApiHubDeps;
@@ -327,12 +328,7 @@ export async function listSegments(
     const take = (s.voice_generations ?? []).find((g) => g.id === s.current_generation_id);
     return take?.storage_path ? [take.storage_path] : [];
   });
-  const urls = new Map<string, string>();
-  if (current.length) {
-    const { data: signed } = await db.storage.from(VOICE_BUCKET).createSignedUrls(current, 3600);
-    for (const entry of signed ?? [])
-      if (entry.path && entry.signedUrl) urls.set(entry.path, entry.signedUrl);
-  }
+  const urls = current.length ? await getR2SignedUrls(current, 3600) : new Map<string, string>();
   const placed = new Set((composition?.audio ?? []).map((t) => t.segmentId).filter(Boolean));
 
   return data.map((s) => {
@@ -494,10 +490,7 @@ export async function generateSegment(
       nextText,
     });
     const path = `${seg.workspace_id}/${seg.id}/${generationId}.wav`;
-    const { error: uploadError } = await db.storage
-      .from(VOICE_BUCKET)
-      .upload(path, result.audio, { contentType: "audio/wav", upsert: false });
-    if (uploadError) throw new VoiceError("error", "Could not store the generated audio.");
+    await uploadToR2(path, result.audio, { contentType: "audio/wav" });
 
     const { data: completed, error: completeError } = await db.rpc("complete_voice_generation", {
       p_generation_id: generationId,
@@ -736,12 +729,7 @@ export async function resolveVoiceAssetUrls(
     (data ?? []).flatMap((g) => (g.storage_path ? [[g.id, g.storage_path] as const] : [])),
   );
   if (!paths.size) return {};
-  const { data: signed } = await db.storage
-    .from(VOICE_BUCKET)
-    .createSignedUrls([...paths.values()], 3600);
-  const byPath = new Map(
-    (signed ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl] as const] : [])),
-  );
+  const byPath = await getR2SignedUrls([...paths.values()], 3600);
   return Object.fromEntries(
     voiceAssets.flatMap(([assetId, generationId]) => {
       const url = byPath.get(paths.get(generationId) ?? "");

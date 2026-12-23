@@ -3,12 +3,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getCompositionDuration, parseComposition, toWebVtt } from "@imagineer/video-core";
 import { AssetError, renderStill, renderVideo, RenderError } from "@imagineer/video-renderer";
+import { downloadFromR2, uploadToR2 } from "@imagineer/r2-storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
 
 export const RENDERS_BUCKET = "renders";
 export const VOICE_BUCKET = "voice";
 export const ASSETS_BUCKET = "assets";
+
+/** Downloads a file from R2, falling back to Supabase Storage for pre-migration objects. */
+async function downloadFile(
+  db: SupabaseClient,
+  bucket: string,
+  path: string,
+): Promise<Buffer> {
+  try {
+    return await downloadFromR2(path);
+  } catch {
+    const { data: blob, error } = await db.storage.from(bucket).download(path);
+    if (error || !blob)
+      throw new Error(`Could not download ${path}: ${error?.message ?? "empty"}`);
+    return Buffer.from(await blob.arrayBuffer());
+  }
+}
 
 /**
  * Loads a voice take for a render job. The worker uses the service role, so
@@ -31,12 +48,7 @@ export function voiceResolverFor(db: SupabaseClient, workspaceId: string) {
     ) {
       throw new AssetError(`Voice take ${asset.generationId} is not available to this workspace.`);
     }
-    const { data: blob, error: downloadError } = await db.storage
-      .from(VOICE_BUCKET)
-      .download(data.storage_path);
-    if (downloadError || !blob)
-      throw new Error(`Could not download voice take: ${downloadError?.message ?? "empty"}`);
-    return Buffer.from(await blob.arrayBuffer());
+    return await downloadFile(db, VOICE_BUCKET, data.storage_path);
   };
 }
 
@@ -75,12 +87,11 @@ export function libraryImageResolverFor(db: SupabaseClient, workspaceId: string)
       if (approvalError) throw new Error(`Could not check approval: ${approvalError.message}`);
       if (!approved?.length) throw unavailable("has not been approved");
     }
-    const { data: blob, error: downloadError } = await db.storage
-      .from(ASSETS_BUCKET)
-      .download(data.storage_path);
-    if (downloadError || !blob)
-      throw unavailable(`could not be read from storage (${downloadError?.message ?? "empty"})`);
-    return Buffer.from(await blob.arrayBuffer());
+    try {
+      return await downloadFile(db, ASSETS_BUCKET, data.storage_path);
+    } catch (err) {
+      throw unavailable(`could not be read from storage (${err instanceof Error ? err.message : String(err)})`);
+    }
   };
 }
 
@@ -189,27 +200,22 @@ export async function processNextJob(
     });
     await beat;
 
-    const storage = db.storage.from(RENDERS_BUCKET);
-    const upload = async (path: string, body: Buffer | string, contentType: string) => {
-      const { error: uploadError } = await storage.upload(path, body, {
-        contentType,
-        upsert: true,
-      });
-      if (uploadError) throw new Error(`Upload failed for ${path}: ${uploadError.message}`);
-    };
     const video = await readFile(file);
-    await upload(paths.video, video, "video/mp4");
-    await upload(
+    await uploadToR2(paths.video, video, { contentType: "video/mp4", upsert: true });
+    await uploadToR2(
       paths.poster,
       await renderStill({
         composition,
         frame: Math.floor(getCompositionDuration(composition) * 0.15),
         assets,
       }),
-      "image/png",
+      { contentType: "image/png", upsert: true },
     );
     if (composition.subtitles.length)
-      await upload(paths.subtitles, toWebVtt(composition), "text/vtt");
+      await uploadToR2(paths.subtitles, Buffer.from(toWebVtt(composition)), {
+        contentType: "text/vtt",
+        upsert: true,
+      });
 
     const { data: completed, error: completeError } = await db.rpc("complete_render_job", {
       p_job_id: job.id,

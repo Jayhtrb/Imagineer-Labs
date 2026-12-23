@@ -22,6 +22,7 @@
     "@imagineer/director": "workspace:*",
     "@imagineer/images": "workspace:*",
     "@imagineer/providers": "workspace:*",
+    "@imagineer/r2-storage": "workspace:*",
     "@imagineer/shared": "workspace:*",
     "@imagineer/skills": "workspace:*",
     "@imagineer/video-core": "workspace:*",

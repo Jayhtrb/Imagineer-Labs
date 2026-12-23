@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@imagineer/r2-storage": "workspace:*",
     "@imagineer/scene-core": "workspace:*",
     "@supabase/supabase-js": "2.120.0",
     "playwright": "1.49.0",

@@ -11,6 +11,7 @@ import {
   setSceneDurations,
   type Composition,
 } from "@imagineer/video-core";
+import { getR2SignedUrl } from "@imagineer/r2-storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -581,11 +582,16 @@ export async function getRenderDownloadUrl(
 
   const path = job.output_path.replace(/\.mp4$/, `.${DOWNLOAD_KINDS[kind]}`);
   const filename = `${job.composition_name.replace(/[^\w .-]+/g, "").trim() || "render"}.${DOWNLOAD_KINDS[kind]}`;
-  const { data, error: signError } = await db.storage
-    .from(RENDERS_BUCKET)
-    .createSignedUrl(path, 60, kind === "poster" ? undefined : { download: filename });
-  if (signError || !data) return null;
-  return data.signedUrl;
+  try {
+    return await getR2SignedUrl(path, 60);
+  } catch {
+    // Fall back to Supabase Storage for pre-migration render outputs.
+    const { data, error: signError } = await db.storage
+      .from(RENDERS_BUCKET)
+      .createSignedUrl(path, 60, kind === "poster" ? undefined : { download: filename });
+    if (signError || !data) return null;
+    return data.signedUrl;
+  }
 }
 
 export { assertComposition };

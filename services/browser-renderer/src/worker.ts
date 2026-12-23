@@ -2,11 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertBrowserScene } from "@imagineer/scene-core";
+import { uploadToR2 } from "@imagineer/r2-storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Config } from "./config";
 import { renderBrowserScene, BrowserRenderError } from "./render";
-
-export const BROWSER_RENDERS_BUCKET = "browser-renders";
 
 interface ClaimedJob {
   id: string;
@@ -80,18 +79,11 @@ export async function processJob(
       },
     });
 
-    // Upload to Supabase storage
     const { readFile } = await import("node:fs/promises");
     const mp4 = await readFile(outputPath);
-    const storagePath = `${job.workspace_id}/${job.id}.mp4`;
+    const storagePath = `browser-renders/${job.workspace_id}/${job.id}.mp4`;
 
-    const { error: uploadError } = await db.storage
-      .from(BROWSER_RENDERS_BUCKET)
-      .upload(storagePath, mp4, { contentType: "video/mp4", upsert: true });
-
-    if (uploadError) {
-      throw new Error(`Storage upload failed: ${uploadError.message}`);
-    }
+    await uploadToR2(storagePath, mp4, { contentType: "video/mp4", upsert: true });
 
     await markDone(db, job.id, storagePath);
     console.log(
