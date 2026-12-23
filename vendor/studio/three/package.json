@@ -1,0 +1,11 @@
+{
+  "name": "three",
+  "version": "0.160.0",
+  "license": "MIT",
+  "homepage": "https://threejs.org/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrdoob/three.js"
+  },
+  "author": "mrdoob"
+}

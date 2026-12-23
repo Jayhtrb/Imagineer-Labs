@@ -64,7 +64,7 @@ export default async function SkillsPage({
           href="/skills"
           className={`rounded-full border px-3 py-1 text-sm transition-colors ${
             activeKind === null
-              ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
+              ? "border-orange-500/40 bg-orange-500/10 text-orange-600"
               : "border-border text-muted hover:bg-surface-raised hover:text-foreground"
           }`}
         >
@@ -76,7 +76,7 @@ export default async function SkillsPage({
             href={`/skills?kind=${k}`}
             className={`rounded-full border px-3 py-1 text-sm transition-colors ${
               activeKind === k
-                ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
+                ? "border-orange-500/40 bg-orange-500/10 text-orange-600"
                 : "border-border text-muted hover:bg-surface-raised hover:text-foreground"
             }`}
           >

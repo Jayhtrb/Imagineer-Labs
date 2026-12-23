@@ -11,6 +11,8 @@ engine seam + frame pool), [benchmarks/contact-sheet.png](benchmarks/contact-she
 
 ---
 
+> **Update (Video Tools follow-up):** the rejections below apply to the **native Node/SVG→resvg→FFmpeg renderer**. Separately, Imagineer's **Browser Studio** (isolated Chromium + FFmpeg, Playwright) now also supports **PixiJS 7.4.3** and **Anime.js 5.1.0** as inlined browser runtimes, alongside Three.js and GSAP, driven deterministically through `STUDIO.onFrame`. Remotion and Motion Canvas remain unintegrated. See [VIDEO_TOOLS.md](VIDEO_TOOLS.md).
+
 ## 1. Executive summary
 
 The candidate libraries were evaluated against the production constraint that is

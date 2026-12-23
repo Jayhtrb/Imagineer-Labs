@@ -11,16 +11,19 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "production:worker": "NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/production-worker.ts"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.2",
     "@fontsource/inter": "5.3.0",
     "@fontsource/manrope": "^5.3.2",
+    "@imagineer/agent-tools": "workspace:*",
     "@imagineer/analyzer": "workspace:*",
     "@imagineer/code-mode": "workspace:*",
     "@imagineer/director": "workspace:*",
     "@imagineer/images": "workspace:*",
+    "@imagineer/production": "workspace:*",
     "@imagineer/providers": "workspace:*",
     "@imagineer/r2-storage": "workspace:*",
     "@imagineer/shared": "workspace:*",

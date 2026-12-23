@@ -8,7 +8,7 @@ export function LogoMark({ className }: { className?: string }) {
     <svg
       viewBox="0 0 32 32"
       aria-hidden="true"
-      className={cn("h-8 w-8 shrink-0", className)}
+      className={cn("h-9 w-9 shrink-0 drop-shadow-[0_6px_10px_rgba(255,70,60,0.35)]", className)}
       fill="none"
     >
       <defs>
@@ -20,15 +20,16 @@ export function LogoMark({ className }: { className?: string }) {
           y2="32"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#F0D595" />
-          <stop offset="1" stopColor="#2F7C78" />
+          <stop stopColor="#FF9A3D" />
+          <stop offset="0.5" stopColor="#FF5A36" />
+          <stop offset="1" stopColor="#FF2F45" />
         </linearGradient>
       </defs>
-      <rect width="32" height="32" rx="9" fill={`url(#${gradientId})`} />
-      <path d="M11 9v14" stroke="#0B1613" strokeWidth="3" strokeLinecap="round" />
+      <rect width="32" height="32" rx="10" fill={`url(#${gradientId})`} />
+      <path d="M11 9v14" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
       <path
         d="M16.5 9v14h6"
-        stroke="#0B1613"
+        stroke="#fff"
         strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -39,10 +40,10 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <span className={cn("flex items-center gap-2.5", className)}>
+    <span className={cn("flex items-center gap-2.5 text-foreground", className)}>
       <LogoMark />
       {!compact && (
-        <span className="text-[15px] leading-tight font-semibold tracking-tight">
+        <span className="text-[16px] leading-tight font-extrabold tracking-[-0.02em]">
           Imagineer <span className="text-brand-gradient">Labs</span>
         </span>
       )}

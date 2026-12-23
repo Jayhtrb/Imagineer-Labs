@@ -1,0 +1,202 @@
+html,
+body {
+  background: #060a1c;
+}
+
+.gc-stage {
+  --ink: #f4f1ea;
+  --cyan: #4de1ff;
+  --violet: #8b6cff;
+  --coral: #ff7a59;
+  --lime: #c6ff4a;
+  --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  transform-origin: center center;
+  overflow: hidden;
+  background: #060a1c;
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.gc-canvas {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  display: block;
+}
+.gc-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 58% 55%, rgba(3, 5, 14, 0) 42%, rgba(3, 5, 14, 0.6) 100%);
+  pointer-events: none;
+}
+.gc-svg {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: visible;
+  pointer-events: none;
+}
+.gc-node {
+  opacity: 0;
+  will-change: opacity, transform;
+}
+.gc-node-label {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  fill: #f4f1ea;
+}
+.gc-node-sub {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  fill: rgba(244, 241, 234, 0.54);
+}
+
+.gc-head {
+  position: absolute;
+  left: 96px;
+  top: 78px;
+  width: 690px;
+}
+.gc-kicker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: rgba(244, 241, 234, 0.72);
+  white-space: nowrap;
+  opacity: 0;
+}
+.gc-kicker-mark {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--cyan);
+  box-shadow: 0 0 16px rgba(77, 225, 255, 0.85);
+}
+.gc-title {
+  margin: 22px 0 0;
+  font-size: 88px;
+  line-height: 0.98;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  max-width: 680px;
+  transform-origin: 0% 100%;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.gc-sub {
+  margin: 24px 0 0;
+  font-size: 27px;
+  line-height: 1.32;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: rgba(244, 241, 234, 0.66);
+  max-width: 560px;
+  opacity: 0;
+}
+
+.gc-readout {
+  position: absolute;
+  right: 98px;
+  top: 84px;
+  text-align: right;
+  font-family: var(--mono);
+  opacity: 0;
+}
+.gc-readout-top {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: rgba(244, 241, 234, 0.5);
+  white-space: nowrap;
+}
+.gc-readout-time {
+  margin-top: 12px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cyan);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 22px rgba(77, 225, 255, 0.35);
+}
+
+.gc-stats {
+  position: absolute;
+  left: 100px;
+  bottom: 56px;
+  display: flex;
+  align-items: flex-end;
+  gap: 46px;
+}
+.gc-stat {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.gc-stat + .gc-stat {
+  border-left: 1px solid rgba(244, 241, 234, 0.16);
+  padding-left: 46px;
+}
+.gc-stat-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: rgba(244, 241, 234, 0.46);
+  white-space: nowrap;
+}
+.gc-stat-value {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.gc-foot {
+  position: absolute;
+  right: 100px;
+  bottom: 60px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: rgba(244, 241, 234, 0.4);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.gc-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(244, 241, 234, 0.08);
+}
+.gc-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #4de1ff, #8b6cff 60%, #ff7a59);
+  box-shadow: 0 0 18px rgba(77, 225, 255, 0.45);
+}

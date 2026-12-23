@@ -323,7 +323,7 @@ export function CodeModeDrawer({
           className="flex shrink-0 gap-2 border-t border-border px-4 py-2"
           aria-label="AI assistant"
         >
-          <Sparkles className="mt-2 h-4 w-4 shrink-0 text-purple-300" aria-hidden="true" />
+          <Sparkles className="mt-2 h-4 w-4 shrink-0 text-purple-600" aria-hidden="true" />
           <label htmlFor="code-assistant" className="sr-only">
             Describe a change
           </label>
@@ -333,7 +333,7 @@ export function CodeModeDrawer({
             onChange={(e) => setInstruction(e.target.value)}
             maxLength={1000}
             placeholder={`Describe a change to ${state.scope.kind === "scene" ? "this scene" : "the composition"} — e.g. “make the title bounce in”`}
-            className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-graphite-950 px-2 text-sm focus:border-purple-500/60 focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-[14px] px-2 text-sm neo-field focus:border-purple-500/60 focus:outline-none"
           />
           <Button
             type="submit"
@@ -384,7 +384,7 @@ export function CodeModeDrawer({
       )}
     >
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <Braces className="h-4 w-4 text-orange-400" aria-hidden="true" />
+        <Braces className="h-4 w-4 text-orange-600" aria-hidden="true" />
         <h2 className="text-sm font-semibold">Code Mode</h2>
         <Select
           aria-label="Editing scope"
@@ -441,7 +441,7 @@ export function CodeModeDrawer({
       {draft.recovery && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 border-b border-purple-500/30 bg-purple-500/10 px-4 py-2 text-xs text-purple-200"
+          className="flex flex-wrap items-center gap-2 border-b border-purple-500/30 bg-purple-500/10 px-4 py-2 text-xs text-purple-700"
         >
           Unsaved Code Mode changes from {new Date(draft.recovery.savedAt).toLocaleString()} (based
           on r{draft.recovery.baseRevision}) were found in this browser.

@@ -1,0 +1,14 @@
+{
+  "id": "kinetic-typography",
+  "name": "Kinetic Typography",
+  "description": "Bold editorial type slams in on a paused GSAP timeline with accent bars, a rotating sunburst, a statement bar and a scrolling ticker. Uses the vendored GSAP runtime and is seek-safe in both preview and deterministic renders.",
+  "category": "typography",
+  "defaultDurationSeconds": 6,
+  "packages": ["gsap"],
+  "defaultTitle": "Make it move",
+  "defaultSubtitle": "Ideas land when they move.",
+  "defaultData": {
+    "kicker": "IMAGINEER STUDIO — VOL. 01",
+    "footnote": "BROWSER STUDIO — 2026"
+  }
+}

@@ -7,9 +7,9 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
       <input
         ref={ref}
         className={cn(
-          "h-10 w-full rounded-md border border-border-strong bg-graphite-950 px-3 text-sm text-foreground",
-          "transition-colors placeholder:text-subtle",
-          "focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none",
+          "h-11 w-full rounded-[14px] px-4 text-sm text-foreground neo-field",
+          "transition-shadow placeholder:text-subtle",
+          "focus:border-orange-400/70 focus:ring-2 focus:ring-orange-500/25 focus:outline-none",
           "disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
@@ -20,5 +20,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 );
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn("text-sm font-medium text-graphite-200", className)} {...props} />;
+  return (
+    <label className={cn("text-[13px] font-semibold text-foreground/80", className)} {...props} />
+  );
 }

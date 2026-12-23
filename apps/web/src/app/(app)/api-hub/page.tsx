@@ -275,7 +275,7 @@ export default async function ApiHubPage() {
           <SectionHeading title="Cost controls" description="Monthly budget for estimated spend." />
           <Card className="p-5">
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-500/10 text-orange-300">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600">
                 <CircleDollarSign className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
@@ -362,7 +362,7 @@ function Stat({
       </p>
       {progress != null && (
         <div
-          className="mt-3 h-1.5 overflow-hidden rounded-full bg-graphite-800"
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-graphite-200"
           role="meter"
           aria-label="Budget used"
           aria-valuemin={0}

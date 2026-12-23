@@ -9,10 +9,7 @@
  */
 
 export type CinematicTemplateId =
-  | "star-warp"
-  | "neon-tunnel"
-  | "particle-burst"
-  | "cinematic-title";
+  "star-warp" | "neon-tunnel" | "particle-burst" | "cinematic-title";
 
 export interface CinematicTemplateField {
   key: string;
@@ -47,9 +44,7 @@ export function esc(s: string | undefined): string {
     .replace(/'/g, "&#39;");
 }
 
-export function defaultCinematicValues(
-  t: CinematicTemplateConfig,
-): Record<string, string> {
+export function defaultCinematicValues(t: CinematicTemplateConfig): Record<string, string> {
   return Object.fromEntries(t.fields.map((f) => [f.key, f.defaultValue]));
 }
 
@@ -68,7 +63,14 @@ export const CINEMATIC_TEMPLATES: CinematicTemplateConfig[] = [
       { key: "starColor", label: "Star Colour", type: "color", defaultValue: "#ffffff" },
       { key: "bgColor", label: "Background", type: "color", defaultValue: "#000814" },
       { key: "accentColor", label: "Accent Glow", type: "color", defaultValue: "#4fc3f7" },
-      { key: "starCount", label: "Star Count", type: "number", defaultValue: "600", min: 100, max: 2000 },
+      {
+        key: "starCount",
+        label: "Star Count",
+        type: "number",
+        defaultValue: "600",
+        min: 100,
+        max: 2000,
+      },
     ],
     width: 1920,
     height: 1080,
@@ -101,7 +103,14 @@ export const CINEMATIC_TEMPLATES: CinematicTemplateConfig[] = [
       { key: "primaryColor", label: "Primary Colour", type: "color", defaultValue: "#ff6d00" },
       { key: "secondaryColor", label: "Secondary Colour", type: "color", defaultValue: "#ffd600" },
       { key: "bgColor", label: "Background", type: "color", defaultValue: "#0a0005" },
-      { key: "particleCount", label: "Particles (50–500)", type: "number", defaultValue: "250", min: 50, max: 500 },
+      {
+        key: "particleCount",
+        label: "Particles (50–500)",
+        type: "number",
+        defaultValue: "250",
+        min: 50,
+        max: 500,
+      },
     ],
     width: 1920,
     height: 1080,
@@ -126,9 +135,7 @@ export const CINEMATIC_TEMPLATES: CinematicTemplateConfig[] = [
   },
 ];
 
-export function getCinematicTemplate(
-  id: string,
-): CinematicTemplateConfig | undefined {
+export function getCinematicTemplate(id: string): CinematicTemplateConfig | undefined {
   return CINEMATIC_TEMPLATES.find((t) => t.id === id);
 }
 

@@ -39,3 +39,19 @@ apps/web/public/monaco/
 
 # local deployment secrets (never committed)
 .secrets/
+
+# local clone of the external explainer-video repo (third-party source, not vendored)
+/explainer-video/
+
+# Cinetic Studio Python environment (created by scripts/setup-cinetic-studio.sh)
+.venv-cinetic/
+
+# Batch 1 integration: local agent tool installs, isolated Python envs and workspaces
+.tools/
+.venv-agent/
+.venv-batch1/
+
+# Explainer Video's minimal vendored three.js runtime lives under node_modules/
+# upstream; keep the other node_modules rules for everything else.
+!apps/web/vendor/batch2/explainer-video/node_modules/
+!apps/web/vendor/batch2/explainer-video/node_modules/**

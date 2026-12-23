@@ -51,9 +51,18 @@ function fakeDb({
   });
   const uploads: { path: string; contentType: string; bytes: number }[] = [];
   const downloads: string[] = [];
+  const probeUpdates: Record<string, unknown>[] = [];
   const db = {
     rpc,
     from: (table: string) => {
+      if (table === "render_jobs") {
+        return {
+          update: (patch: Record<string, unknown>) => {
+            probeUpdates.push(patch);
+            return { eq: async () => ({ error: null }) };
+          },
+        };
+      }
       expect(table).toBe("voice_generations");
       let id = "";
       const b = {
@@ -71,6 +80,9 @@ function fakeDb({
           return { data: new Blob([wavFromPcm16(new Uint8Array(4800), 24_000)]), error: null };
         },
         upload: async (path: string, body: Buffer | string, options: { contentType: string }) => {
+          // Wave 1.4: QA stills are uploaded to the browser-renders bucket.
+          // They are not part of this test's outputs, so accept them silently.
+          if (bucket === "browser-renders") return { error: null };
           expect(bucket).toBe("renders");
           uploads.push({ path, contentType: options.contentType, bytes: Buffer.byteLength(body) });
           return { error: uploadError };
@@ -78,7 +90,7 @@ function fakeDb({
       }),
     },
   };
-  return { db: db as unknown as SupabaseClient, rpc, uploads, downloads };
+  return { db: db as unknown as SupabaseClient, rpc, uploads, downloads, probeUpdates };
 }
 
 const config = { workerId: "test-worker", staleSeconds: 900, assetHosts: [] };
@@ -114,6 +126,8 @@ describe("render worker", () => {
         p_output_bytes: uploads[0]!.bytes,
       });
     },
+    // Real render + audio/visual integrity probes + QA still extraction.
+    20_000,
   );
 
   it("fails invalid compositions permanently without retrying", async () => {
@@ -129,24 +143,32 @@ describe("render worker", () => {
     expect(uploads).toHaveLength(0);
   });
 
-  it.skipIf(!hasFfmpeg)("stops when the job is canceled mid-render", async () => {
-    const { db, rpc, uploads } = fakeDb({ heartbeat: false });
-    const outcome = await processNextJob(db, config);
-    expect(outcome).toEqual({ status: "canceled", jobId: JOB });
-    expect(uploads).toHaveLength(0);
-    expect(call(rpc, "complete_render_job")).toBeUndefined();
-    expect(call(rpc, "fail_render_job")).toBeUndefined();
-  });
+  it.skipIf(!hasFfmpeg)(
+    "stops when the job is canceled mid-render",
+    async () => {
+      const { db, rpc, uploads } = fakeDb({ heartbeat: false });
+      const outcome = await processNextJob(db, config);
+      expect(outcome).toEqual({ status: "canceled", jobId: JOB });
+      expect(uploads).toHaveLength(0);
+      expect(call(rpc, "complete_render_job")).toBeUndefined();
+      expect(call(rpc, "fail_render_job")).toBeUndefined();
+    },
+    20_000,
+  );
 
-  it.skipIf(!hasFfmpeg)("retries transient failures such as uploads", async () => {
-    const { db, rpc } = fakeDb({ uploadError: { message: "storage unavailable" } });
-    const outcome = await processNextJob(db, config);
-    expect(outcome).toMatchObject({ status: "failed", retried: true });
-    expect(call(rpc, "fail_render_job")).toMatchObject({
-      p_retry: true,
-      p_error: expect.stringMatching(/storage unavailable/),
-    });
-  });
+  it.skipIf(!hasFfmpeg)(
+    "retries transient failures such as uploads",
+    async () => {
+      const { db, rpc } = fakeDb({ uploadError: { message: "storage unavailable" } });
+      const outcome = await processNextJob(db, config);
+      expect(outcome).toMatchObject({ status: "failed", retried: true });
+      expect(call(rpc, "fail_render_job")).toMatchObject({
+        p_retry: true,
+        p_error: expect.stringMatching(/storage unavailable/),
+      });
+    },
+    20_000,
+  );
 
   it.skipIf(!hasFfmpeg)(
     "renders compositions with voice takes from the job's workspace",
@@ -166,6 +188,7 @@ describe("render worker", () => {
       expect(await processNextJob(db, config)).toMatchObject({ status: "succeeded" });
       expect(downloads).toEqual([`${WS}/seg/${GEN}.wav`]);
     },
+    20_000,
   );
 
   it("refuses voice takes from another workspace without retrying", async () => {

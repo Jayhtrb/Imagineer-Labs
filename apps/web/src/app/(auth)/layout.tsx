@@ -8,7 +8,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <Link href="/" className="mb-8" aria-label="Imagineer Labs home">
         <Logo />
       </Link>
-      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-6 shadow-card sm:p-8">
+      <div className="relative w-full max-w-sm overflow-hidden rounded-[28px] p-7 glass sm:p-8">
+        <div className="absolute inset-x-0 top-0 h-1 bg-brand-gradient" aria-hidden="true" />
         {children}
       </div>
     </div>

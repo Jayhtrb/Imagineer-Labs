@@ -1,0 +1,16 @@
+{
+  "id": "three-scene",
+  "name": "Three.js Poly World",
+  "description": "A real-time low-poly Three.js scene: glowing icosahedron, torus, octahedron and orbiting shards above a neon grid, with a camera dolly. Uses window.THREE and a WebGLRenderer; if WebGL is unavailable (some headless renderers) it falls back to a matching Canvas2D renderer without throwing.",
+  "category": "three-d",
+  "defaultDurationSeconds": 7,
+  "packages": ["three"],
+  "defaultTitle": "A world in motion",
+  "defaultSubtitle": "Low-poly shapes, real depth.",
+  "defaultData": {
+    "kicker": "THREE.JS — REAL-TIME 3D",
+    "badge": "WEBGL — LIVE SCENE",
+    "caption": "CAMERA DOLLY / 42° LENS",
+    "footnote": "IMAGINEER LABS — BROWSER STUDIO"
+  }
+}

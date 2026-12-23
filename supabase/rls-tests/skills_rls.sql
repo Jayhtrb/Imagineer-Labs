@@ -30,8 +30,18 @@ set role authenticated;
 select pg_temp.act_as('90000000-0000-0000-0000-00000000000d');
 do $$
 begin
-  assert (select count(*) from public.skills where workspace_id is null) = 4,
+  assert (select count(*) from public.skills where workspace_id is null) >= 8,
     'viewer sees the built-in skills';
+  assert exists (
+    select 1 from public.skills
+    where workspace_id is null and source = 'builtin'
+      and name = 'Explainer Video Style Direction'
+  ), 'Explainer Video built-in skill is seeded';
+  assert exists (
+    select 1 from public.skills
+    where workspace_id is null and source = 'builtin'
+      and name = 'Rigby2D Character Animation'
+  ), 'Rigby2D built-in skill is seeded';
 end $$;
 
 -- ── Member: create, update, read ────────────────────────────────────────────
@@ -97,7 +107,7 @@ select pg_temp.act_as('90000000-0000-0000-0000-00000000000b');
 do $$
 declare ws uuid := (select ws from ctx);
 begin
-  assert (select count(*) from public.skills where workspace_id is null) = 4,
+  assert (select count(*) from public.skills where workspace_id is null) >= 8,
     'other tenant sees built-in skills';
   assert (select count(*) from public.skills where workspace_id = ws) = 0,
     'other tenant sees no foreign skills';

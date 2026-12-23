@@ -93,7 +93,7 @@ export function HistoryPanel({
       <ol className="flex flex-col gap-2" aria-label="Revision history">
         <li className="rounded-md border border-orange-500/40 bg-orange-500/5 px-3 py-2">
           <div className="flex items-center gap-2 text-sm">
-            <History className="h-4 w-4 text-orange-300" aria-hidden="true" />
+            <History className="h-4 w-4 text-orange-600" aria-hidden="true" />
             <span className="font-medium">r{saved.revision}</span>
             <Badge tone="orange">current</Badge>
             <span className="text-muted">{sourceLabel(saved.lastChangeSource)}</span>

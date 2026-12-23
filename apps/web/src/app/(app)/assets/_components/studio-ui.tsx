@@ -73,7 +73,7 @@ export function AssetImage({
   if (!image?.url || failed)
     return (
       <div
-        className={cn("flex items-center justify-center bg-graphite-900 text-subtle", className)}
+        className={cn("flex items-center justify-center bg-graphite-200 text-subtle", className)}
       >
         <ImageOff className="h-5 w-5" aria-hidden="true" />
         <span className="sr-only">{alt}</span>
@@ -89,7 +89,7 @@ export function AssetImage({
       height={image.height}
       loading="lazy"
       className={cn(
-        "bg-graphite-900",
+        "bg-graphite-200",
         fit === "cover" ? "object-cover" : "object-contain",
         className,
       )}
@@ -264,7 +264,7 @@ export function CandidateViewer({
     >
       {candidate && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="flex min-h-48 items-center justify-center rounded-lg border border-border bg-graphite-950">
+          <div className="flex min-h-48 items-center justify-center rounded-lg border border-border neo-field">
             {candidate.image ? (
               <AssetImage
                 image={candidate.image}

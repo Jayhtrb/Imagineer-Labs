@@ -1,0 +1,406 @@
+html,
+body {
+  background: #070720;
+}
+
+.cn-stage {
+  --serif:
+    "Didot", "Bodoni 72", "Playfair Display", "Hoefler Text", Georgia, "Times New Roman", serif;
+  --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --sky-1: #070720;
+  --sky-2: #171044;
+  --sky-3: #3b1e5e;
+  --sky-4: #7e2f63;
+  --sky-5: #c9565c;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  transform-origin: center center;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--sky-1) 0%,
+    var(--sky-2) 30%,
+    var(--sky-3) 48%,
+    var(--sky-4) 60%,
+    var(--sky-5) 67%,
+    var(--sky-5) 100%
+  );
+  color: #fff6e8;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Twinkling stars — CSS animations are paused and seeked by the STUDIO runtime. */
+.cn-stars {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  will-change: opacity;
+}
+.cn-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff3dc;
+  opacity: 0.15;
+  animation: cn-twinkle 3s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+@keyframes cn-twinkle {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+/* Sun, rays, glow. */
+.cn-sun-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  will-change: transform;
+}
+.cn-rays {
+  position: absolute;
+  left: -780px;
+  top: -780px;
+  width: 1560px;
+  height: 1560px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 224, 170, 0.17) 0deg 3deg,
+    rgba(255, 224, 170, 0) 3deg 14deg
+  );
+  -webkit-mask-image: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.55) 28%,
+    rgba(0, 0, 0, 0) 66%
+  );
+  mask-image: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.55) 28%,
+    rgba(0, 0, 0, 0) 66%
+  );
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.cn-glow {
+  position: absolute;
+  left: -520px;
+  top: -520px;
+  width: 1040px;
+  height: 1040px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 221, 160, 0.85) 0%,
+    rgba(255, 160, 100, 0.4) 28%,
+    rgba(255, 110, 90, 0) 66%
+  );
+  opacity: 0.6;
+  will-change: opacity;
+}
+.cn-sun-disc {
+  position: absolute;
+  left: -132px;
+  top: -132px;
+  width: 264px;
+  height: 264px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #fff5d6 0%, #ffe2a4 45%, #ffbd72 100%);
+  box-shadow: 0 0 120px 44px rgba(255, 190, 110, 0.42);
+}
+
+/* Cloud streaks. */
+.cn-clouds {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cn-cloud {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  filter: blur(11px);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 178, 150, 0) 0%,
+    rgba(255, 190, 160, 0.5) 18%,
+    rgba(255, 224, 192, 0.66) 50%,
+    rgba(255, 190, 160, 0.5) 82%,
+    rgba(255, 178, 150, 0) 100%
+  );
+  will-change: transform, opacity;
+}
+
+.cn-birds {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+.cn-birds path {
+  fill: none;
+  stroke: #1a1028;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 3D parallax world: perspective on the viewport, translateZ per layer. */
+.cn-world {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  perspective: 1600px;
+  perspective-origin: 50% 54%;
+  overflow: hidden;
+}
+.cn-rig {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.cn-layer {
+  position: absolute;
+  left: -540px;
+  top: -310px;
+  width: 3000px;
+  height: 1700px;
+  transform-style: preserve-3d;
+}
+.cn-layer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.cn-far {
+  transform: translateZ(-420px);
+}
+.cn-mid {
+  transform: translateZ(-220px);
+}
+.cn-near {
+  transform: translateZ(-60px);
+}
+.cn-fore {
+  transform: translateZ(120px);
+}
+
+.cn-haze {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 58%;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(255, 160, 110, 0.55) 0%,
+    rgba(255, 150, 110, 0.22) 30%,
+    rgba(255, 140, 110, 0) 100%
+  );
+  opacity: 0.35;
+  will-change: opacity;
+}
+.cn-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, rgba(5, 4, 13, 0) 42%, rgba(5, 4, 13, 0.58) 100%);
+}
+
+/* Titles. */
+.cn-titles {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.cn-act {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 64px 140px;
+}
+.cn-act1 {
+  padding-bottom: 96px;
+}
+.cn-kicker {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-transform: uppercase;
+  color: #ffe1c2;
+  opacity: 0;
+  white-space: nowrap;
+  text-shadow: 0 2px 24px rgba(10, 4, 20, 0.55);
+}
+.cn-title {
+  margin: 30px 0 0;
+  font-family: var(--serif);
+  font-size: 138px;
+  line-height: 0.98;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: #fff7ea;
+  text-shadow:
+    0 10px 60px rgba(10, 4, 24, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.14);
+  max-width: 1540px;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+.cn-rule {
+  width: 132px;
+  height: 2px;
+  margin-top: 38px;
+  background: rgba(255, 227, 194, 0.8);
+  transform: scaleX(0);
+  transform-origin: 50% 50%;
+}
+.cn-sub {
+  margin: 28px 0 0;
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: 0.045em;
+  color: rgba(255, 246, 232, 0.85);
+  max-width: 960px;
+  text-shadow: 0 2px 26px rgba(10, 4, 24, 0.55);
+  opacity: 0;
+}
+
+.cn-act2 {
+  padding-bottom: 20px;
+}
+.cn-act2-rule {
+  width: 46px;
+  height: 2px;
+  margin-bottom: 38px;
+  background: rgba(255, 227, 194, 0.72);
+  opacity: 0;
+}
+.cn-line {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 68px;
+  line-height: 1.18;
+  letter-spacing: -0.008em;
+  color: #fff7ea;
+  max-width: 1360px;
+  text-shadow: 0 8px 48px rgba(10, 4, 24, 0.65);
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+
+.cn-act3 {
+  padding-bottom: 10px;
+}
+.cn-mark {
+  font-size: 34px;
+  line-height: 1;
+  color: #ffe1c2;
+  margin-bottom: 28px;
+  opacity: 0;
+  text-shadow: 0 0 30px rgba(255, 200, 140, 0.6);
+  transform-origin: 50% 50%;
+}
+.cn-credit {
+  font-family: var(--serif);
+  font-size: 54px;
+  font-weight: 500;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: #fff7ea;
+  text-shadow: 0 8px 44px rgba(10, 4, 24, 0.6);
+  opacity: 0;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+.cn-credit-sub {
+  margin-top: 22px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.36em;
+  text-indent: 0.36em;
+  text-transform: uppercase;
+  color: rgba(255, 227, 194, 0.8);
+  opacity: 0;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.cn-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at 58% 52%,
+    rgba(255, 236, 206, 0.95) 0%,
+    rgba(255, 196, 140, 0.55) 42%,
+    rgba(255, 160, 110, 0) 78%
+  );
+  will-change: opacity;
+}
+
+.cn-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 62px;
+  z-index: 30;
+  background: #05040d;
+}
+.cn-bar-top {
+  top: 0;
+}
+.cn-bar-bottom {
+  bottom: 0;
+}
+
+.cn-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 40;
+  background: rgba(255, 246, 232, 0.1);
+}
+.cn-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(255, 227, 194, 0.9), rgba(255, 170, 110, 0.9));
+}

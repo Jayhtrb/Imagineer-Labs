@@ -5,12 +5,12 @@ export function WorkspaceBadge({ workspace }: { workspace: ViewerWorkspace | nul
   const initial = workspace?.name.charAt(0).toUpperCase() ?? "?";
 
   return (
-    <div className="flex items-center gap-3 rounded-md border border-border bg-surface-raised px-3 py-2.5">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-purple-500/15 text-sm font-semibold text-purple-300">
+    <div className="flex items-center gap-3 rounded-[18px] border border-white/75 bg-[linear-gradient(145deg,#fbfbfd,#e9ebf1)] px-3 py-2.5 shadow-[6px_6px_14px_rgba(160,165,180,0.35),-6px_-6px_14px_rgba(255,255,255,0.9)]">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(140deg,#262a52,#101226)] text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]">
         {initial}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground">
+        <span className="block truncate text-sm font-bold text-foreground">
           {workspace?.name ?? "No workspace"}
         </span>
         <span className="block truncate text-xs text-subtle">

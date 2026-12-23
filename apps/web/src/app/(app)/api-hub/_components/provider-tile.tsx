@@ -31,7 +31,7 @@ export function ProviderTile({
           </span>
         ) : (
           canManage && (
-            <span className="flex items-center gap-0.5 text-xs font-medium text-orange-300 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <span className="flex items-center gap-0.5 text-xs font-medium text-orange-600 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
               Connect <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </span>
           )

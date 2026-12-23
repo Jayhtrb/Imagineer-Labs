@@ -32,8 +32,8 @@ if [[ "$(id -u)" == "0" ]]; then
   RUN=(sudo -u postgres env "PATH=${PATH}")
 fi
 
-"${RUN[@]}" initdb -D "${WORKDIR}/data" -U postgres --auth=trust >/dev/null
-"${RUN[@]}" pg_ctl -D "${WORKDIR}/data" -o "-p ${PORT} -k ${WORKDIR} -c listen_addresses=''" -l "${WORKDIR}/pg.log" -w start >/dev/null
+${RUN[@]+"${RUN[@]}"} initdb -D "${WORKDIR}/data" -U postgres --auth=trust >/dev/null
+${RUN[@]+"${RUN[@]}"} pg_ctl -D "${WORKDIR}/data" -o "-p ${PORT} -k ${WORKDIR} -c listen_addresses=''" -l "${WORKDIR}/pg.log" -w start >/dev/null
 
 PSQL=(psql -h "${WORKDIR}" -p "${PORT}" -U postgres -v ON_ERROR_STOP=1 -q -P pager=off -o /dev/null)
 

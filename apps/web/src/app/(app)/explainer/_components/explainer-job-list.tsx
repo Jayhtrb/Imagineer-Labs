@@ -12,9 +12,9 @@ const STATUS_UI: Record<
   { icon: React.ElementType; label: string; className: string }
 > = {
   queued: { icon: Clock, label: "Queued", className: "text-muted" },
-  rendering: { icon: Loader2, label: "Rendering…", className: "text-orange-400 animate-spin" },
-  done: { icon: CheckCircle, label: "Done", className: "text-emerald-400" },
-  failed: { icon: XCircle, label: "Failed", className: "text-red-400" },
+  rendering: { icon: Loader2, label: "Rendering…", className: "text-orange-600 animate-spin" },
+  done: { icon: CheckCircle, label: "Done", className: "text-success" },
+  failed: { icon: XCircle, label: "Failed", className: "text-danger" },
 };
 
 interface Props {
@@ -47,32 +47,27 @@ export function ExplainerJobList({ jobs, pollActive }: Props) {
         return (
           <li
             key={job.id}
-            className="rounded-xl border border-border bg-surface-raised px-4 py-3 flex items-start gap-3"
+            className="flex items-start gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3"
           >
             <Icon className={cn("mt-0.5 h-4 w-4 flex-shrink-0", ui.className)} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-foreground truncate">
-                  {job.width}×{job.height} · {job.fps}fps · {Math.round(job.durationInFrames / job.fps)}s
+                <span className="truncate text-sm font-medium text-foreground">
+                  {job.width}×{job.height} · {job.fps}fps ·{" "}
+                  {Math.round(job.durationInFrames / job.fps)}s
                 </span>
-                <span
-                  className={cn("text-xs font-semibold flex-shrink-0", ui.className)}
-                >
+                <span className={cn("flex-shrink-0 text-xs font-semibold", ui.className)}>
                   {ui.label}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-muted">
-                {formatRelativeTime(job.createdAt)}
-              </p>
+              <p className="mt-0.5 text-xs text-muted">{formatRelativeTime(job.createdAt)}</p>
               {job.status === "failed" && job.error && (
-                <p className="mt-1 text-xs text-red-400 truncate" title={job.error}>
+                <p className="mt-1 truncate text-xs text-danger" title={job.error}>
                   {job.error}
                 </p>
               )}
               {job.status === "done" && job.storagePath && (
-                <p className="mt-1 text-xs text-emerald-400 truncate font-mono">
-                  {job.storagePath}
-                </p>
+                <p className="mt-1 truncate font-mono text-xs text-success">{job.storagePath}</p>
               )}
             </div>
           </li>

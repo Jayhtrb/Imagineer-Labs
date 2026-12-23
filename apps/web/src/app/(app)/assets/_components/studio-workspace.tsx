@@ -413,7 +413,7 @@ export function StudioWorkspace({
 }
 
 const TEXTAREA =
-  "w-full rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none";
+  "w-full neo-field rounded-[14px] px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none";
 
 function Section({
   title,
@@ -500,7 +500,7 @@ function SceneSection({
       id={`scene-${scene.sceneId}`}
       title={
         <span className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-graphite-950">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-gradient text-xs font-bold text-white">
             {index + 1}
           </span>
           {scene.title}
@@ -517,7 +517,7 @@ function SceneSection({
           open={batches.length === 0}
         >
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium">
-            <Sparkles className="h-4 w-4 text-orange-400" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 text-orange-600" aria-hidden="true" />
             Visual prompt
             <span className="text-xs font-normal text-subtle">
               AI proposal from the scene direction — edit it before generating
@@ -604,7 +604,7 @@ function BatchView({
       ? models.find((m) => m.value.startsWith(`${first.provider}|${first.model}|`))?.value
       : undefined;
   return (
-    <div className="rounded-lg border border-border bg-graphite-950/40 p-3">
+    <div className="neo-field/40 rounded-lg border border-border p-3">
       <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 text-sm">
           <p className="line-clamp-2 text-foreground" title={first.prompt}>
@@ -619,7 +619,7 @@ function BatchView({
             </span>
             <span>{new Date(first.createdAt).toLocaleString()}</span>
             {first.proposedPrompt && first.proposedPrompt !== first.prompt && (
-              <span className="text-orange-300">prompt edited</span>
+              <span className="text-orange-600">prompt edited</span>
             )}
           </p>
         </div>
@@ -750,7 +750,7 @@ function CandidateCard({
             className="aspect-video w-full transition-transform group-hover:scale-[1.02]"
           />
         ) : (
-          <div className="flex aspect-video w-full items-center justify-center bg-graphite-900 px-3 text-center text-xs text-subtle">
+          <div className="flex aspect-video w-full items-center justify-center bg-graphite-200 px-3 text-center text-xs text-subtle">
             {c.status === "failed"
               ? (c.error ?? "Generation failed")
               : c.status === "generating"

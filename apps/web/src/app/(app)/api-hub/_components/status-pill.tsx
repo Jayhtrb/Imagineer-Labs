@@ -10,7 +10,7 @@ export const STATUS_META: Record<ConnectionStatus, { label: string; dot: string;
   untested: {
     label: "Not tested",
     dot: "bg-graphite-400",
-    pill: "border-graphite-700 bg-graphite-800 text-graphite-200",
+    pill: "border-white/80 bg-white/70 text-muted",
   },
   rate_limited: {
     label: "Rate limited",

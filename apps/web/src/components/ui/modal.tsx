@@ -31,16 +31,16 @@ export function Modal({ open, onClose, title, description, children, className }
       onCancel={onClose}
       aria-labelledby="modal-title"
       className={cn(
-        "m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-border-strong bg-surface p-0 text-foreground shadow-card",
-        "backdrop:bg-graphite-950/75 backdrop:backdrop-blur-sm",
+        "m-auto w-[calc(100%-2rem)] max-w-lg rounded-[28px] border border-white/80 bg-[linear-gradient(150deg,#fbfbfd,#eef0f5)] p-0 text-foreground shadow-[18px_18px_40px_rgba(160,165,180,0.45),-12px_-12px_30px_rgba(255,255,255,0.9)]",
+        "backdrop:bg-[#151731]/40 backdrop:backdrop-blur-sm",
         className,
       )}
     >
       {open && (
         <div className="flex max-h-[85dvh] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-border/70 px-6 py-4">
             <div>
-              <h2 id="modal-title" className="text-base font-semibold tracking-tight">
+              <h2 id="modal-title" className="text-base font-bold tracking-tight">
                 {title}
               </h2>
               {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
@@ -49,12 +49,12 @@ export function Modal({ open, onClose, title, description, children, className }
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="-m-1 rounded-md p-1 text-subtle transition-colors hover:bg-surface-raised hover:text-foreground"
+              className="-m-1 rounded-full p-2 text-muted neo-raised transition-colors hover:text-foreground"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <div className="overflow-y-auto px-5 py-5">{children}</div>
+          <div className="overflow-y-auto px-6 py-5">{children}</div>
         </div>
       )}
     </dialog>

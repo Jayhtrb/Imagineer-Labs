@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import type { ViewerWorkspace } from "@/lib/tenant";
 import { SidebarNav } from "./sidebar-nav";
@@ -12,11 +13,11 @@ export function SidebarContent({
   onNavigate?: () => void;
 }) {
   return (
-    <div className="flex h-full flex-col gap-6 px-3 py-4">
+    <div className="flex h-full flex-col gap-5 px-4 py-5">
       <Link
         href="/dashboard"
         onClick={onNavigate}
-        className="px-2"
+        className="px-1"
         aria-label="Imagineer Labs home"
       >
         <Logo />
@@ -25,9 +26,12 @@ export function SidebarContent({
       <div className="flex-1 overflow-y-auto">
         <SidebarNav onNavigate={onNavigate} />
       </div>
-      <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-3">
-        <p className="text-xs font-medium text-orange-200">Video engine</p>
-        <p className="mt-1 text-xs text-muted">
+      <div className="rounded-[22px] p-4 neo-dark">
+        <p className="flex items-center gap-2 text-xs font-bold tracking-[0.08em] text-orange-300 uppercase">
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          Video engine
+        </p>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#c9cde0]">
           Idea → storyboard → composition with the AI Director. Rendering stays code-driven.
         </p>
       </div>
@@ -37,7 +41,7 @@ export function SidebarContent({
 
 export function Sidebar({ workspace }: { workspace: ViewerWorkspace | null }) {
   return (
-    <aside className="glass fixed inset-y-0 left-0 z-30 hidden w-sidebar rounded-none border-y-0 border-l-0 lg:block">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-sidebar border-r border-white/70 bg-[linear-gradient(180deg,rgba(250,250,253,0.96),rgba(235,237,243,0.94))] shadow-[14px_0_40px_-20px_rgba(120,125,145,0.5)] backdrop-blur-xl lg:block">
       <SidebarContent workspace={workspace} />
     </aside>
   );

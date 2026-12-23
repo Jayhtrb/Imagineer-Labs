@@ -15,6 +15,7 @@ import {
   SaveImageForm,
   ToolRunner,
 } from "./_components/connectors-ui";
+import { Batch1PresetForm } from "./_components/batch1-preset-form";
 
 export const metadata: Metadata = { title: "Connectors" };
 // Connector actions only enqueue jobs; the worker does the long-running work.
@@ -94,6 +95,141 @@ export default async function ConnectorsPage() {
           You can view connectors and activity. Ask an admin for access to add or run them.
         </p>
       )}
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Batch 1 integration bridge</CardTitle>
+          <CardDescription>
+            The worker-hosted MCP bridge for Hermes Agent, CLI-Anything (Blender), Baku and Rigby2D.
+            It runs through the same trusted connector queue — no new job system or storage bucket.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4 text-sm text-muted">
+          <p>
+            Install the backends with{" "}
+            <span className="font-mono">bash scripts/setup-batch1.sh</span>, then set the worker
+            environment variables shown below and add the preset once. After adding, run{" "}
+            <strong>Discover tools</strong>, then call{" "}
+            <span className="font-mono">cli_anything_status</span>,{" "}
+            <span className="font-mono">cli_anything_blender_preview</span>,{" "}
+            <span className="font-mono">hermes_run</span>,{" "}
+            <span className="font-mono">baku_status</span>,{" "}
+            <span className="font-mono">rigby2d_status</span>,{" "}
+            <span className="font-mono">rigby2d_character</span> or{" "}
+            <span className="font-mono">rigby2d_run</span> from the tool runner. Hermes routing uses
+            the API Hub credential selected by <span className="font-mono">workspaceId</span> and
+            requires <span className="font-mono">CREDENTIALS_ENCRYPTION_KEYS</span> on the worker.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-border p-4">
+              <p className="font-semibold text-foreground">Imagineer Batch 1 Bridge (stdio)</p>
+              <p className="mt-1 text-xs text-subtle">
+                Exposes hermes_run, cli_anything_status, cli_anything_run,
+                cli_anything_blender_preview, baku_status, baku_run, rigby2d_status,
+                rigby2d_character, rigby2d_run and batch1_status.
+              </p>
+              <pre className="mt-3 overflow-x-auto rounded-xl bg-surface-raised p-3 text-[11px] leading-relaxed text-foreground">{`BATCH1_BRIDGE_COMMAND=<worker>/services/render-worker/node_modules/.bin/tsx
+BATCH1_BRIDGE_SCRIPT=<repo>/services/batch1-bridge/src/index.ts
+IMAGINEER_REPO_ROOT=<repo>`}</pre>
+              {canAdmin ? (
+                <div className="mt-3">
+                  <Batch1PresetForm
+                    name="Imagineer Batch 1 Bridge"
+                    description="MCP bridge for Hermes Agent, CLI-Anything (Blender) and Baku (headless Blender, supported workers only)."
+                    command={"${ENV:BATCH1_BRIDGE_COMMAND}"}
+                    args={["${ENV:BATCH1_BRIDGE_SCRIPT}"]}
+                    env={{
+                      IMAGINEER_REPO_ROOT: "${ENV:IMAGINEER_REPO_ROOT}",
+                      BATCH1_BRIDGE_COMMAND: "${ENV:BATCH1_BRIDGE_COMMAND}",
+                      BATCH1_BRIDGE_SCRIPT: "${ENV:BATCH1_BRIDGE_SCRIPT}",
+                    }}
+                    buttonLabel="Add Batch 1 bridge preset"
+                  />
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-subtle">An admin can add this preset.</p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-border p-4">
+              <p className="font-semibold text-foreground">Baku MCP (optional)</p>
+              <p className="mt-1 text-xs text-subtle">
+                Available only on a worker whose platform Baku supports (Linux x86_64, macOS Apple
+                Silicon, Windows x64) with the signed <span className="font-mono">ba</span> release
+                installed. Do not vendor Baku; it is GPL-3.0-or-later and runs as an external
+                process.
+              </p>
+              <pre className="mt-3 overflow-x-auto rounded-xl bg-surface-raised p-3 text-[11px] leading-relaxed text-foreground">{`IMAGINEER_BAKU_BIN=<install>/current/bin/ba
+IMAGINEER_BAKU_RUNTIME_DIR=<repo>/.tools/baku-runtime
+IMAGINEER_BAKU_GPU=0`}</pre>
+              {canAdmin ? (
+                <div className="mt-3">
+                  <Batch1PresetForm
+                    name="Baku MCP"
+                    description="Headless Blender 5.3 scene production via Baku MCP (external GPL tool, supported worker platforms only)."
+                    command={"${ENV:IMAGINEER_BAKU_BIN}"}
+                    args={["mcp", "--session", "imagineer"]}
+                    env={{
+                      BAKU_RUNTIME_DIR: "${ENV:IMAGINEER_BAKU_RUNTIME_DIR}",
+                      BAKU_GPU: "${ENV:IMAGINEER_BAKU_GPU}",
+                    }}
+                    buttonLabel="Add Baku MCP preset"
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Batch 2 character animation (Rigby2D)</CardTitle>
+          <CardDescription>
+            Rigby2D (MIT OR Apache-2.0) is a worker-hosted 2D skeletal character animation engine:
+            rig, keyframe and export original characters to sprite sheets, skeleton/atlas data or
+            Defold models. It runs through the production capability{" "}
+            <span className="font-mono">rigby2d.animate</span>; no Rigby2D editor is embedded.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4 text-sm text-muted">
+          <p>
+            The CLI, core and MCP tools are vendored at{" "}
+            <span className="font-mono">vendor/batch2/rigby2d</span>. The demo characters (NILA /
+            Rigbytron) are under a separate demo licence and are not used or distributed; generated
+            characters are original. The optional <span className="font-mono">rigby render</span>{" "}
+            video path needs Playwright + FFmpeg on the worker — sprite sheets, validation and
+            skeleton exports need no npm install.
+          </p>
+          <div className="rounded-2xl border border-border p-4">
+            <p className="font-semibold text-foreground">Rigby2D MCP (stdio)</p>
+            <p className="mt-1 text-xs text-subtle">
+              Exposes Rigby2D&apos;s own MCP tools (inspect_project, describe_rig, add_bone,
+              set_bone_key, add_animation, retarget_animation, lip_sync, export_sprite_sheet, …)
+              confined to the given workspace root.
+            </p>
+            <pre className="mt-3 overflow-x-auto rounded-xl bg-surface-raised p-3 text-[11px] leading-relaxed text-foreground">{`RIGBY2D_NODE=<path to Node >= 20>
+IMAGINEER_RIGBY2D_MCP=<repo>/vendor/batch2/rigby2d/src/mcp/server.js
+IMAGINEER_RIGBY2D_ROOT=<repo>/.tools/agent-workspaces/shared`}</pre>
+            {canAdmin ? (
+              <div className="mt-3">
+                <Batch1PresetForm
+                  name="Rigby2D MCP"
+                  description="2D skeletal character animation with Rigby2D: rig/animate tools confined to an isolated workspace root."
+                  command={"${ENV:RIGBY2D_NODE}"}
+                  args={["${ENV:IMAGINEER_RIGBY2D_MCP}", "--root", "${ENV:IMAGINEER_RIGBY2D_ROOT}"]}
+                  env={{
+                    IMAGINEER_RIGBY2D_ROOT: "${ENV:IMAGINEER_RIGBY2D_ROOT}",
+                    IMAGINEER_RIGBY2D_MCP: "${ENV:IMAGINEER_RIGBY2D_MCP}",
+                  }}
+                  buttonLabel="Add Rigby2D MCP preset"
+                />
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-subtle">An admin can add this preset.</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <section className="mt-8 flex flex-col gap-3" aria-label="Connectors">
         <h2 className="text-sm font-semibold text-muted">Connectors</h2>
@@ -206,7 +342,7 @@ export default async function ConnectorsPage() {
                   </div>
                   {job.error && <p className="text-xs text-warning">{job.error}</p>}
                   {job.text && (
-                    <pre className="max-h-64 overflow-auto rounded-md bg-graphite-950 p-3 text-xs whitespace-pre-wrap text-muted">
+                    <pre className="max-h-64 overflow-auto rounded-[14px] p-3 text-xs whitespace-pre-wrap text-muted neo-field">
                       {job.text}
                     </pre>
                   )}
@@ -245,7 +381,7 @@ export default async function ConnectorsPage() {
                         return (
                           <li key={file.path}>
                             {url ? (
-                              <a className="text-orange-300 underline" href={url}>
+                              <a className="text-orange-600 underline" href={url}>
                                 {file.name}
                               </a>
                             ) : (

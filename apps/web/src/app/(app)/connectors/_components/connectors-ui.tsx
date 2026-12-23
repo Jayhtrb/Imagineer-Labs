@@ -97,7 +97,7 @@ export function AddConnectorForm() {
                 name="args"
                 rows={3}
                 placeholder={"blender-mcp"}
-                className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+                className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -107,7 +107,7 @@ export function AddConnectorForm() {
                 name="env"
                 rows={3}
                 placeholder={"BLENDER_HOST=${ENV:BLENDER_HOST}\nBLENDER_PORT=9876"}
-                className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+                className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
               />
             </div>
           </div>
@@ -134,7 +134,7 @@ export function AddConnectorForm() {
               name="headers"
               rows={2}
               placeholder={"Authorization: Bearer ${ENV:MCP_TOKEN}"}
-              className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+              className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
             />
           </div>
         </>
@@ -237,7 +237,7 @@ export function ToolRunner({
             name="arguments"
             rows={3}
             defaultValue="{}"
-            className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 font-mono text-xs text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+            className="rounded-[14px] px-3 py-2 font-mono text-xs text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
           />
           <div className="flex items-center gap-2">
             <Button type="submit" size="sm" disabled={pending}>

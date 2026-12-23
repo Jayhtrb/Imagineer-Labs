@@ -1,0 +1,16 @@
+{
+  "id": "stick-figure",
+  "name": "Stick Figure Explainer",
+  "description": "A friendly stick figure walks into a bright, clean world, points to an idea card and ticks off three steps. Canvas 2D, zero libraries, ideal for a short concept explainer.",
+  "category": "explainer",
+  "defaultDurationSeconds": 6,
+  "packages": [],
+  "defaultTitle": "Big ideas, drawn simply",
+  "defaultSubtitle": "A clear idea, one step at a time.",
+  "defaultData": {
+    "label": "THE BIG IDEA",
+    "cardTitle": "Start with the why",
+    "cardText": "One idea, told clearly, is easier to remember.",
+    "steps": ["Ask", "Sketch", "Share"]
+  }
+}

@@ -89,7 +89,7 @@ export function AbsorbUpload() {
           type="file"
           accept={ACCEPT}
           required
-          className="block w-full rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-surface-raised file:px-3 file:py-1.5 file:text-sm file:text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+          className="block w-full rounded-[14px] px-3 py-2 text-sm text-foreground neo-field file:mr-3 file:rounded-md file:border-0 file:bg-surface-raised file:px-3 file:py-1.5 file:text-sm file:text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

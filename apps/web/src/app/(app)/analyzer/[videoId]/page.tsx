@@ -95,7 +95,7 @@ export default async function ReferenceVideoPage({
       {waiting && (
         <Card>
           <CardContent className="flex items-center gap-3 py-8">
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-purple-300" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-purple-600" aria-hidden="true" />
             <div>
               <p className="text-sm font-medium text-foreground">
                 Waiting for the worker to probe this video…
@@ -136,7 +136,7 @@ export default async function ReferenceVideoPage({
           {!video.insights && canAnalyze && (
             <Card>
               <CardContent className="flex items-center gap-3 py-6">
-                <ScanSearch className="h-5 w-5 shrink-0 text-purple-300" aria-hidden="true" />
+                <ScanSearch className="h-5 w-5 shrink-0 text-purple-600" aria-hidden="true" />
                 <p className="text-sm text-muted">
                   Ready to analyze. Run the creative analysis to generate insights and production
                   guidance.

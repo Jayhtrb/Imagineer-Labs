@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { assertBrowserScene, type BrowserScene } from "@imagineer/scene-core";
-import { chromium, type Browser, type Page } from "playwright";
+import { assertBrowserScene } from "@imagineer/scene-core";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 export interface BrowserRenderProgress {
   frame: number;
@@ -23,6 +23,204 @@ export interface BrowserRenderOptions {
   crf?: number;
   /** libx264 preset. Default "fast". */
   preset?: "ultrafast" | "superfast" | "veryfast" | "faster" | "fast" | "medium" | "slow";
+  /** How long to wait for window.__IMAGINEER_READY__ === true when a page defines it. */
+  readyTimeoutMs?: number;
+  /** Force --single-process Chromium (used on macOS sandboxes where Mach bootstrap is blocked). */
+  singleProcess?: boolean;
+}
+
+function launchArgs(singleProcess: boolean): string[] {
+  const args = [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    // Software WebGL (Three.js / shader scenes) without a GPU: ANGLE on the
+    // bundled SwiftShader Vulkan backend. Chromium no longer exposes a WebGL
+    // context for software rendering unless `--enable-unsafe-swiftshader` is
+    // passed, and without `--use-angle=swiftshader` headless Chromium's GPU
+    // process crashes on a GPU-less host. Verified against the bundled
+    // headless shell: WebGL2 renders "ANGLE (Google, Vulkan 1.3.0 (SwiftShader
+    // Device (Subzero)), SwiftShader driver)" with these flags. Canvas2D and
+    // plain HTML/CSS scenes are unaffected.
+    "--enable-unsafe-swiftshader",
+    "--use-angle=swiftshader",
+    // Block all external network requests in the render sandbox
+    "--disable-web-security",
+    "--disable-background-networking",
+  ];
+  if (singleProcess) args.push("--single-process", "--disable-gpu-compositing");
+  return args;
+}
+
+function looksLikeSandboxBrowserFailure(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return /MachPortRendezvous|bootstrap_check_in|Target page, context or browser has been closed|Target closed|Broken pipe|EPIPE|browser has been closed/i.test(
+    message,
+  );
+}
+
+export interface IsolatedBrowserOptions {
+  chromiumPath: string;
+  singleProcess: boolean;
+}
+
+export async function launchIsolatedBrowser(options: IsolatedBrowserOptions): Promise<Browser> {
+  const launch = (singleProcess: boolean) =>
+    chromium.launch({
+      executablePath: options.chromiumPath,
+      args: launchArgs(singleProcess),
+      headless: true,
+    });
+  if (options.singleProcess) return launch(true);
+  try {
+    return await launch(false);
+  } catch (error) {
+    // An agent's macOS seatbelt blocks Chromium's Mach bootstrap; the only
+    // browser launch it permits is one process over a pipe. Retrying with
+    // --single-process keeps the same isolated page and network policy.
+    if (process.platform !== "darwin" || !looksLikeSandboxBrowserFailure(error)) throw error;
+    return launch(true);
+  }
+}
+
+export interface OpenScenePageOptions {
+  html: string;
+  width: number;
+  height: number;
+}
+
+export interface OpenedScenePage {
+  context: BrowserContext;
+  page: Page;
+  /** Page errors and console errors observed for this page. */
+  pageErrors: string[];
+}
+
+/**
+ * Creates an isolated browser context for a self-contained scene: blocks all
+ * outbound network except data:/blob:/about: URIs, loads the scene HTML, and
+ * records page/console errors. Shared by video rendering and Studio previews
+ * so both enforce the same sandbox, viewport and diagnostics contract.
+ */
+export async function openScenePage(
+  browser: Browser,
+  options: OpenScenePageOptions,
+): Promise<OpenedScenePage> {
+  const context = await browser.newContext({
+    viewport: { width: options.width, height: options.height },
+    // Block external requests to enforce self-contained scene rule
+    serviceWorkers: "block",
+  });
+
+  // Block outbound network except data: and blob: URIs
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("about:")) {
+      return route.continue();
+    }
+    // Allow inline resources loaded from the page itself
+    if (route.request().resourceType() === "document") {
+      return route.continue();
+    }
+    return route.abort("blockedbyclient");
+  });
+
+  const page = await context.newPage();
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error") pageErrors.push(msg.text());
+  });
+
+  // Load the scene HTML
+  await page.setContent(options.html, { waitUntil: "domcontentloaded" });
+
+  return { context, page, pageErrors };
+}
+
+export interface SceneReadiness {
+  /** Whether the page defines window.__IMAGINEER_READY__. */
+  defined: boolean;
+  /** Whether the scene reached ready (true immediately when not defined). */
+  ready: boolean;
+  /** Value of window.__IMAGINEER_ERROR__ when the scene failed, else null. */
+  runtimeError: string | null;
+  /** True when a soft readiness wait timed out before ready/error. */
+  timedOut: boolean;
+}
+
+export interface AwaitSceneReadyOptions {
+  readyTimeoutMs?: number;
+  /**
+   * When true (default) a scene that reports __IMAGINEER_ERROR__ (or fails to
+   * become ready) rejects, matching video render semantics. When false the
+   * failure is reported in the readiness result so a Studio preview can still
+   * capture a diagnostic frame.
+   */
+  strict?: boolean;
+}
+
+/**
+ * Runs the `window.__IMAGINEER_READY__` / `window.__IMAGINEER_ERROR__`
+ * readiness handshake for a page loaded by `openScenePage`. Pages that do not
+ * define `__IMAGINEER_READY__` are considered ready immediately.
+ */
+export async function awaitSceneReady(
+  page: Page,
+  options: AwaitSceneReadyOptions = {},
+): Promise<SceneReadiness> {
+  const timeout = options.readyTimeoutMs ?? 20_000;
+  const strict = options.strict ?? true;
+
+  // Engines may need to load fonts/images or finish a build. A page that
+  // defines window.__IMAGINEER_READY__ explicitly opts into the readiness
+  // handshake; simple templates do not define it and start immediately.
+  const handshake = await page.evaluate(() => ({
+    defined:
+      typeof (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ !== "undefined",
+    ready: (window as unknown as Record<string, unknown>).__IMAGINEER_READY__ === true,
+  }));
+  if (!handshake.defined) {
+    return { defined: false, ready: true, runtimeError: null, timedOut: false };
+  }
+
+  let timedOut = false;
+  try {
+    // NOTE: Playwright's second argument is the page-function argument; the
+    // options object must come third or the timeout is silently ignored.
+    await page.waitForFunction(
+      () => {
+        const w = window as unknown as Record<string, unknown>;
+        return w.__IMAGINEER_READY__ === true || typeof w.__IMAGINEER_ERROR__ === "string";
+      },
+      undefined,
+      { timeout },
+    );
+  } catch (error) {
+    if (strict) throw error;
+    timedOut = true;
+  }
+
+  const state = await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const failure = w.__IMAGINEER_ERROR__;
+    return {
+      ready: w.__IMAGINEER_READY__ === true,
+      runtimeError: typeof failure === "string" && failure.trim() ? failure : null,
+    };
+  });
+  if (strict && state.runtimeError) {
+    throw new BrowserRenderError(`Scene failed to become ready: ${state.runtimeError}`);
+  }
+  return {
+    defined: true,
+    ready: state.ready,
+    runtimeError: state.runtimeError,
+    timedOut,
+  };
 }
 
 export interface BrowserRenderResult {
@@ -43,7 +241,7 @@ export class BrowserRenderError extends Error {
  * Builds FFmpeg args that read a sequence of PNG frames from stdin
  * (image2pipe demuxer) and encode to H.264 MP4.
  */
-function buildFfmpegArgs({
+export function buildFfmpegArgs({
   width,
   height,
   fps,
@@ -60,7 +258,8 @@ function buildFfmpegArgs({
   crf?: number;
   preset?: string;
 }): string[] {
-  void width; void height; // dimensions come from the PNG stream itself
+  void width;
+  void height; // dimensions come from the PNG stream itself
   return [
     "-hide_banner",
     "-loglevel",
@@ -94,7 +293,7 @@ function buildFfmpegArgs({
 }
 
 /** Spawns ffmpeg and streams PNG frames into stdin with backpressure. */
-function encode(
+export function encode(
   ffmpegPath: string,
   args: string[],
   produce: (write: (chunk: Buffer) => Promise<void>) => Promise<void>,
@@ -185,45 +384,22 @@ export async function renderBrowserScene(
 
   let browser: Browser | null = null;
   let page: Page | null = null;
+  let pageErrors: string[] = [];
 
   try {
-    browser = await chromium.launch({
-      executablePath: chromiumPath,
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-        // Block all external network requests in the render sandbox
-        "--disable-web-security",
-        "--disable-background-networking",
-      ],
-      headless: true,
+    browser = await launchIsolatedBrowser({
+      chromiumPath,
+      singleProcess: options.singleProcess ?? process.env.BROWSER_RENDER_SINGLE_PROCESS === "1",
     });
 
-    const context = await browser.newContext({
-      viewport: { width, height },
-      // Block external requests to enforce self-contained scene rule
-      serviceWorkers: "block",
-    });
+    const opened = await openScenePage(browser, { html: scene.html, width, height });
+    page = opened.page;
+    pageErrors = opened.pageErrors;
 
-    // Block outbound network except data: and blob: URIs
-    await context.route("**/*", (route) => {
-      const url = route.request().url();
-      if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("about:")) {
-        return route.continue();
-      }
-      // Allow inline resources loaded from the page itself
-      if (route.request().resourceType() === "document") {
-        return route.continue();
-      }
-      return route.abort("blockedbyclient");
-    });
-
-    page = await context.newPage();
-
-    // Load the scene HTML
-    await page.setContent(scene.html, { waitUntil: "domcontentloaded" });
+    // Engines may need to load fonts/images or finish a build. A page that
+    // defines window.__IMAGINEER_READY__ explicitly opts into the readiness
+    // handshake; simple templates do not define it and start immediately.
+    await awaitSceneReady(page, { readyTimeoutMs: options.readyTimeoutMs });
 
     // Render frames
     await encode(
@@ -247,6 +423,15 @@ export async function renderBrowserScene(
             { f: frame, s: frame / fps },
           );
 
+          const sceneError = await page!.evaluate(
+            () =>
+              (window as unknown as Record<string, unknown>).__IMAGINEER_ERROR__ as
+                string | undefined,
+          );
+          if (typeof sceneError === "string" && sceneError.trim()) {
+            throw new BrowserRenderError(`Scene runtime error: ${sceneError}`);
+          }
+
           // Playwright forces compositing before returning the buffer
           const png = await page!.screenshot({ type: "png" });
           await write(png);
@@ -260,6 +445,12 @@ export async function renderBrowserScene(
       },
       options.signal,
     );
+
+    if (pageErrors.length > 0) {
+      throw new BrowserRenderError(
+        `Scene reported page error(s): ${[...new Set(pageErrors)].slice(0, 3).join(" | ")}`,
+      );
+    }
 
     return {
       output: options.output,

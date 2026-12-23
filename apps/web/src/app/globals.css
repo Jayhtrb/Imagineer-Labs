@@ -4,95 +4,101 @@
 
 /*
  * ═══════════════════════════════════════════════════════════════════════
- * Imagineer Labs — dark design system
- * Brand: Imagineer Orange · Imagineer Purple · Graphite
- * Full reference: docs/DESIGN_SYSTEM.md
+ * Imagineer Labs — Skeuomorphic design system
+ * Soft silver surfaces · raised/recessed depth · coral→red gradients · navy
  * ═══════════════════════════════════════════════════════════════════════
  */
 
 @theme {
   /* ── Brand palette ───────────────────────────────────────────────── */
-  /*
-   * Glass v2 · Moss & champagne. The scale names are kept so existing class names
-   * keep working: "orange" is the champagne ramp (primary), "purple" is the sage/teal ramp.
-   */
-  --color-orange-50: #fbf6e9;
-  --color-orange-100: #f6ecd0;
-  --color-orange-200: #f3e2b5;
-  --color-orange-300: #f0d595;
-  --color-orange-400: #ecc97f;
-  --color-orange-500: #e8c27a; /* Champagne (primary) */
-  --color-orange-600: #cfa45e;
-  --color-orange-700: #a8824a;
-  --color-orange-800: #7f6136;
-  --color-orange-900: #5a4527;
-  --color-orange-950: #2c2112;
+  /* "orange" is the coral/orange ramp (primary). */
+  --color-orange-50: #fff5ef;
+  --color-orange-100: #ffe7da;
+  --color-orange-200: #ffcdb4;
+  --color-orange-300: #ffab84;
+  --color-orange-400: #ff8354;
+  --color-orange-500: #ff5a36;
+  --color-orange-600: #ef3b2b;
+  --color-orange-700: #c92a28;
+  --color-orange-800: #a12424;
+  --color-orange-900: #7a1e1f;
+  --color-orange-950: #3d0e0f;
 
-  --color-purple-50: #eef8f5;
-  --color-purple-100: #d7efe8;
-  --color-purple-200: #c2e6da;
-  --color-purple-300: #a9d9c4;
-  --color-purple-400: #7fb59a; /* Sage */
-  --color-purple-500: #2f7c78; /* Teal (accent) */
-  --color-purple-600: #3e9a95;
-  --color-purple-700: #256561;
-  --color-purple-800: #1b4c4a;
-  --color-purple-900: #15393a;
-  --color-purple-950: #0a1f20;
+  /* "purple" is an indigo ramp (secondary accents, charts). */
+  --color-purple-50: #eef0ff;
+  --color-purple-100: #dfe3ff;
+  --color-purple-200: #c6ccff;
+  --color-purple-300: #a4aeff;
+  --color-purple-400: #7f8dff;
+  --color-purple-500: #6170ff;
+  --color-purple-600: #4a56e6;
+  --color-purple-700: #3b44b8;
+  --color-purple-800: #303890;
+  --color-purple-900: #2a2f72;
+  --color-purple-950: #14163a;
 
-  --color-graphite-50: #f5f6f8;
-  --color-graphite-100: #e7e9ee;
-  --color-graphite-200: #cdd1da;
-  --color-graphite-300: #a6adbb;
-  --color-graphite-400: #7c8496;
-  --color-graphite-500: #5d6577;
-  --color-graphite-600: #454c5b;
-  --color-graphite-700: #333844;
-  --color-graphite-800: #23262f;
-  --color-graphite-850: #1a1d24;
-  --color-graphite-900: #131519;
-  --color-graphite-950: #0b0c0f;
+  /* Neutral gray ramp (kept for compatibility). */
+  --color-graphite-50: #f7f8fa;
+  --color-graphite-100: #eef0f4;
+  --color-graphite-200: #e0e2e9;
+  --color-graphite-300: #c8ccd6;
+  --color-graphite-400: #a4a9b7;
+  --color-graphite-500: #7d8393;
+  --color-graphite-600: #5f6574;
+  --color-graphite-700: #474c58;
+  --color-graphite-800: #323641;
+  --color-graphite-850: #262932;
+  --color-graphite-900: #1e2028;
+  --color-graphite-950: #14161b;
 
   /* ── Semantic tokens (use these in components) ───────────────────── */
-  --color-background: #08120f;
-  --color-surface: #0e1b17;
-  --color-surface-raised: #13241e;
-  --color-surface-overlay: #18302a;
-  --color-border: #1e3430;
-  --color-border-strong: #2a4640;
-  --color-foreground: #f3f1ea;
-  --color-muted: #a9bdb5;
-  --color-subtle: #7d938b;
+  --color-background: #e7e8ee;
+  --color-surface: #f2f3f7;
+  --color-surface-raised: #fbfbfd;
+  --color-surface-overlay: #ffffff;
+  --color-border: #dfe2e9;
+  --color-border-strong: #c9cdd8;
+  --color-foreground: #1a1c2c;
+  --color-muted: #5c6174;
+  --color-subtle: #6f7588;
 
-  --color-primary: var(--color-orange-500);
-  --color-primary-hover: var(--color-orange-300);
-  --color-primary-foreground: #0b1613;
-  --color-accent: var(--color-purple-500);
-  --color-accent-hover: var(--color-purple-600);
-  --color-accent-foreground: #f3f1ea;
-  --color-ring: var(--color-orange-400);
+  --color-primary: #ff3b45;
+  --color-primary-hover: #ee2f3a;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #171932;
+  --color-accent-hover: #24274a;
+  --color-accent-foreground: #f4f5fb;
+  --color-ring: #ff5a36;
 
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-danger: #f87171;
-  --color-info: #60a5fa;
+  --color-success: #1c9c74;
+  --color-warning: #d98a12;
+  --color-danger: #e5343f;
+  --color-info: #4c6fff;
 
   /* ── Typography ──────────────────────────────────────────────────── */
   --font-sans:
     "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-display:
+    "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   /* ── Radius, shadows, motion ─────────────────────────────────────── */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
 
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
-  --shadow-glow-orange: 0 0 0 1px rgb(255 107 26 / 0.35), 0 8px 32px -8px rgb(255 107 26 / 0.45);
-  --shadow-glow-purple: 0 0 0 1px rgb(139 77 255 / 0.35), 0 8px 32px -8px rgb(139 77 255 / 0.45);
+  --shadow-card:
+    14px 14px 32px rgba(160, 165, 180, 0.36), -12px -12px 28px rgba(255, 255, 255, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-raised: 8px 8px 18px rgba(160, 165, 180, 0.4), -8px -8px 18px rgba(255, 255, 255, 0.92);
+  --shadow-inset:
+    inset 5px 5px 10px rgba(160, 165, 180, 0.42), inset -5px -5px 10px rgba(255, 255, 255, 0.92);
+  --shadow-glow-orange:
+    0 14px 26px -12px rgba(255, 70, 60, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --shadow-glow-purple: 0 14px 26px -12px rgba(97, 112, 255, 0.5);
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 
@@ -102,7 +108,7 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html,
@@ -115,7 +121,7 @@
   }
 
   ::selection {
-    background-color: rgb(255 107 26 / 0.35);
+    background-color: rgb(255 59 69 / 0.18);
     color: var(--color-foreground);
   }
 
@@ -134,55 +140,80 @@
   }
 }
 
+/* ── Skeuomorphic utilities ─────────────────────────────────────────── */
+
 @utility bg-brand-gradient {
-  background-image: linear-gradient(
-    135deg,
-    var(--color-orange-500) 0%,
-    var(--color-purple-500) 100%
-  );
+  background-image: linear-gradient(135deg, #ff9a3d 0%, #ff5a36 46%, #ff2f45 100%);
 }
 
 @utility text-brand-gradient {
-  background-image: linear-gradient(
-    120deg,
-    var(--color-orange-400) 0%,
-    var(--color-purple-400) 100%
-  );
+  background-image: linear-gradient(120deg, #ff8a3d 0%, #ff2f45 100%);
   background-clip: text;
   color: transparent;
 }
 
 @utility bg-app-glow {
+  background-color: #e7e8ee;
   background-image:
-    linear-gradient(160deg, #08120f, #0f221c 55%, #08120f);
+    radial-gradient(1100px 700px at 8% -10%, rgba(255, 255, 255, 0.95), transparent 60%),
+    radial-gradient(900px 600px at 100% 0%, rgba(255, 154, 61, 0.14), transparent 55%),
+    radial-gradient(1000px 800px at 55% 115%, rgba(97, 112, 255, 0.12), transparent 60%),
+    linear-gradient(160deg, #f3f4f8 0%, #e6e7ed 55%, #eef0f4 100%);
 }
 
-/*
- * Glassmorphism surfaces. Frosted panels sit on top of the ambient orbs
- * rendered by AppShell, so the blur has colour to refract.
- */
+/* Raised soft panel — kept as `glass` so existing Card/shell markup inherits it. */
 @utility glass {
-  background-color: rgb(255 255 255 / 0.07);
-  border: 1px solid rgb(255 255 255 / 0.14);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(241, 242, 247, 0.88) 55%,
+    rgba(232, 234, 240, 0.92) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    0 30px 60px -30px rgb(0 0 0 / 0.7);
+    14px 14px 32px rgba(160, 165, 180, 0.36),
+    -12px -12px 28px rgba(255, 255, 255, 0.86),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
-@keyframes ambient-drift {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    transform: translate3d(70px, -50px, 0) scale(1.1);
-  }
+@utility neo-raised {
+  background: linear-gradient(145deg, #fbfbfd, #e9ebf1);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    8px 8px 18px rgba(160, 165, 180, 0.4),
+    -8px -8px 18px rgba(255, 255, 255, 0.92);
 }
 
-.ambient-orb {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(70px);
-  animation: ambient-drift 16s ease-in-out infinite alternate;
+@utility neo-inset {
+  background: linear-gradient(145deg, #e5e7ed, #f3f4f8);
+  box-shadow:
+    inset 5px 5px 10px rgba(160, 165, 180, 0.45),
+    inset -5px -5px 10px rgba(255, 255, 255, 0.9);
+}
+
+@utility neo-field {
+  background: linear-gradient(145deg, #e6e8ee, #f2f3f7);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 4px 4px 9px rgba(160, 165, 180, 0.45),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.9);
+}
+
+@utility neo-dark {
+  background: linear-gradient(150deg, #23264a 0%, #151731 55%, #0e1022 100%);
+  color: #eef0f8;
+  box-shadow:
+    12px 12px 26px rgba(120, 125, 145, 0.45),
+    -8px -8px 20px rgba(255, 255, 255, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Custom select chevron for the recessed fields. */
+.neo-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ff5a36' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 14px;
+  padding-right: 2.5rem;
 }

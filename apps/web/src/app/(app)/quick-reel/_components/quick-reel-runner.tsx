@@ -256,7 +256,7 @@ export function QuickReelRunner({
         <div className="mt-4 flex flex-wrap gap-2">
           {result.downloadUrl && (
             <a
-              className="inline-flex h-9 items-center rounded-md bg-brand-gradient px-4 text-sm font-semibold text-graphite-950"
+              className="inline-flex h-9 items-center rounded-md bg-brand-gradient px-4 text-sm font-semibold text-white"
               href={result.downloadUrl}
             >
               Download MP4
@@ -299,7 +299,7 @@ export function QuickReelRunner({
             rows={3}
             disabled={running}
             placeholder="A 20-second reel: 3 quick tips to film better videos with your phone."
-            className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
+            className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -410,7 +410,7 @@ export function QuickReelRunner({
               rows={2}
               defaultValue={'{"prompt":"{{prompt}}"}'}
               disabled={running}
-              className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 font-mono text-xs text-foreground focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
+              className="rounded-[14px] px-3 py-2 font-mono text-xs text-foreground neo-field focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:opacity-60"
             />
             <p className="text-xs text-subtle">
               Placeholders: {"{{prompt}}"}, {"{{scene}}"}, {"{{scene_id}}"}, {"{{scene_index}}"},{" "}
@@ -482,7 +482,7 @@ export function QuickReelRunner({
               <span>%</span>
             </span>
           </div>
-          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-graphite-800">
+          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-graphite-200">
             <div
               className="h-full rounded-full bg-brand-gradient transition-[width] duration-500"
               style={{ width: `${Math.round(progress * 100)}%` }}
@@ -504,7 +504,7 @@ export function QuickReelRunner({
                     <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                   ) : state === "active" ? (
                     <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-orange-400"
+                      className="h-3.5 w-3.5 animate-spin text-orange-600"
                       aria-hidden="true"
                     />
                   ) : state === "error" ? (

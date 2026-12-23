@@ -1,0 +1,191 @@
+html,
+body {
+  background: #f7f1e5;
+}
+
+.wb-stage {
+  --ink: #2b2622;
+  --coral: #e4572e;
+  --teal: #1b998b;
+  --yellow: #ffd54a;
+  --blue: #3d6fe0;
+  --hand:
+    "Bradley Hand", "Chalkboard SE", "Noteworthy", "Comic Sans MS", "Segoe Print", "Marker Felt",
+    cursive;
+  --sans: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  transform-origin: center center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 88% 6%, rgba(27, 153, 139, 0.09), rgba(27, 153, 139, 0) 42%),
+    radial-gradient(circle at 5% 97%, rgba(228, 87, 46, 0.08), rgba(228, 87, 46, 0) 40%), #f7f1e5;
+  color: var(--ink);
+  font-family: var(--hand);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wb-grain {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(43, 38, 34, 0.08) 1.4px, transparent 1.4px);
+  background-size: 30px 30px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.wb-tag {
+  position: absolute;
+  right: 110px;
+  top: 86px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--sans);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(43, 38, 34, 0.46);
+  white-space: nowrap;
+  opacity: 0;
+}
+.wb-tag-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+
+.wb-title {
+  position: absolute;
+  left: 120px;
+  top: 62px;
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 78px;
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: 0.005em;
+  color: var(--ink);
+  white-space: nowrap;
+  transform-origin: 0% 100%;
+  opacity: 0;
+  padding: 10px 4px 12px 0;
+}
+.wb-title span {
+  display: inline-block;
+  will-change: transform;
+}
+
+.wb-sub {
+  position: absolute;
+  left: 126px;
+  top: 202px;
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 35px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: rgba(43, 38, 34, 0.68);
+  white-space: nowrap;
+  transform-origin: 0% 50%;
+  clip-path: inset(0 100% 0 0);
+}
+
+.wb-svg {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: visible;
+  pointer-events: none;
+}
+.wb-stroke {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 7.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wb-thin {
+  stroke-width: 5.5;
+}
+.wb-thick {
+  stroke-width: 11;
+}
+.wb-accent-warm {
+  stroke: var(--coral);
+}
+.wb-highlight {
+  fill: none;
+  stroke-width: 26;
+  stroke-linecap: round;
+  opacity: 0.4;
+}
+.wb-check {
+  stroke: var(--coral);
+  stroke-width: 14;
+}
+.wb-spark {
+  stroke: var(--teal);
+  stroke-width: 7;
+}
+
+.wb-step {
+  position: absolute;
+  top: 744px;
+  width: 480px;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.wb-step-1 {
+  left: 360px;
+}
+.wb-step-2 {
+  left: 960px;
+}
+.wb-step-3 {
+  left: 1560px;
+}
+.wb-step-label {
+  display: inline-block;
+  font-family: var(--hand);
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: 0.005em;
+  color: var(--ink);
+  white-space: nowrap;
+  padding: 6px 12px 10px;
+  margin: -6px -12px -10px;
+  clip-path: inset(0 100% 0 0);
+}
+.wb-step-note {
+  font-family: var(--hand);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: rgba(43, 38, 34, 0.66);
+  margin: 8px auto 0;
+  max-width: 430px;
+  clip-path: inset(0 100% 0 0);
+}
+
+.wb-foot {
+  position: absolute;
+  left: 122px;
+  bottom: 46px;
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(43, 38, 34, 0.4);
+  white-space: nowrap;
+  opacity: 0;
+}

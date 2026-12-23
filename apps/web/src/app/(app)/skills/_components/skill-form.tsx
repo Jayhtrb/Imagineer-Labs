@@ -154,7 +154,7 @@ function SkillForm({
           maxLength={2000}
           defaultValue={defaults?.description}
           placeholder="What this skill is for and when to use it."
-          className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+          className="rounded-[14px] px-3 py-2 text-sm text-foreground neo-field placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
         />
       </div>
 
@@ -168,7 +168,7 @@ function SkillForm({
           value={content}
           onChange={(e) => setContent(e.target.value)}
           spellCheck={false}
-          className="rounded-md border border-border-strong bg-graphite-950 px-3 py-2 font-mono text-xs text-foreground placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
+          className="rounded-[14px] px-3 py-2 font-mono text-xs text-foreground neo-field placeholder:text-subtle focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 focus:outline-none"
         />
         <p className="text-xs text-subtle">
           Any JSON object works — beats, acts, templates or steps.

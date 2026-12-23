@@ -172,7 +172,7 @@ function HookRow({
           {hook.text}
         </p>
         {selected && (
-          <Check className="mt-0.5 h-4 w-4 shrink-0 text-orange-300" aria-label="Selected hook" />
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" aria-label="Selected hook" />
         )}
       </div>
       {canEdit && (

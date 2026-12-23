@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getCompositionDuration, parseComposition, toWebVtt } from "@imagineer/video-core";
@@ -6,10 +6,23 @@ import { AssetError, renderStill, renderVideo, RenderError } from "@imagineer/vi
 import { downloadFromR2, uploadToR2 } from "@imagineer/r2-storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkerConfig } from "./config";
+import { probeRenderedOutput } from "./probe";
+import { audioProbeFailure, validateAudioIntegrity } from "./audio-integrity";
+import {
+  extractQaFramePng,
+  validateVisualIntegrity,
+  visualProbeFailure,
+  type VisualFrameSample,
+} from "./visual-integrity";
+import { assembleMixedVideo, MixedAssemblyError } from "./mixed-assembly";
 
 export const RENDERS_BUCKET = "renders";
 export const VOICE_BUCKET = "voice";
 export const ASSETS_BUCKET = "assets";
+/** Bucket holding full-size QA stills for the delivery-QA vision critique. */
+export const QA_FRAMES_BUCKET = "browser-renders";
+/** Maximum number of QA stills exported from the final video per job. */
+export const QA_FRAME_LIMIT = 5;
 
 /** Downloads a file from R2, falling back to Supabase Storage for pre-migration objects. */
 async function downloadFile(
@@ -100,6 +113,7 @@ export interface ClaimedJob {
   workspace_id: string;
   spec: unknown;
   attempts: number;
+  assembly?: unknown;
 }
 
 export type JobOutcome =
@@ -116,10 +130,72 @@ export function outputPaths(job: Pick<ClaimedJob, "id" | "workspace_id">) {
   return { video: `${base}.mp4`, poster: `${base}.png`, subtitles: `${base}.vtt` };
 }
 
+/**
+ * Exports up to QA_FRAME_LIMIT small PNG stills (longest edge 960) from the
+ * final video at the visual-integrity sample frame times (`frame / fps`),
+ * uploads them to the browser-renders bucket at
+ * `${workspace_id}/qa-${job.id}-f${index}.png`, and attaches
+ * `storageBucket` + `storagePath` to the matching visualIntegrity.frames
+ * entries. QA downloads these for vision critique.
+ *
+ * Failure tolerant by design: each frame is exported/uploaded independently
+ * and a failure is logged as a warning while the frame simply keeps no
+ * storage fields. This function never fails the render (the caller also
+ * catches unexpected errors such as a workDir write failure).
+ */
+async function attachQaFrames(options: {
+  db: SupabaseClient;
+  job: Pick<ClaimedJob, "id" | "workspace_id">;
+  workDir: string;
+  outputFile: string;
+  fps: number;
+  ffmpegPath?: string;
+  signal?: AbortSignal;
+  frames: VisualFrameSample[];
+  log: Log;
+}): Promise<number> {
+  const targets = options.frames.slice(0, QA_FRAME_LIMIT);
+  if (targets.length === 0) return 0;
+  const qaDir = join(options.workDir, "qa-frames");
+  await mkdir(qaDir, { recursive: true });
+  const storage = options.db.storage.from(QA_FRAMES_BUCKET);
+  let attached = 0;
+  await Promise.all(
+    targets.map(async (frame) => {
+      try {
+        const seconds = frame.frame / options.fps;
+        const png = await extractQaFramePng(options.outputFile, seconds, {
+          ffmpegPath: options.ffmpegPath,
+          signal: options.signal,
+        });
+        await writeFile(join(qaDir, `qa-f${frame.index}.png`), png);
+        const storagePath = `${options.job.workspace_id}/qa-${options.job.id}-f${frame.index}.png`;
+        const { error } = await storage.upload(storagePath, png, {
+          contentType: "image/png",
+          upsert: true,
+        });
+        if (error) throw new Error(error.message);
+        frame.storageBucket = QA_FRAMES_BUCKET;
+        frame.storagePath = storagePath;
+        attached += 1;
+      } catch (error) {
+        // Warning only: QA missing one still is better than failing a render.
+        options.log("render.qa_frame_failed", {
+          jobId: options.job.id,
+          frameIndex: frame.index,
+          error: safeMessage(error),
+        });
+      }
+    }),
+  );
+  return attached;
+}
+
 /** Errors in the user's composition will fail again — don't retry them. */
 function isPermanent(error: unknown): boolean {
   return (
     error instanceof AssetError ||
+    error instanceof MixedAssemblyError ||
     (error instanceof Error && error.message.startsWith("Invalid composition"))
   );
 }
@@ -200,7 +276,64 @@ export async function processNextJob(
     });
     await beat;
 
-    const video = await readFile(file);
+    let outputFile = file;
+    let totalRenderMs = result.renderMs;
+    if (job.assembly) {
+      const assembled = await assembleMixedVideo({
+        db,
+        workspaceId: job.workspace_id,
+        baseFile: file,
+        assembly: job.assembly,
+        workDir,
+        ffmpegPath: config.ffmpegPath,
+        jobWidth: composition.width,
+        jobHeight: composition.height,
+        jobFps: composition.fps,
+        jobDurationInFrames: getCompositionDuration(composition),
+        signal: controller.signal,
+      });
+      outputFile = assembled.path;
+      totalRenderMs += assembled.renderMs;
+      log("render.assembled", {
+        jobId: job.id,
+        clipsUsed: assembled.clipsUsed,
+        durationSeconds: assembled.probe.durationSeconds,
+      });
+    }
+    const video = await readFile(outputFile);
+    const mediaProbe = await probeRenderedOutput(outputFile, config.ffmpegPath);
+    const [audioIntegrity, visualIntegrity] = await Promise.all([
+      validateAudioIntegrity(outputFile, {
+        composition,
+        ffmpegPath: config.ffmpegPath,
+        signal: controller.signal,
+      }).catch((error: unknown) => audioProbeFailure(error, composition)),
+      validateVisualIntegrity(outputFile, {
+        ffmpegPath: config.ffmpegPath,
+        signal: controller.signal,
+      }).catch((error: unknown) => visualProbeFailure(error)),
+    ]);
+    let qaFramesAttached = 0;
+    try {
+      qaFramesAttached = await attachQaFrames({
+        db,
+        job,
+        workDir,
+        outputFile,
+        fps: composition.fps,
+        ffmpegPath: config.ffmpegPath,
+        signal: controller.signal,
+        frames: visualIntegrity.frames,
+        log,
+      });
+    } catch (error) {
+      log("render.qa_frame_failed", { jobId: job.id, error: safeMessage(error) });
+    }
+    const finalProbe = {
+      ...mediaProbe,
+      audioIntegrity,
+      visualIntegrity,
+    };
     await uploadToR2(paths.video, video, { contentType: "video/mp4", upsert: true });
     await uploadToR2(
       paths.poster,
@@ -222,18 +355,38 @@ export async function processNextJob(
       p_worker_id: config.workerId,
       p_output_path: paths.video,
       p_output_bytes: video.length,
-      p_render_ms: result.renderMs,
+      p_render_ms: totalRenderMs,
     });
     if (completeError) throw new Error(`Could not complete job: ${completeError.message}`);
     if (completed === false) {
       log("render.discarded", { jobId: job.id });
       return { status: "canceled", jobId: job.id };
     }
+    const { error: probeError } = await db
+      .from("render_jobs")
+      .update({ media_probe: finalProbe })
+      .eq("id", job.id);
+    if (probeError) log("render.probe_store_failed", { jobId: job.id, error: probeError.message });
     log("render.succeeded", {
       jobId: job.id,
       frames: result.frames,
-      ms: result.renderMs,
+      ms: totalRenderMs,
       bytes: video.length,
+      probe: {
+        durationSeconds: mediaProbe.durationSeconds,
+        videoStreams: mediaProbe.videoStreams,
+        audioStreams: mediaProbe.audioStreams,
+        subtitleStreams: mediaProbe.subtitleStreams,
+      },
+      integrity: {
+        audioOk: audioIntegrity.ok,
+        audioErrors: audioIntegrity.errors.length,
+        audioWarnings: audioIntegrity.warnings.length,
+        visualOk: visualIntegrity.ok,
+        visualErrors: visualIntegrity.errors.length,
+        visualWarnings: visualIntegrity.warnings.length,
+        qaFrames: qaFramesAttached,
+      },
     });
     return { status: "succeeded", jobId: job.id, outputPath: paths.video };
   } catch (error) {

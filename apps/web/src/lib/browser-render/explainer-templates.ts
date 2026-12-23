@@ -8,11 +8,7 @@
  * All assets must be inlined (data: URIs or CSS). No external network requests.
  */
 
-export type TemplateId =
-  | "title-reveal"
-  | "bullet-points"
-  | "split-stat"
-  | "gradient-countdown";
+export type TemplateId = "title-reveal" | "bullet-points" | "split-stat" | "gradient-countdown";
 
 export interface TemplateConfig {
   id: TemplateId;
@@ -45,8 +41,20 @@ export const TEMPLATES: TemplateConfig[] = [
     width: 1920,
     height: 1080,
     fields: [
-      { key: "title", label: "Title", type: "text", defaultValue: "Your Big Idea", placeholder: "Main headline" },
-      { key: "subtitle", label: "Subtitle", type: "text", defaultValue: "A one-line description", placeholder: "Supporting text" },
+      {
+        key: "title",
+        label: "Title",
+        type: "text",
+        defaultValue: "Your Big Idea",
+        placeholder: "Main headline",
+      },
+      {
+        key: "subtitle",
+        label: "Subtitle",
+        type: "text",
+        defaultValue: "A one-line description",
+        placeholder: "Supporting text",
+      },
       { key: "bg", label: "Background color", type: "color", defaultValue: "#0f0f1a" },
       { key: "accent", label: "Accent color", type: "color", defaultValue: "#ff6b1a" },
       { key: "textColor", label: "Text color", type: "color", defaultValue: "#ffffff" },
@@ -61,12 +69,48 @@ export const TEMPLATES: TemplateConfig[] = [
     width: 1920,
     height: 1080,
     fields: [
-      { key: "title", label: "Section title", type: "text", defaultValue: "Key Features", placeholder: "Section heading" },
-      { key: "bullet1", label: "Bullet 1", type: "text", defaultValue: "First important point", placeholder: "" },
-      { key: "bullet2", label: "Bullet 2", type: "text", defaultValue: "Second important point", placeholder: "" },
-      { key: "bullet3", label: "Bullet 3", type: "text", defaultValue: "Third important point", placeholder: "" },
-      { key: "bullet4", label: "Bullet 4 (optional)", type: "text", defaultValue: "", placeholder: "Leave blank to hide" },
-      { key: "bullet5", label: "Bullet 5 (optional)", type: "text", defaultValue: "", placeholder: "Leave blank to hide" },
+      {
+        key: "title",
+        label: "Section title",
+        type: "text",
+        defaultValue: "Key Features",
+        placeholder: "Section heading",
+      },
+      {
+        key: "bullet1",
+        label: "Bullet 1",
+        type: "text",
+        defaultValue: "First important point",
+        placeholder: "",
+      },
+      {
+        key: "bullet2",
+        label: "Bullet 2",
+        type: "text",
+        defaultValue: "Second important point",
+        placeholder: "",
+      },
+      {
+        key: "bullet3",
+        label: "Bullet 3",
+        type: "text",
+        defaultValue: "Third important point",
+        placeholder: "",
+      },
+      {
+        key: "bullet4",
+        label: "Bullet 4 (optional)",
+        type: "text",
+        defaultValue: "",
+        placeholder: "Leave blank to hide",
+      },
+      {
+        key: "bullet5",
+        label: "Bullet 5 (optional)",
+        type: "text",
+        defaultValue: "",
+        placeholder: "Leave blank to hide",
+      },
       { key: "bg", label: "Background color", type: "color", defaultValue: "#0f1623" },
       { key: "accent", label: "Accent color", type: "color", defaultValue: "#6366f1" },
       { key: "textColor", label: "Text color", type: "color", defaultValue: "#f1f5f9" },
@@ -75,16 +119,42 @@ export const TEMPLATES: TemplateConfig[] = [
   {
     id: "split-stat",
     label: "Split Stat",
-    description: "Two-column layout with a big number counter on the left and context text on the right.",
+    description:
+      "Two-column layout with a big number counter on the left and context text on the right.",
     defaultDurationSeconds: 5,
     fps: 30,
     width: 1920,
     height: 1080,
     fields: [
-      { key: "stat", label: "Big number / stat", type: "text", defaultValue: "10×", placeholder: "e.g. 10×, 99%, $4M" },
-      { key: "statLabel", label: "Stat label", type: "text", defaultValue: "faster than before", placeholder: "Short descriptor" },
-      { key: "heading", label: "Heading", type: "text", defaultValue: "Why It Matters", placeholder: "Right-side heading" },
-      { key: "body", label: "Body text", type: "textarea", defaultValue: "Explain the impact in one or two sentences. Keep it punchy and benefit-focused.", placeholder: "Supporting copy" },
+      {
+        key: "stat",
+        label: "Big number / stat",
+        type: "text",
+        defaultValue: "10×",
+        placeholder: "e.g. 10×, 99%, $4M",
+      },
+      {
+        key: "statLabel",
+        label: "Stat label",
+        type: "text",
+        defaultValue: "faster than before",
+        placeholder: "Short descriptor",
+      },
+      {
+        key: "heading",
+        label: "Heading",
+        type: "text",
+        defaultValue: "Why It Matters",
+        placeholder: "Right-side heading",
+      },
+      {
+        key: "body",
+        label: "Body text",
+        type: "textarea",
+        defaultValue:
+          "Explain the impact in one or two sentences. Keep it punchy and benefit-focused.",
+        placeholder: "Supporting copy",
+      },
       { key: "bg", label: "Background color", type: "color", defaultValue: "#0a0e1a" },
       { key: "accent", label: "Accent / stat color", type: "color", defaultValue: "#22d3ee" },
       { key: "textColor", label: "Text color", type: "color", defaultValue: "#e2e8f0" },
@@ -93,14 +163,21 @@ export const TEMPLATES: TemplateConfig[] = [
   {
     id: "gradient-countdown",
     label: "Gradient Countdown",
-    description: "Animated countdown timer with a full-screen gradient background — great as an intro.",
+    description:
+      "Animated countdown timer with a full-screen gradient background — great as an intro.",
     defaultDurationSeconds: 5,
     fps: 30,
     width: 1920,
     height: 1080,
     fields: [
       { key: "startFrom", label: "Count from", type: "number", defaultValue: "5", min: 1, max: 60 },
-      { key: "label", label: "Label below counter", type: "text", defaultValue: "Starting soon…", placeholder: "" },
+      {
+        key: "label",
+        label: "Label below counter",
+        type: "text",
+        defaultValue: "Starting soon…",
+        placeholder: "",
+      },
       { key: "colorA", label: "Gradient start", type: "color", defaultValue: "#7c3aed" },
       { key: "colorB", label: "Gradient end", type: "color", defaultValue: "#db2777" },
       { key: "textColor", label: "Text color", type: "color", defaultValue: "#ffffff" },

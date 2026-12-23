@@ -125,7 +125,7 @@ export function ScriptPanel({
         >
           {result.error && <p className="whitespace-pre-wrap text-danger">{result.error}</p>}
           {result.logs.map((line, i) => (
-            <p key={i} className="text-graphite-300">
+            <p key={i} className="text-muted">
               › {line}
             </p>
           ))}

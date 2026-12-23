@@ -4,7 +4,11 @@
  * without any API key — and behaves like a real model as far as the rest of
  * the system is concerned (same prompt in, same JSON Patch out).
  */
-import type { DirectorCompletion, DirectorLLM } from "@imagineer/director";
+import {
+  directorMessageText,
+  type DirectorCompletion,
+  type DirectorLLM,
+} from "@imagineer/director";
 import { ASSISTANT_TASK } from "./assistant";
 import type { PatchOperation } from "./patch";
 
@@ -259,7 +263,8 @@ export class MockCodeAssistantLLM implements DirectorLLM {
   async complete(request: Parameters<DirectorLLM["complete"]>[0]): Promise<DirectorCompletion> {
     if (request.task !== ASSISTANT_TASK)
       throw new Error(`The offline assistant can't do "${request.task}".`);
-    const first = request.messages.find((m) => m.role === "user")?.content ?? "";
+    const firstMessage = request.messages.find((m) => m.role === "user");
+    const first = firstMessage ? directorMessageText(firstMessage.content) : "";
     const input = readInput(first);
     const plan = planEdit(input.instruction, input.document, input.canvas?.fps ?? 30);
     const text = JSON.stringify(plan);

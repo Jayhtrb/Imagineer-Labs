@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { loadConfig } from "./config";
-import { processJob } from "./worker";
+import { processJob, type ClaimedJob } from "./worker";
 
 async function run(): Promise<void> {
   const config = loadConfig();
@@ -10,7 +10,7 @@ async function run(): Promise<void> {
 
   console.log("Browser renderer started.");
 
-  // Simple single-job polling loop — extend to concurrency > 1 as needed.
+  // Single-job polling loop; the queue is the concurrency boundary.
   while (true) {
     try {
       const { data, error } = await db.rpc("claim_browser_render_job", {
@@ -23,24 +23,14 @@ async function run(): Promise<void> {
         continue;
       }
 
-      const job = (data as unknown[] | null)?.[0] as
-        | {
-            id: string;
-            workspace_id: string;
-            scene_html: string;
-            width: number;
-            height: number;
-            fps: number;
-            duration_in_frames: number;
-          }
-        | undefined;
+      const job = (data as unknown[] | null)?.[0] as ClaimedJob | undefined;
 
       if (!job) {
         await sleep(config.POLL_INTERVAL_MS);
         continue;
       }
 
-      console.log(`[job:${job.id}] claimed`);
+      console.log(`[job:${job.id}] claimed (${job.engine ?? "browser_scene"})`);
       await processJob(db, job, config);
     } catch (err) {
       console.error("Unhandled error in poll loop:", err);

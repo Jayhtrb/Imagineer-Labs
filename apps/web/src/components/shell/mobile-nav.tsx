@@ -61,7 +61,7 @@ export function MobileNav({ workspace }: { workspace: ViewerWorkspace | null }) 
           <>
             <div
               className={cn(
-                "fixed inset-0 z-40 bg-graphite-950/70 backdrop-blur-sm transition-opacity",
+                "fixed inset-0 z-40 bg-[#151731]/40 backdrop-blur-sm transition-opacity",
                 open ? "opacity-100" : "pointer-events-none opacity-0",
               )}
               onClick={() => setOpen(false)}
@@ -74,7 +74,7 @@ export function MobileNav({ workspace }: { workspace: ViewerWorkspace | null }) 
               aria-label="Navigation"
               inert={!open}
               className={cn(
-                "fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-border bg-surface transition-transform duration-200 ease-out-quart",
+                "fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] border-r border-white/70 bg-[linear-gradient(180deg,#fafafd,#ebedf3)] shadow-[14px_0_40px_-20px_rgba(120,125,145,0.5)] transition-transform duration-200 ease-out-quart",
                 open ? "translate-x-0" : "-translate-x-full",
               )}
             >

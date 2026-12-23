@@ -14,6 +14,7 @@
     "@imagineer/r2-storage": "workspace:*",
     "@imagineer/scene-core": "workspace:*",
     "@supabase/supabase-js": "2.120.0",
+    "hyperframes": "0.10.44",
     "playwright": "1.49.0",
     "tsx": "4.23.15",
     "zod": "4.6.7"

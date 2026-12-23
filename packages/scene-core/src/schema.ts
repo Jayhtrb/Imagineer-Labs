@@ -38,14 +38,21 @@ export const BROWSER_SCENE_LIMITS = {
 /** Validates and normalises an untrusted browser scene. */
 export function parseBrowserScene(
   input: unknown,
-): { success: true; scene: BrowserScene } | { success: false; errors: { path: string; message: string }[] } {
+):
+  | { success: true; scene: BrowserScene }
+  | { success: false; errors: { path: string; message: string }[] } {
   const result = browserSceneSchema.safeParse(input);
   if (result.success) {
-    const htmlBytes = Buffer.byteLength(result.data.html, "utf8");
+    const htmlBytes = new TextEncoder().encode(result.data.html).length;
     if (htmlBytes > BROWSER_SCENE_LIMITS.maxHtmlBytes) {
       return {
         success: false,
-        errors: [{ path: "html", message: `HTML exceeds ${BROWSER_SCENE_LIMITS.maxHtmlBytes / 1024 / 1024} MB limit.` }],
+        errors: [
+          {
+            path: "html",
+            message: `HTML exceeds ${BROWSER_SCENE_LIMITS.maxHtmlBytes / 1024 / 1024} MB limit.`,
+          },
+        ],
       };
     }
     return { success: true, scene: result.data };

@@ -140,7 +140,7 @@ export default async function StudioPage({
               <select
                 name="session"
                 defaultValue={storyboard?.sessionId}
-                className="h-9 rounded-md border border-border-strong bg-graphite-950 px-2"
+                className="h-9 rounded-[14px] px-2 neo-field"
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -156,7 +156,7 @@ export default async function StudioPage({
               <select
                 name="composition"
                 defaultValue={composition?.id}
-                className="h-9 rounded-md border border-border-strong bg-graphite-950 px-2"
+                className="h-9 rounded-[14px] px-2 neo-field"
               >
                 {compositions.map((c) => (
                   <option key={c.id} value={c.id}>

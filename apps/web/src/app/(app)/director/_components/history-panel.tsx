@@ -36,7 +36,7 @@ export function HistoryPanel({
               {v.id === approvedId && <Badge tone="success">approved</Badge>}
             </span>
           </div>
-          <p className="mt-1 text-graphite-100">{v.summary}</p>
+          <p className="mt-1 text-foreground/80">{v.summary}</p>
           <p className="text-subtle">
             {labels[v.id]}
             {v.generatedBy ? ` · ${v.generatedBy}` : ""}

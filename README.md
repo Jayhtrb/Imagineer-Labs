@@ -94,6 +94,12 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
   production guidance
 - [Skills & Virality Lab](docs/SKILLS_VIRALITY.md) — reusable skills, templates, virality scoring
 - [Production](docs/PRODUCTION.md) — deployment runbook, billing, plan limits, monitoring
+- [Production orchestrator (P0)](docs/PRODUCTION_ORCHESTRATOR.md) — persisted multi-stage production, capability registry, resumable execution
+- [Capability intelligence (P1)](docs/CAPABILITY_INTELLIGENCE.md) — catalogue, evaluation gate, intent-to-blueprint planning
+- [Autonomous production runtime (P2)](docs/AUTONOMOUS_PRODUCTION_RUNTIME.md) — background worker, reliability, budgets, fallbacks, real QA, live UI
+- [Production hardening (P2.1)](docs/PRODUCTION_HARDENING_P21.md) — provider safety, budget carryover/planning/retries/re-plan, permission isolation, duration compliance, image fallback E2E
+- [Capability expansion — Wave 1](docs/WAVE1_CAPABILITY_EXPANSION.md) — Huashu Art Motion, Papercraft, Line Art Animation and HyperFrames as production capabilities with mixed render assembly
+- [AI Browser Studio — Wave 1.2](docs/WAVE1_2_AI_BROWSER_STUDIO.md) — persistent versioned browser projects, AI Agent inspect/repair/autopilot, interactive editor and `browser.studio` production capability
 - [ADR 0001](docs/decisions/0001-video-rendering-engine.md) — why not Remotion (licensing)
 
 ## Security
@@ -108,3 +114,17 @@ Full instructions, including running Supabase locally: **[docs/SETUP.md](docs/SE
 - User and AI-generated code never runs on the server: compositions are data, and optional
   transform scripts run only in an isolated, network-less browser sandbox — see
   [docs/CODE_MODE.md](docs/CODE_MODE.md#security-boundaries).
+
+## Wave 1.3
+
+- [Production Intelligence, Creative Quality & Autopilot Reliability](docs/WAVE1_3_PRODUCTION_INTELLIGENCE.md) — timing coordination, multi-frame visual inspection, per-scene creative direction, final-video audio/visual integrity and the strengthened QA gate.
+
+## Wave 1.4
+
+- [Creative Execution & Production Refinement](docs/WAVE1_4_CREATIVE_EXECUTION.md) — cinematic execution fidelity, cross-engine transitions, vision-assisted QA, targeted Autopilot recovery, cost attribution, longer-form planning and the 3-minute documentary.
+
+## Wave 1.5
+
+- [Cinematic Scene Studio](docs/WAVE1_5_CINEMATIC_SCENE_STUDIO.md) — reference-image and text-to-scene Three.js cinematic scenes: reusable 3D worlds, validated camera presets/keyframes, volumetric clouds, god rays, film post-processing, live 3D preview, three render qualities, 16:9/9:16, versioned source, Skills Registry guidance and hand-off to the existing production/FFmpeg workflow.
+- [Media cleanup](docs/MEDIA_CLEANUP.md) — delete old rendered videos, studio clips and generated preview/inspection frames from Renders → Storage cleanup (admin-only, bulk selection, per-item delete) to reclaim storage.
+- [Video Tools & Guides](docs/VIDEO_TOOLS.md) — status + instructions for the video toolchain: Three.js, GSAP, PixiJS, Anime.js, FFmpeg and Playwright (installed + wired), Blender via MCP Connectors, and Remotion/Motion Canvas (evaluated, not integrated). In-app page: `/video-tools`.

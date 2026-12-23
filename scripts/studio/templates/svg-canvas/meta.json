@@ -1,0 +1,25 @@
+{
+  "id": "svg-canvas",
+  "name": "Generative Orbit",
+  "description": "A hybrid SVG + Canvas data-art piece: glowing particle orbits and a wireframe core on Canvas, with drifting SVG node labels, a live timecode, stat readouts and a progress rail. No libraries.",
+  "category": "generative",
+  "defaultDurationSeconds": 7,
+  "packages": [],
+  "defaultTitle": "Signals in orbit",
+  "defaultSubtitle": "Every idea starts as a point of light.",
+  "defaultData": {
+    "kicker": "GENERATIVE STUDY — 01",
+    "nodes": [
+      { "label": "DISCOVER", "sub": "01 / INPUT" },
+      { "label": "CONNECT", "sub": "02 / PATTERN" },
+      { "label": "CREATE", "sub": "03 / OUTPUT" },
+      { "label": "SHARE", "sub": "04 / SIGNAL" }
+    ],
+    "stats": [
+      { "label": "ORBITAL PERIOD", "value": "4.2 s" },
+      { "label": "NODES IN FLIGHT", "value": "240" },
+      { "label": "RESONANCE", "value": "0.86" }
+    ],
+    "footnote": "IMAGINEER LABS — GENERATIVE SYSTEMS"
+  }
+}

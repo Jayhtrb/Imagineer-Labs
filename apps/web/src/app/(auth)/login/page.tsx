@@ -19,8 +19,8 @@ export default async function LoginPage({
 
   return (
     <>
-      <h1 className="text-xl font-semibold tracking-tight">Welcome back</h1>
-      <p className="mt-1 mb-6 text-sm text-muted">Sign in to your workspace.</p>
+      <h1 className="text-[26px] font-extrabold tracking-[-0.02em]">Welcome back</h1>
+      <p className="mt-1.5 mb-6 text-sm text-muted">Sign in to your workspace.</p>
       <AuthForm
         mode="login"
         action={signIn}
